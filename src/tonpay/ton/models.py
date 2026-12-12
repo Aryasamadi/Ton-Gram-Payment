@@ -64,6 +64,8 @@ class ChainMsg:
     comment: str | None
     opcode: int | None
     is_external_in: bool
+    # Raw message body (base64 BoC) when the provider returns it; needed to read jetton notifications.
+    body_b64: str | None = None
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,14 @@ class ChainTx:
     finality_int: int | None = None
     # Last masterchain seqno the *same* indexer had committed when this record was read (None = unknown).
     indexer_head_seqno: int | None = None
+    # Asset this record pays in (v1.3.0). "TON" for coins; jetton records are derived views (see payments.jetton).
+    asset: str = "TON"
+    # Jetton wallet that sent the notification (jetton views only), kept as evidence. For TRON records: the
+    # contract the transaction called.
+    jetton_wallet_raw: str | None = None
+    # Blockchain of this record (v1.3.1): "ton" or "tron". TRON records are built only from solidified
+    # (irreversible) node data, see tonpay.tron.transfers.
+    chain: str = "ton"
 
     def is_final(self) -> bool:
         """Fail-closed finality check (docs.ton.org: a transaction is irreversible once its shard block is
@@ -99,6 +109,8 @@ class ChainTx:
         """
         if self.emulated:
             return False
+        if self.chain == "tron":
+            return self.finality == "solidified"
         if isinstance(self.finality, str) and self.finality and self.finality != "finalized":
             return False
         p = _policy
@@ -121,7 +133,7 @@ class ChainTx:
             "bounce_phase": self.has_bounce_phase, "credit": self.credit_nano,
             "in_source": im.source_raw if im else None, "in_value": im.value_nano if im else None,
             "in_comment": im.comment if im else None, "in_bounced": im.bounced if im else None,
-            "out_count": len(self.out_msgs),
+            "out_count": len(self.out_msgs), "asset": self.asset, "jetton_wallet": self.jetton_wallet_raw, "chain": self.chain,
         }
 
 
