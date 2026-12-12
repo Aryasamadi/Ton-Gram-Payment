@@ -12,6 +12,7 @@ from aiohttp import web
 from .bot.admin import AdminPanel
 from .bot.handlers import BotHandlers
 from .config import Settings
+from .i18n import LANGS, N_, tr_in
 from .logging_setup import setup_logging
 from .payments.engine import PaymentEngine
 from .security.crypto import SecretBox
@@ -21,15 +22,17 @@ from .store.pg import PgStore
 from .telegram.client import BotApi, TelegramError
 from .tools.backup import create_backup
 from .ton.providers.registry import bootstrap_from_env, build_pool
+from .tron.trongrid import make_tron
 from .version import VERSION
 from .webhook import make_webhook_app
 from .worker import Worker
 
 log = logging.getLogger(__name__)
 ALLOWED_UPDATES = ["message", "callback_query", "widget_query", "shared_widget_query", "my_chat_member"]
-COMMANDS = [("start", "منوی اصلی"), ("wallets", "کیف پول‌های من"), ("links", "لینک‌های دریافت پول"),
-            ("payments", "تاریخچهٔ پرداخت‌ها"), ("help", "راهنمای کامل"), ("signin", "تغییر نام نمایشی"),
-            ("status", "وضعیت یک پرداخت با کد پیگیری"), ("cancel", "لغو عملیات جاری")]
+COMMANDS = [("start", N_("منوی اصلی")), ("wallets", N_("کیف پول‌های من")), ("links", N_("لینک‌های دریافت پول")),
+            ("payments", N_("تاریخچهٔ پرداخت‌ها")), ("lang", N_("تغییر زبان")), ("help", N_("راهنمای کامل")),
+            ("signin", N_("تغییر نام نمایشی")), ("status", N_("وضعیت یک پرداخت با کد پیگیری")),
+            ("cancel", N_("لغو عملیات جاری"))]
 
 
 async def _common(settings: Settings) -> tuple[PgStore, SecretBox, BotApi, DbLogHandler]:
@@ -63,7 +66,8 @@ async def run_bot(settings: Settings) -> None:
         raise RuntimeError("BOT_TOKEN id does not match getMe")
     await bootstrap_from_env(store, box, settings)
     pool = await build_pool(store, box)
-    engine = PaymentEngine(store, pool, settings)
+    tron = make_tron(settings)
+    engine = PaymentEngine(store, pool, settings, tron=tron)
     verifier = WalletVerifier(store, pool, settings, bot_username=settings.bot_username)
 
     async def backup_runner() -> str:
@@ -75,10 +79,14 @@ async def run_bot(settings: Settings) -> None:
     handlers = BotHandlers(api, store, engine, verifier, settings, admin)
     for aid in settings.admin_ids:
         await store.audit(None, "admin.configured", "admin", str(aid))
-    try:
-        await api.call("setMyCommands", commands=[{"command": c, "description": d} for c, d in COMMANDS])
-    except TelegramError as exc:
-        log.warning("setMyCommands failed: %s", exc.description)
+    # Command names stay English in every language; only the descriptions are translated. The default
+    # list (no language_code) is Persian; Telegram shows the list matching the user's app language.
+    for code in (None, *LANGS):
+        try:
+            await api.call("setMyCommands", language_code=code,
+                           commands=[{"command": c, "description": tr_in(code or "fa", d)} for c, d in COMMANDS])
+        except TelegramError as exc:
+            log.warning("setMyCommands(%s) failed: %s", code, exc.description)
     stop = _stop_event()
     started = time.time()
     health = web.Application()
@@ -146,6 +154,8 @@ async def run_bot(settings: Settings) -> None:
     for r in runners:
         await r.cleanup()
     await pool.aclose()
+    if tron is not None:
+        await tron.aclose()
     await api.aclose()
     await store.close()
 
