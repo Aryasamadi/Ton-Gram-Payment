@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Create an encrypted backup (pg_dump -> AES-256-GCM, key from BACKUP_PASSPHRASE) in ./backups.
-# Cron example (daily 03:30):  30 3 * * * /opt/tonpay-bot/scripts/backup.sh >> /var/log/tonpay-backup.log 2>&1
+# Cron example (daily 03:30):  30 3 * * * /opt/crypton-manage/scripts/backup.sh >> /var/log/crypton-backup.log 2>&1
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 need_env
