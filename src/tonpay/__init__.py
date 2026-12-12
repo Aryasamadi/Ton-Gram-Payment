@@ -1,4 +1,4 @@
-"""TonPay Bot: Telegram bot for identifying and verifying TON payments."""
+"""CrypTon Manage: Telegram bot for identity-verified crypto payments (TON)."""
 from .version import VERSION
 
 __version__ = VERSION
