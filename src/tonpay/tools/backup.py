@@ -71,7 +71,7 @@ class Encryptor:
 def decrypt_stream(passphrase: str, src: BinaryIO) -> Iterator[bytes]:
     head = src.read(len(MAGIC) + 16)
     if len(head) != len(MAGIC) + 16 or not head.startswith(MAGIC):
-        raise BackupError("not a TonPay backup file")
+        raise BackupError("not a CrypTon Manage backup file")
     aes = AESGCM(derive_key(passphrase, head[len(MAGIC):]))
     index = 0
     while True:
