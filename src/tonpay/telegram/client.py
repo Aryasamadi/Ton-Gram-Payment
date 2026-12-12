@@ -91,6 +91,12 @@ class BotApi:
     async def get_me(self) -> dict[str, Any]:
         return await self.call("getMe")
 
+    async def get_chat_member(self, chat_id: int | str, user_id: int) -> dict[str, Any]:
+        return await self.call("getChatMember", chat_id=chat_id, user_id=user_id, _retries=1)
+
+    async def get_chat(self, chat_id: int | str) -> dict[str, Any]:
+        return await self.call("getChat", chat_id=chat_id, _retries=1)
+
     async def send_message(self, chat_id: int, text: str, *, reply_markup: dict[str, Any] | None = None,
                            parse_mode: str = "HTML") -> dict[str, Any]:
         return await self.call("sendMessage", chat_id=chat_id, text=text, parse_mode=parse_mode,
