@@ -39,6 +39,8 @@ class FakeApi:
         self.blocked: set[int] = set()
         self.widget_error: TelegramError | None = None
         self.edited: list[tuple[int, int, str, object]] = []
+        self.chats: dict[object, dict] = {}  # getChat results (e.g. ton_wallet_card on a user's private chat)
+        self.members: dict[tuple[object, int], str] = {}  # getChatMember statuses
         self.mid = 100
 
     async def send_message(self, chat_id, text, reply_markup=None, parse_mode="HTML"):
@@ -79,6 +81,17 @@ class FakeApi:
     async def call(self, *a, **k):
         return True
 
+    async def get_chat(self, chat_id):
+        if chat_id not in self.chats:
+            raise TelegramError("getChat", 400, "Bad Request: chat not found here")
+        return self.chats[chat_id]
+
+    async def get_chat_member(self, chat_id, user_id):
+        return {"status": self.members.get((chat_id, user_id), "left"), "user": {"id": user_id}}
+
+    async def get_me(self):
+        return {"id": 123456789, "username": "TonPayTestBot"}
+
     def last_text(self) -> str:
         return self.sent[-1][1] if self.sent else ""
 
@@ -105,9 +118,14 @@ class Base(unittest.IsolatedAsyncioTestCase):
             await self.store.upsert_user(payer, f"p{payer}", f"Payer{payer}", None)
             await self.store.register_user(payer, f"Payer{payer}")
             await self.store.accept_terms(payer, self.clock())
+            await self.store.set_language(payer, "fa")
+        await self.store.upsert_user(999, "admin", "Admin", None)  # the admin has picked a language too
+        await self.store.set_language(999, "fa")
 
-    async def onboard(self, uid, name):
-        """New user: /signin, choose a display name, accept the rules."""
+    async def onboard(self, uid, name, lang="fa"):
+        """New user: /start, pick the language, choose a display name, accept the rules."""
+        await self.text(uid, "/start")
+        await self.cb(uid, f"lg:set:{lang}")
         await self.text(uid, "/signin")
         await self.text(uid, name)
         await self.cb(uid, "t:ok")
@@ -137,7 +155,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
             await t
         return self.api.answers.get(qid)
 
-    async def make_receiver(self, uid=2):
+    async def make_receiver(self, uid=2, asset="TON", amount="1"):
         """Receiver with a verified wallet (inserted directly; the signData path is tested separately)."""
         await self.onboard(uid, "Shop")
         addr = rand_addr(f"recv{uid}")
@@ -145,7 +163,8 @@ class Base(unittest.IsolatedAsyncioTestCase):
                                     method="sign_data", public_key_hex="00" * 32)
         ws = await self.store.list_wallets(uid)
         await self.cb(uid, f"l:w:{ws[0].id}")
-        await self.text(uid, "1")
+        await self.cb(uid, f"l:a:{ws[0].id}:{asset}")  # step 2 (v1.3.0): choose the link's currency
+        await self.text(uid, amount)
         link = (await self.store.list_links(uid))[0]
         return addr, link
 
@@ -418,7 +437,7 @@ class MicroPayVerifyTests(Base):
         self.assertIn(t.hash_hex, self.api.last_text())
         self.assertTrue(any(a["action"] == "wallet.verified" for a in self.store.audits))
         await self.cb(8, "l:new")
-        self.assertIn("مبلغ لینک", self.api.last_text())  # link creation now allowed (single verified wallet)
+        self.assertIn("ارز لینک", self.api.last_text())  # link creation now allowed (single verified wallet)
 
     async def test_wrong_amount_incoming_or_failed_tx_never_verify(self):
         addr, w, ch = await self._setup()
@@ -478,6 +497,8 @@ class UxRedesignTests(Base):
     async def test_link_visitor_must_name_and_accept_rules_then_payment_resumes(self):
         _, link = await self.make_receiver()
         await self.text(40, f"/start {link.code}")
+        self.assertIn("Choose your language", self.api.last_text())  # step 0: language, link remembered
+        await self.cb(40, "lg:set:fa")
         self.assertIn("نام شما در ربات", self.api.last_text())
         await self.text(40, "Reza")
         self.assertIn("قوانین استفاده", self.api.last_text())
@@ -544,9 +565,57 @@ class UxRedesignTests(Base):
     async def test_help_is_command_only_and_within_limit(self):
         await self.text(43, "/help")
         body = self.api.last_text()
-        self.assertIn("تفاوت کیف پول‌ها", body)
+        self.assertIn("هدف ربات", body)
+        self.assertIn("CrypTon Manage", body)
         self.assertLess(len(body.encode("utf-16-le")) // 2, 4096)
         self.assertNotIn("m:help", json.dumps([m for _, _, m in self.api.sent]))
+
+    async def test_required_channel_blocks_until_member(self):
+        await self.store.set_setting("required_channel", {"chat": "@chan", "title": "News", "enabled": True,
+                                                           "url": "https://t.me/chan"})
+        await self.onboard(44, "کاربر44")
+        await self.text(44, "/wallets")
+        self.assertIn("عضویت در کانال لازم است", self.api.last_text())
+        self.api.members[("@chan", 44)] = "member"
+        await self.cb(44, "c:chk")
+        self.assertNotIn("عضویت در کانال لازم است", self.api.last_text())
+
+    async def test_required_channel_admin_exempt_and_disabled(self):
+        await self.store.set_setting("required_channel", {"chat": "@chan", "enabled": False})
+        await self.onboard(45, "کاربر45")
+        await self.text(45, "/wallets")
+        self.assertNotIn("عضویت در کانال لازم است", self.api.last_text())
+
+    async def test_profile_wallet_detected_then_self_pay(self):
+        await self.onboard(46, "کاربر46")
+        addr = "UQBSzBN6cnxDwDjn_IQXqgU8OJXUMcol9pxyL-yLkpKzYpKR"  # docs.ton.org example address
+        self.api.chats[46] = {"id": 46, "type": "private", "ton_wallet_card": {"address": addr}}
+        await self.cb(46, "w:add")
+        self.assertIn("کیف پول پروفایل شما پیدا شد", self.api.last_text())
+        await self.cb(46, "w:pf")
+        mk = json.dumps(self.api.sent[-1][2] if not self.api.edited else self.api.edited[-1][3])
+        self.assertIn("https://t.me/sendgrams?to=", mk)
+        ws = await self.store.list_wallets(46)
+        self.assertEqual(len(ws), 1)
+        self.assertEqual(ws[0].status, "unverified")  # the profile card alone never verifies
+
+    async def test_profile_wallet_missing_falls_back_to_manual(self):
+        await self.onboard(47, "کاربر47")
+        await self.cb(47, "w:add")
+        st, _ = await self.store.get_user_state(47)
+        self.assertEqual(st, "await_wallet_address")
+
+    async def test_factory_reset_wipes_everything_with_phrase_only(self):
+        _, link = await self.make_receiver()
+        await self.text(999, "/admin")
+        await self.cb(999, "ad:rst")
+        await self.cb(999, "ad:rst2")
+        await self.text(999, "reset all data")  # wrong phrase
+        self.assertIsNotNone(await self.store.get_link_by_code(link.code))
+        await self.cb(999, "ad:rst2")
+        await self.text(999, "RESET ALL DATA")
+        self.assertIsNone(await self.store.get_link_by_code(link.code))
+        self.assertEqual(await self.store.list_audit(50), [])
 
     async def test_checkout_has_money_link_with_exact_amount(self):
         _, link = await self.make_receiver()

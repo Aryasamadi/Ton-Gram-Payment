@@ -105,10 +105,19 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual((s.micropay_base_nano, s.micropay_step_nano), (100_000_000, 1_000))
         self.assertEqual(Settings.from_env(env(MICROPAY_STEP_NANO="10000")).micropay_step_nano, 10_000)
         self.assertEqual(Settings.from_env(env(TONCENTER_FINALIZED_VALUE="2")).toncenter_finalized_value, 2)
+        # every supported asset is on by default (v1.3.0 USDT on TON, v1.3.1 TRX and USDT TRC-20)
+        self.assertEqual(s.enabled_assets, frozenset({"TON", "USDT_TON", "TRX", "USDT_TRON"}))
+        self.assertEqual(s.trongrid_base_url, "https://api.trongrid.io")
+        self.assertIsNone(s.trongrid_api_key)
+        tk = Settings.from_env(env(TRONGRID_API_KEY="a1b2c3d4-0000-1111-2222-333344445555"))
+        self.assertIn("a1b2c3d4-0000-1111-2222-333344445555", tk.secrets())  # redacted from logs
+        self.assertEqual(Settings.from_env(env(ENABLED_ASSETS="TON")).enabled_assets, frozenset({"TON"}))
 
     def test_rejections(self):
         for over in ({"BOT_TOKEN": "bad"}, {"MASTER_KEY": "x"}, {"ADMIN_IDS": ""}, {"ADMIN_IDS": "a,b"},
-                     {"DATABASE_URL": "mysql://x"}, {"TON_NETWORK_ID": "-3"}, {"ENABLE_USDT": "true"},
+                     {"DATABASE_URL": "mysql://x"}, {"TON_NETWORK_ID": "-3"}, {"ENABLED_ASSETS": "TON,DOGE"},
+                     {"ENABLED_ASSETS": "USDT_TON"}, {"TRONGRID_BASE_URL": "http://api.trongrid.io"},
+                     {"TRON_MICROPAY_STEP_UNITS": "7"},
                      {"BOT_MODE": "webhook"}, {"BOT_MODE": "webhook", "WEBHOOK_PUBLIC_URL": "http://x",
                                                "WEBHOOK_SECRET": "x" * 32},
                      {"MIN_AMOUNT_NANO": "10", "MAX_AMOUNT_NANO": "5"},
