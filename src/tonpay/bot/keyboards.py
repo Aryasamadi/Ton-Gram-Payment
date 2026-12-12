@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..i18n import tr
+
 PAGE_SIZE = 6
 
 
@@ -18,8 +20,8 @@ def kb(*rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {"inline_keyboard": [r for r in rows if r]}
 
 
-def back(data: str = "m:home", text: str = "‹ بازگشت") -> list[dict[str, Any]]:
-    return [btn(text, data)]
+def back(data: str = "m:home", text: str | None = None) -> list[dict[str, Any]]:
+    return [btn(text if text is not None else tr("‹ بازگشت"), data)]
 
 
 def pager(prefix: str, page: int, pages: int) -> list[dict[str, Any]]:
@@ -27,9 +29,9 @@ def pager(prefix: str, page: int, pages: int) -> list[dict[str, Any]]:
     if pages <= 1:
         return []
     row = []
-    row.append(btn("‹ قبلی", f"{prefix}:{page - 1}") if page > 0 else btn("·", "m:noop"))
+    row.append(btn(tr("‹ قبلی"), f"{prefix}:{page - 1}") if page > 0 else btn("·", "m:noop"))
     row.append(btn(f"{page + 1} / {pages}", "m:noop"))
-    row.append(btn("بعدی ›", f"{prefix}:{page + 1}") if page + 1 < pages else btn("·", "m:noop"))
+    row.append(btn(tr("بعدی ›"), f"{prefix}:{page + 1}") if page + 1 < pages else btn("·", "m:noop"))
     return row
 
 
@@ -39,8 +41,9 @@ def paginate(items: list[Any], page: int) -> tuple[list[Any], int, int]:
     return items[page * PAGE_SIZE:(page + 1) * PAGE_SIZE], page, pages
 
 
-HOME_ROWS = [
-    [btn("👛 کیف پول‌های من", "w:list"), btn("🔗 لینک‌های دریافت", "l:list")],
-    [btn("🧾 تاریخچهٔ پرداخت‌ها", "pm:list"), btn("👤 پروفایل من", "u:me")],
-]
-MAIN = kb(*HOME_ROWS)
+def home_rows() -> list[list[dict[str, Any]]]:
+    return [
+        [btn(tr("👛 کیف پول‌های من"), "w:list"), btn(tr("🔗 لینک‌های دریافت"), "l:list")],
+        [btn(tr("🧾 تاریخچهٔ پرداخت‌ها"), "pm:list"), btn(tr("👤 پروفایل من"), "u:me")],
+        [btn(tr("🌐 زبان"), "lg:menu")],
+    ]

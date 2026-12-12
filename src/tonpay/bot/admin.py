@@ -5,19 +5,20 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import re
 import time
 from typing import Any, Awaitable, Callable
 
 from ..version import VERSION as __version__
+from ..assets import format_amount
 from ..config import Settings
 from ..payments.engine import PaymentEngine
 from ..payments.states import PaymentStatus as S, label
 from ..security.crypto import SecretBox
 from ..store.base import DuplicateError, Store
 from ..store.models import Intent, User
-from ..telegram.client import BotApi
+from ..telegram.client import BotApi, TelegramError
 from ..ton.providers import registry
-from ..ton.units import format_ton
 from . import texts as T
 from .keyboards import btn, kb
 
@@ -25,7 +26,9 @@ log = logging.getLogger(__name__)
 PAGE = 8
 HOME = kb([btn("👥 کاربران", "ad:u"), btn("💳 پرداخت‌ها", "ad:p")],
           [btn("🔌 Providerها و Token", "ad:pr"), btn("⚙️ سیستم", "ad:sys")],
-          [btn("📜 Audit Log", "ad:au")])
+          [btn("📢 کانال اجباری", "ad:ch"), btn("📜 Audit Log", "ad:au")],
+          [btn("🧨 ریست کامل دیتا", "ad:rst")])
+RESET_PHRASE = "RESET ALL DATA"
 
 
 class AdminPanel:
@@ -71,6 +74,35 @@ class AdminPanel:
         uid = user.telegram_id
         if a == "home":
             await self.open(user, cid)
+        # required channel
+        elif a == "ch":
+            await self.channel_menu(cid)
+        elif a == "chset":
+            await self.store.set_user_state(uid, "ad_channel")
+            await self.send(cid, "شناسهٔ کانال را بفرستید: <code>@channel_username</code> یا شناسهٔ عددی "
+                                 "<code>-100…</code>.\n<blockquote>ربات باید در آن کانال <b>ادمین</b> باشد تا بتواند "
+                                 "عضویت کاربران را بررسی کند.</blockquote>")
+        elif a in ("chon", "choff"):
+            cfg = await self.store.get_setting("required_channel")
+            cfg = cfg if isinstance(cfg, dict) else {}
+            if a == "chon" and not cfg.get("chat"):
+                await self.send(cid, "ابتدا کانال را تعیین کنید.", kb([btn("✏️ تعیین کانال", "ad:chset")]))
+                return
+            cfg["enabled"] = a == "chon"
+            await self.store.set_setting("required_channel", cfg, uid)
+            await self.store.audit(uid, f"channel.{'enable' if a == 'chon' else 'disable'}", "setting",
+                                   "required_channel", {"chat": cfg.get("chat")})
+            await self.channel_menu(cid)
+        # factory reset (two steps + typed phrase)
+        elif a == "rst":
+            await self.send(cid, "🧨 <b>ریست کامل دیتا</b>\n\n<blockquote>⚠️ همهٔ کاربران، کیف پول‌ها، لینک‌ها، "
+                                 "پرداخت‌ها، رسیدها، Providerها و Tokenها، تنظیمات و <b>سابقهٔ ممیزی</b> برای همیشه پاک "
+                                 "می‌شوند. این کار <b>قابل بازگشت نیست</b> و نسخهٔ پشتیبان گرفته نمی‌شود.</blockquote>",
+                            kb([btn("⚠️ ادامه", "ad:rst2")], [btn("✖️ انصراف", "ad:home")]))
+        elif a == "rst2":
+            await self.store.set_user_state(uid, "ad_reset", {}, ttl=300)
+            await self.send(cid, f"برای تأیید نهایی، دقیقاً این عبارت را بفرستید:\n<code>{RESET_PHRASE}</code>\n"
+                                 "یا /cancel برای انصراف.")
         # users
         elif a == "u":
             await self.send(cid, "👥 <b>مدیریت کاربران</b>", kb(
@@ -214,6 +246,21 @@ class AdminPanel:
             return
         uid = user.telegram_id
         await self.store.set_user_state(uid, None)
+        if state == "ad_reset":
+            if text.strip() != RESET_PHRASE:
+                await self.send(cid, "عبارت درست نبود؛ هیچ چیزی پاک نشد.", HOME)
+                return
+            log.warning("FACTORY RESET requested by admin %s", uid)
+            await self.store.reset_all_data()
+            await self.store.add_system_event("WARNING", "admin", f"factory reset by {uid}")
+            await self.bump_providers()
+            await self.send(cid, "✅ همهٔ دیتا پاک شد و ربات مثل روز اول است.\n"
+                                 "<blockquote>برای ساخت دوبارهٔ Providerها از تنظیمات محیطی، سرویس را یک بار Restart "
+                                 "کنید.</blockquote>")
+            return
+        if state == "ad_channel":
+            await self.set_channel(uid, cid, text.strip())
+            return
         if state == "ad_search_user":
             await self.user_list(cid, await self.store.admin_search_users(text), "نتیجهٔ جستجو")
         elif state == "ad_search_pay":
@@ -250,6 +297,47 @@ class AdminPanel:
             await self.send(cid, "✅ Token ذخیره شد (رمزنگاری‌شده). پیام حاوی Token حذف شد.")
 
     # ---------------------------------------------------------------- views
+    async def channel_menu(self, cid: int) -> None:
+        cfg = await self.store.get_setting("required_channel")
+        cfg = cfg if isinstance(cfg, dict) else {}
+        on = bool(cfg.get("enabled") and cfg.get("chat"))
+        text = ("📢 <b>کانال اجباری</b>\n\n"
+                f"<b>وضعیت:</b> {'🟢 فعال' if on else '⏸ غیرفعال'}\n"
+                f"<b>کانال:</b> {T.e(cfg.get('title') or cfg.get('chat') or '—')}\n\n"
+                "<blockquote>وقتی فعال است، کاربر تا عضو کانال نشود نمی‌تواند از ربات استفاده کند. مدیران "
+                "مستثنا هستند. اگر بررسی عضویت با خطای تلگرام روبه‌رو شود، کاربر مسدود نمی‌شود.</blockquote>")
+        await self.send(cid, text, kb([btn("✏️ تعیین کانال", "ad:chset")],
+                                      [btn("⏸ غیرفعال‌سازی", "ad:choff") if on else btn("▶️ فعال‌سازی", "ad:chon")],
+                                      [btn("🏠", "ad:home")]))
+
+    async def set_channel(self, uid: int, cid: int, raw: str) -> None:
+        chat: int | str
+        if re.fullmatch(r"-100\d{5,15}", raw):
+            chat = int(raw)
+        elif re.fullmatch(r"@?[A-Za-z][A-Za-z0-9_]{4,31}", raw):
+            chat = "@" + raw.lstrip("@")
+        else:
+            await self.send(cid, "شناسهٔ کانال نامعتبر است.", kb([btn("✏️ دوباره", "ad:chset")]))
+            return
+        try:
+            info = await self.api.get_chat(chat)
+            me = await self.api.get_me()
+            member = await self.api.get_chat_member(chat, int(me["id"]))
+        except (TelegramError, KeyError, TypeError, ValueError) as exc:
+            await self.send(cid, f"❌ دسترسی به کانال ممکن نشد: {T.e(getattr(exc, 'description', exc))}\n"
+                                 "ربات را در کانال ادمین کنید و دوباره امتحان کنید.", kb([btn("✏️ دوباره", "ad:chset")]))
+            return
+        if (member or {}).get("status") not in ("administrator", "creator"):
+            await self.send(cid, "❌ ربات در این کانال ادمین نیست؛ ابتدا آن را ادمین کنید.",
+                            kb([btn("✏️ دوباره", "ad:chset")]))
+            return
+        username = (info or {}).get("username")
+        cfg = {"chat": chat, "title": (info or {}).get("title"), "enabled": True,
+               "url": f"https://t.me/{username}" if username else (info or {}).get("invite_link")}
+        await self.store.set_setting("required_channel", cfg, uid)
+        await self.store.audit(uid, "channel.set", "setting", "required_channel", {"chat": chat})
+        await self.channel_menu(cid)
+
     async def user_list(self, cid: int, users: list[User], title: str) -> None:
         if not users:
             await self.send(cid, "کاربری یافت نشد.")
@@ -284,7 +372,7 @@ class AdminPanel:
         if not items:
             await self.send(cid, f"{T.e(title)}: موردی نیست.")
             return
-        rows = [[btn(f"{x.tracking_code[:20]} · {format_ton(x.amount_nano)} · {label(x.status)}", f"ad:pv:{x.id}")]
+        rows = [[btn(f"{x.tracking_code[:20]} · {format_amount(x.amount_nano, x.asset, symbol=True)} · {label(x.status)}", f"ad:pv:{x.id}")]
                 for x in items]
         if nav:
             rows.append(nav)
@@ -305,8 +393,8 @@ class AdminPanel:
                  f"دریافت‌کننده: <code>{it.recipient_user_id or '—'}</code>",
                  f"آدرس گیرنده: <code>{T.e(T.friendly(it.recipient_address_raw))}</code>",
                  f"فرستندهٔ واقعی: <code>{T.e(T.friendly(it.sender_address_raw, False))}</code>",
-                 f"مبلغ: {format_ton(it.amount_nano)} {it.asset} · دریافتی: "
-                 f"{format_ton(it.received_nano) if it.received_nano is not None else '—'}",
+                 f"مبلغ: {format_amount(it.amount_nano, it.asset, symbol=True)} · دریافتی: "
+                 f"{format_amount(it.received_nano, it.asset) if it.received_nano is not None else '—'}",
                  f"شبکه: {it.network} · Comment: <code>{T.e(it.comment)}</code>",
                  f"tx_hash: <code>{T.e(it.matched_tx_hash or '—')}</code>",
                  f"Provider: {T.e(it.provider or '—')} · زمان بلاکچین: {T.ts(it.chain_time)}",
