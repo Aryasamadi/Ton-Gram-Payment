@@ -99,6 +99,18 @@ class Settings:
     tonapi_bootstrap_key: str | None = None
     tonapi_base_url: str = "https://tonapi.io"
     old_master_keys: dict[str, str] = field(default_factory=dict)
+    # Assets users can create links in. All supported assets are enabled by default (v1.3.0 / v1.3.1).
+    enabled_assets: frozenset[str] = frozenset({"TON", "USDT_TON", "TRX", "USDT_TRON"})
+    # TRON (v1.3.1): TronGrid endpoint and key (header TRON-PRO-API-KEY). Without a key TronGrid throttles hard.
+    trongrid_base_url: str = "https://api.trongrid.io"
+    trongrid_api_key: str | None = None
+    trongrid_rps: float = 3.0
+    # The TRON scanner trusts an account's history only up to (solidified head time - this margin).
+    tron_lag_margin_seconds: int = 10
+    # TRON wallet verification: USDT (TRC-20) self-transfer of base + unique part (< 0.01 USDT), in 10^-6 USDT.
+    tron_micropay_base_units: int = 100_000  # 0.1 USDT
+    tron_micropay_step_units: int = 1  # 6 decimals -> 0.100001 .. 0.109999 USDT
+    tron_explorer_tx_url: str = "https://tronscan.org/#/transaction/{hash}"
 
     @property
     def sign_domain(self) -> str:
@@ -150,8 +162,14 @@ class Settings:
             if item.strip():
                 kid, _, val = item.strip().partition("=")
                 old_keys[kid] = val
-        if _bool(env.get("ENABLE_USDT"), False):
-            errors.append("ENABLE_USDT is not supported in this release (see docs/USDT_ROADMAP.md)")
+        # ENABLED_ASSETS: comma list (default: every supported asset). Unknown codes are a config error.
+        enabled_raw = (env.get("ENABLED_ASSETS") or "TON,USDT_TON,TRX,USDT_TRON").replace(" ", "")
+        enabled = frozenset(x.upper() for x in enabled_raw.split(",") if x)
+        unknown = enabled - {"TON", "USDT_TON", "TRX", "USDT_TRON"}
+        if unknown:
+            errors.append(f"ENABLED_ASSETS contains unknown assets: {', '.join(sorted(unknown))}")
+        if "TON" not in enabled:
+            errors.append("ENABLED_ASSETS must include TON")
         min_nano = _int(env, "MIN_AMOUNT_NANO", 10_000_000, 1, 10 ** 18, errors)
         max_nano = _int(env, "MAX_AMOUNT_NANO", 10_000 * 10 ** 9, 1, 10 ** 18, errors)
         if min_nano > max_nano:
@@ -172,6 +190,20 @@ class Settings:
         mp_step = _int(env, "MICROPAY_STEP_NANO", 1_000, 1_000, 1_000_000, errors)
         if mp_step not in (1_000, 10_000, 100_000, 1_000_000):
             errors.append("MICROPAY_STEP_NANO must be 1000, 10000, 100000 or 1000000")
+        tron_url = (env.get("TRONGRID_BASE_URL") or "https://api.trongrid.io").strip().rstrip("/")
+        if not tron_url.startswith("https://"):
+            errors.append("TRONGRID_BASE_URL must be an https:// URL")
+        tron_base = _int(env, "TRON_MICROPAY_BASE_UNITS", 100_000, 10_000, 10_000_000, errors)
+        tron_step = _int(env, "TRON_MICROPAY_STEP_UNITS", 1, 1, 1_000, errors)
+        if tron_step not in (1, 10, 100, 1_000):
+            errors.append("TRON_MICROPAY_STEP_UNITS must be 1, 10, 100 or 1000")
+        try:
+            tron_rps = float(env.get("TRONGRID_RPS") or 3.0)
+        except ValueError:
+            errors.append("TRONGRID_RPS must be a number")
+            tron_rps = 3.0
+        if not 0.1 <= tron_rps <= 50:
+            errors.append("TRONGRID_RPS must be between 0.1 and 50")
         if deferred_wait < review_after:
             errors.append("DEFERRED_MATCH_WAIT_SECONDS must be >= REPORT_REVIEW_AFTER_SECONDS")
         if errors:
@@ -222,15 +254,24 @@ class Settings:
             backup_passphrase=(env.get("BACKUP_PASSPHRASE") or "").strip() or None,
             send_backup_to_admin=_bool(env.get("SEND_BACKUP_TO_ADMIN"), False),
             toncenter_bootstrap_key=(env.get("TONCENTER_API_KEY") or "").strip() or None,
+            enabled_assets=enabled,
             toncenter_base_url=(env.get("TONCENTER_BASE_URL") or "https://toncenter.com").rstrip("/"),
             tonapi_bootstrap_key=(env.get("TONAPI_API_KEY") or "").strip() or None,
             tonapi_base_url=(env.get("TONAPI_BASE_URL") or "https://tonapi.io").rstrip("/"),
             old_master_keys=old_keys,
+            trongrid_base_url=tron_url,
+            trongrid_api_key=(env.get("TRONGRID_API_KEY") or "").strip() or None,
+            trongrid_rps=tron_rps,
+            tron_lag_margin_seconds=_int(env, "TRON_LAG_MARGIN_SECONDS", 10, 0, 600, errors),
+            tron_micropay_base_units=tron_base,
+            tron_micropay_step_units=tron_step,
+            tron_explorer_tx_url=(env.get("TRON_EXPLORER_TX_URL") or "https://tronscan.org/#/transaction/{hash}").strip(),
         )
 
     def secrets(self) -> list[str]:
         vals = [self.bot_token, self.master_key, self.webhook_secret or "", self.backup_passphrase or "",
-                self.toncenter_bootstrap_key or "", self.tonapi_bootstrap_key or ""]
+                self.toncenter_bootstrap_key or "", self.tonapi_bootstrap_key or "",
+                self.trongrid_api_key or ""]
         vals.extend(self.old_master_keys.values())
         dsn_pw = re.search(r"://[^:/@]+:([^@]+)@", self.database_url)
         if dsn_pw:

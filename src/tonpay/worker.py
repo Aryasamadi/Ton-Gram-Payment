@@ -19,6 +19,7 @@ from .store.base import Store
 from .telegram.client import BotApi
 from .ton.providers.base import ProviderPool
 from .ton.providers.registry import bootstrap_from_env, build_pool
+from .tron.trongrid import make_tron
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ class Worker:
         self._providers_version: object = None
         self._stop = asyncio.Event()
         self._last_full_scan = 0.0
+        self.tron = make_tron(settings)  # TronGrid client (None when no TRON asset is enabled)
 
     async def reload_providers(self) -> None:
         version = await self.store.get_setting("providers_version")
@@ -43,7 +45,7 @@ class Worker:
             return
         old = self.pool
         self.pool = await build_pool(self.store, self.box)
-        self.engine = PaymentEngine(self.store, self.pool, self.s)
+        self.engine = PaymentEngine(self.store, self.pool, self.s, tron=self.tron)
         self._providers_version = version
         if old:
             await old.aclose()
@@ -73,6 +75,8 @@ class Worker:
         await asyncio.gather(*tasks, return_exceptions=True)
         if self.pool:
             await self.pool.aclose()
+        if self.tron is not None:
+            await self.tron.aclose()
 
     async def _loop(self, fn, interval: float, name: str) -> None:  # type: ignore[no-untyped-def]
         while not self._stop.is_set():
