@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from ..config import Settings
+from ..i18n import tr
 from ..payments.codes import CHALLENGE_RE, new_challenge_id
 from ..store.base import Store
 from ..store.models import Challenge, Wallet
@@ -33,7 +34,7 @@ class VerifyOutcome:
 def challenge_text(user_id: int, cid: str, issued: float, bot_username: str | None) -> str:
     when = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(issued))
     who = f"@{bot_username}" if bot_username else "this bot"
-    return (f"TonPay wallet ownership check for {who}\nTelegram ID: {user_id}\nChallenge: {cid}\n"
+    return (f"CrypTon Manage wallet ownership check for {who}\nTelegram ID: {user_id}\nChallenge: {cid}\n"
             f"Issued: {when}\nSigning this message does not transfer any funds.")
 
 
@@ -88,17 +89,17 @@ class WalletVerifier:
     async def verify(self, *, from_id: int, data: str, sign_data_json: str, wallet_address: str,
                      state_init: str | None, public_key_hex: str | None) -> VerifyOutcome:
         if not data.startswith("v:") or not CHALLENGE_RE.match(data[2:]):
-            return VerifyOutcome(False, "درخواست نامعتبر")
+            return VerifyOutcome(False, tr("درخواست نامعتبر"))
         cid = data[2:]
         ch = await self.store.get_challenge(cid)
         now = self.clock()
         if ch is None or ch.user_id != from_id:
-            return VerifyOutcome(False, "چالش یافت نشد")
+            return VerifyOutcome(False, tr("چالش یافت نشد"))
         if ch.used_at is not None:
-            return VerifyOutcome(False, "این چالش قبلاً استفاده شده است")
+            return VerifyOutcome(False, tr("این چالش قبلاً استفاده شده است"))
         if ch.expires_at <= now:
             await self.store.fail_challenge(cid, "expired")
-            return VerifyOutcome(False, "مهلت چالش تمام شده است")
+            return VerifyOutcome(False, tr("مهلت چالش تمام شده است"))
         try:
             res = parse_sign_data(sign_data_json)
             check_context(res, expected_domain=self.s.sign_domain, expected_text=ch.payload_text,
@@ -114,10 +115,10 @@ class WalletVerifier:
         except (SignDataError, KeyResolutionError, AddressError) as exc:
             await self.store.fail_challenge(cid, str(exc))
             await self.store.audit(from_id, "wallet.verify_failed", "challenge", cid, {"reason": str(exc)})
-            return VerifyOutcome(False, f"تأیید ناموفق: {exc}")
+            return VerifyOutcome(False, tr("تأیید ناموفق: {p0}", p0=exc))
         wallet = await self.store.consume_challenge_verify_wallet(
             cid, from_id, now, res.address.raw, res.address.friendly(bounceable=False), key.hex())
         if wallet is None:
-            return VerifyOutcome(False, "این چالش قبلاً استفاده شده یا منقضی شده است")
+            return VerifyOutcome(False, tr("این چالش قبلاً استفاده شده یا منقضی شده است"))
         await self.store.audit(from_id, "wallet.verified", "wallet", str(wallet.id), {"address": wallet.address_raw})
-        return VerifyOutcome(True, "کیف پول با امضای معتبر تأیید شد", wallet)
+        return VerifyOutcome(True, tr("کیف پول با امضای معتبر تأیید شد"), wallet)

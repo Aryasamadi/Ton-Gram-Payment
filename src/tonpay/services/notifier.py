@@ -5,12 +5,13 @@ import logging
 import time
 from typing import Callable
 
+from ..assets import format_amount, label as asset_label
 from ..bot import texts as T
 from ..bot.keyboards import btn, kb
 from ..config import Settings
+from ..i18n import set_lang, tr
 from ..payments.engine import PaymentEngine
 from ..payments.states import label
-from ..ton.units import format_ton
 from ..store.base import Store
 from ..store.models import Intent, Notification
 from ..telegram.client import BotApi, TelegramError
@@ -27,13 +28,13 @@ def refund_hint(it: Intent) -> str:
     except (TypeError, ValueError):
         return ""
     if it.status == "overpaid" and received is not None and received > amount:
-        excess = format_ton(received - amount)
+        excess = format_amount(received - amount, it.asset)
     elif it.status == "duplicate" and received is not None and received > 0:
-        excess = format_ton(received)
+        excess = format_amount(received, it.asset)
     else:
         return ""
-    return (f"\n💸 مبلغ اضافه: <b>{excess} TON</b>. سفارش دوباره تأیید نمی‌شود. ربات به کیف پول‌ها دسترسی ندارد؛ "
-            "بازگرداندن این مبلغ (در صورت لزوم) باید توسط دریافت‌کننده و خارج از ربات انجام شود.")
+    return tr("\n💸 مبلغ اضافه: <b>{p0} {p1}</b>. سفارش دوباره تأیید نمیشود. ربات به کیف پولها دسترسی ندارد؛ بازگرداندن این مبلغ (در "
+              "صورت لزوم) باید توسط دریافتکننده و خارج از ربات انجام شود.", p0=excess, p1=asset_label(it.asset))
 
 
 class Notifier:
@@ -69,6 +70,8 @@ class Notifier:
         return sent
 
     async def deliver(self, n: Notification) -> None:
+        recipient = await self.store.get_user(n.user_id)
+        set_lang(recipient.language if recipient else None)  # each message in its reader's language
         it = await self.store.get_intent(n.intent_id)
         if it is None:
             return
@@ -83,16 +86,16 @@ class Notifier:
             return
         payer = await self.store.get_user(it.payer_user_id) if it.payer_user_id else None
         if n.kind == "admin_alert":
-            text = (f"🚨 <b>نیازمند توجه</b>: {T.e(label(it.status))}\nکد: <code>{T.e(it.tracking_code)}</code>\n"
-                    f"علت: {T.e(it.status_reason or '—')}")
+            text = (tr("🚨 <b>نیازمند توجه</b>: {p0}\nکد: <code>{p1}</code>\nعلت: {p2}",
+                       p0=T.e(label(it.status)), p1=T.e(it.tracking_code), p2=T.e(it.status_reason or '—')))
             text += refund_hint(it)
-            await self.api.send_message(n.user_id, text, reply_markup=kb([btn("مشاهده در پنل", f"ad:pv:{it.id}")]))
+            await self.api.send_message(n.user_id, text, reply_markup=kb([btn(tr("مشاهده در پنل"), f"ad:pv:{it.id}")]))
             return
         for_recipient = n.kind.startswith("recipient")
-        body = T.receipt(it, for_recipient=for_recipient, explorer_tx_url=self.s.explorer_tx_url, payer=payer)
+        body = T.receipt(it, for_recipient=for_recipient, explorer_tx_url=T.explorer_for(it, self.s), payer=payer)
         if it.status == "anonymous":
-            body = ("📥 <b>واریز با پرداخت‌کنندهٔ ناشناس</b> به آدرس شما ثبت شد (بدون ارتباط قابل‌اثبات با حساب "
-                    "تلگرام).\n" + body)
+            body = (tr("📥 <b>واریز با پرداخت‌کنندهٔ ناشناس</b> به آدرس شما ثبت شد (بدون ارتباط قابل‌اثبات با حساب "
+                    "تلگرام).\n") + body)
         elif it.status == "duplicate":
-            body = "♻️ <b>پرداخت تکراری شناسایی شد</b> — سفارش دوباره تأیید نمی‌شود.\n" + body
+            body = tr("♻️ <b>پرداخت تکراری شناسایی شد</b> — سفارش دوباره تأیید نمی‌شود.\n") + body
         await self.api.send_message(n.user_id, body)
