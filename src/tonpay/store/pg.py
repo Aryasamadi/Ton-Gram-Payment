@@ -48,7 +48,7 @@ def U(x: str | None) -> uuid.UUID | None:
 def _user(r: Any) -> User:
     return User(r["telegram_id"], r["username"], r["first_name"], r["last_name"], r["display_name"], r["registered"],
                 r["status"], r["bot_blocked"], ep(r["created_at"]) or 0, ep(r["updated_at"]) or 0, ep(r["registered_at"]),
-                ep(r["terms_accepted_at"]))
+                ep(r["terms_accepted_at"]), r["language"])
 
 
 def _wallet(r: Any) -> Wallet:
@@ -58,7 +58,7 @@ def _wallet(r: Any) -> Wallet:
 
 def _link(r: Any) -> PaymentLink:
     return PaymentLink(r["id"], r["code"], r["owner_user_id"], r["wallet_id"], r["recipient_address_raw"], r["title"],
-                       num(r["fixed_amount_nano"]), r["status"], ep(r["created_at"]) or 0)
+                       num(r["fixed_amount_nano"]), r["status"], ep(r["created_at"]) or 0, r["asset"])
 
 
 def _intent(r: Any) -> Intent:
@@ -302,9 +302,9 @@ class PgStore(Store):
         try:
             r = await self.pool.fetchrow(
                 """INSERT INTO payment_links(code, owner_user_id, wallet_id, recipient_address_raw, title,
-                   fixed_amount_nano) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *""",
+                   fixed_amount_nano, asset) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *""",
                 link.code, link.owner_user_id, link.wallet_id, link.recipient_address_raw, link.title,
-                D(link.fixed_amount_nano))
+                D(link.fixed_amount_nano), link.asset)
         except asyncpg.UniqueViolationError as exc:
             raise DuplicateError("link code") from exc
         return _link(r)
@@ -459,6 +459,24 @@ class PgStore(Store):
             acc[r["a"]] = acc.get(r["a"], False) or bool(r["o"])
         return sorted(acc.items())
 
+    async def reset_all_data(self) -> None:
+        from .pg_reset import reset_all
+        await reset_all(self.pool)
+
+    async def get_jetton_wallet(self, master_raw: str, owner_raw: str) -> str | None:
+        return await self.pool.fetchval("SELECT wallet_raw FROM jetton_wallets WHERE master_raw=$1 AND owner_raw=$2",
+                                        master_raw, owner_raw)
+
+    async def save_jetton_wallet(self, master_raw: str, owner_raw: str, wallet_raw: str) -> None:
+        await self.pool.execute(
+            """INSERT INTO jetton_wallets(master_raw, owner_raw, wallet_raw) VALUES ($1,$2,$3)
+               ON CONFLICT (master_raw, owner_raw) DO UPDATE SET wallet_raw=EXCLUDED.wallet_raw, resolved_at=now()""",
+            master_raw, owner_raw, wallet_raw)
+
+    async def set_language(self, telegram_id: int, language: str) -> None:
+        await self.pool.execute("UPDATE users SET language=$2, updated_at=now() WHERE telegram_id=$1",
+                                telegram_id, language)
+
     async def accept_terms(self, telegram_id: int, now: float) -> None:
         await self.pool.execute(
             "UPDATE users SET terms_accepted_at=COALESCE(terms_accepted_at, $2), updated_at=now() WHERE telegram_id=$1",
@@ -517,18 +535,18 @@ class PgStore(Store):
         return StoredTx(r["tx_hash"], r["account_raw"], int(r["lt"]), r["utime"], r["source_raw"], num(r["value_nano"]),
                         r["comment"], r["provider"], str(r["intent_id"]) if r["intent_id"] else None, r["match_status"],
                         r["reason"], r["mc_block_seqno"], r["ext_msg_hash"], ep(r["recorded_at"]) or 0,
-                        dict(r["summary"] or {}))
+                        dict(r["summary"] or {}), r["asset"])
 
     async def _insert_tx(self, c: Any, tx: ChainTx, intent_id: Any, match: str, reason: str | None,
                          ext: str | None) -> None:
         m = tx.in_msg
         await c.execute(
             """INSERT INTO transactions(tx_hash, account_raw, lt, utime, source_raw, value_nano, comment, provider,
-               intent_id, match_status, reason, mc_block_seqno, ext_msg_hash, summary)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)""",
+               intent_id, match_status, reason, mc_block_seqno, ext_msg_hash, summary, asset)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)""",
             tx.hash_hex, tx.account_raw, D(tx.lt), tx.utime, m.source_raw if m else None,
             D(m.value_nano) if m else None, m.comment if m else None, tx.provider, intent_id, match, reason,
-            tx.mc_block_seqno, ext, tx.summary())
+            tx.mc_block_seqno, ext, tx.summary(), tx.asset)
 
     async def apply_verdict(self, intent_id: str, tx: ChainTx | None, verdict: Verdict, *, attested: bool,
                             allow_comment_only: bool, actor: str, admin_ids: frozenset[int],
@@ -583,7 +601,7 @@ class PgStore(Store):
                                payer_username_snapshot=it.payer_username_snapshot,
                                recipient_name_snapshot=it.recipient_name_snapshot, sender_address_raw=verdict.sender_raw,
                                matched_tx_hash=tx.hash_hex, received_nano=verdict.received_nano, expires_at=it.expires_at,
-                               chain_time=tx.utime, provider=tx.provider)
+                               chain_time=tx.utime, provider=tx.provider, asset=it.asset, network=it.network)
                 cr = await c.fetchrow(self._INS_INTENT, *self._intent_args(child))
                 await self._insert_tx(c, tx, cr["id"], "duplicate", d.reason, ext_msg_hash)
                 await c.execute("INSERT INTO payment_events(intent_id, to_status, reason, actor) VALUES ($1,$2,$3,$4)",
@@ -623,7 +641,8 @@ class PgStore(Store):
         it = Intent(str(uuid.uuid4()), code, code, recipient_user_id, tx.account_raw, (m.value_nano or 0) if m else 0,
                     S.ANONYMOUS.value, payer_identity="anonymous", status_reason=reason,
                     sender_address_raw=m.source_raw if m else None, matched_tx_hash=tx.hash_hex,
-                    received_nano=m.value_nano if m else None, expires_at=now, chain_time=tx.utime, provider=tx.provider)
+                    received_nano=m.value_nano if m else None, expires_at=now, chain_time=tx.utime, provider=tx.provider,
+                    asset=tx.asset, network="tron" if tx.chain == "tron" else "-239")
         async with self.pool.acquire() as c, c.transaction():
             if await c.fetchval("SELECT 1 FROM transactions WHERE tx_hash=$1", tx.hash_hex):
                 return None

@@ -19,6 +19,7 @@ class User:
     updated_at: float = 0.0
     registered_at: float | None = None
     terms_accepted_at: float | None = None
+    language: str | None = None  # fa | en | ru | ar; None until the user picks one
 
     @property
     def tg_name(self) -> str:
@@ -39,6 +40,11 @@ class Wallet:
     is_default: bool = False
     created_at: float = 0.0
     verified_at: float | None = None
+
+    @property
+    def chain(self) -> str:
+        """"tron" for a TRON address (base58, starts with T), otherwise "ton" (v1.3.1)."""
+        return "tron" if self.address_raw.startswith("T") else "ton"
 
 
 @dataclass
@@ -67,9 +73,10 @@ class PaymentLink:
     wallet_id: int
     recipient_address_raw: str
     title: str | None = None
-    fixed_amount_nano: int | None = None
+    fixed_amount_nano: int | None = None  # smallest units of ``asset`` (nanoton for TON, 10^-6 for USDT)
     status: str = "active"  # active | disabled | deleted
     created_at: float = 0.0
+    asset: str = "TON"  # TON | USDT_TON (v1.3.0) | TRX | USDT_TRON (v1.3.1)
 
 
 @dataclass
@@ -138,6 +145,7 @@ class StoredTx:
     ext_msg_hash: str | None = None
     recorded_at: float = 0.0
     summary: dict[str, Any] = field(default_factory=dict)
+    asset: str = "TON"
 
 
 @dataclass

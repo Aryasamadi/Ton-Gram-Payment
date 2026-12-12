@@ -45,6 +45,7 @@ class MemoryStore(Store):
         self.recon: list[dict[str, Any]] = []
         self.providers: dict[int, ProviderRow] = {}
         self.sys_events: list[dict[str, Any]] = []
+        self.jetton_wallets: dict[tuple[str, str], str] = {}
 
     # ---- updates
     async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> bool:
@@ -337,6 +338,22 @@ class MemoryStore(Store):
                 accts[it.recipient_address_raw] = accts.get(it.recipient_address_raw, False) or S(it.status) in OPEN
         return sorted(accts.items())
 
+    async def reset_all_data(self) -> None:
+        async with self.lock:
+            clock = self.clock
+            self.__init__(clock)  # type: ignore[misc]
+
+    async def get_jetton_wallet(self, master_raw: str, owner_raw: str) -> str | None:
+        return self.jetton_wallets.get((master_raw, owner_raw))
+
+    async def save_jetton_wallet(self, master_raw: str, owner_raw: str, wallet_raw: str) -> None:
+        async with self.lock:
+            self.jetton_wallets[(master_raw, owner_raw)] = wallet_raw
+
+    async def set_language(self, telegram_id: int, language: str) -> None:
+        async with self.lock:
+            self.users[telegram_id].language = language
+
     async def accept_terms(self, telegram_id: int, now: float) -> None:
         async with self.lock:
             u = self.users[telegram_id]
@@ -391,7 +408,7 @@ class MemoryStore(Store):
         self.txs[tx.hash_hex] = StoredTx(tx.hash_hex, tx.account_raw, tx.lt, tx.utime,
                                          m.source_raw if m else None, m.value_nano if m else None,
                                          m.comment if m else None, tx.provider, intent_id, match, reason,
-                                         tx.mc_block_seqno, ext, self.clock(), tx.summary())
+                                         tx.mc_block_seqno, ext, self.clock(), tx.summary(), tx.asset)
 
     async def apply_verdict(self, intent_id: str, tx: ChainTx | None, verdict: Verdict, *, attested: bool,
                             allow_comment_only: bool, actor: str, admin_ids: frozenset[int],
@@ -444,7 +461,8 @@ class MemoryStore(Store):
                                recipient_name_snapshot=it.recipient_name_snapshot,
                                sender_address_raw=verdict.sender_raw, matched_tx_hash=tx.hash_hex,
                                received_nano=verdict.received_nano, created_at=now, updated_at=now,
-                               chain_time=tx.utime, provider=tx.provider, expires_at=it.expires_at)
+                               chain_time=tx.utime, provider=tx.provider, expires_at=it.expires_at, asset=it.asset,
+                               network=it.network)
                 self._store_tx(tx, child.id, "duplicate", d.reason, ext_msg_hash)
                 self.intents[child.id] = child
                 self._event(child.id, None, S.DUPLICATE.value, d.reason, actor)
@@ -489,7 +507,8 @@ class MemoryStore(Store):
                         S.ANONYMOUS.value, payer_identity="anonymous", status_reason=reason,
                         sender_address_raw=m.source_raw if m else None, matched_tx_hash=tx.hash_hex,
                         received_nano=m.value_nano if m else None, created_at=now, updated_at=now,
-                        chain_time=tx.utime, provider=tx.provider, expires_at=now)
+                        chain_time=tx.utime, provider=tx.provider, expires_at=now, asset=tx.asset,
+                        network="tron" if tx.chain == "tron" else "-239")
             self._store_tx(tx, pid, "anonymous", reason, None)
             self.intents[pid] = it
             self._event(pid, None, S.ANONYMOUS.value, reason, "scanner")
