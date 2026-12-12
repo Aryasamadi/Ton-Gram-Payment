@@ -11,8 +11,8 @@ from typing import Any
 
 import httpx
 
-from ..address import try_normalize_raw
-from ..cell import CellError, boc_from_base64
+from ..address import Address, try_normalize_raw
+from ..cell import CellBuilder, CellError, boc_from_base64, boc_to_base64
 from ..comment import parse_comment_boc
 from ..models import AccountState, ChainMsg, ChainTx, hash_to_hex
 from .base import ProviderError
@@ -54,6 +54,7 @@ def parse_message(m: dict[str, Any] | None) -> ChainMsg | None:
         comment=comment,
         opcode=_int(m.get("opcode")),
         is_external_in=is_ext,
+        body_b64=body if isinstance(body, str) else None,
     )
 
 
@@ -93,6 +94,11 @@ def parse_transaction(t: dict[str, Any], provider: str = "toncenter", head_seqno
     )
 
 
+def _store_std_address(b: CellBuilder, raw: str) -> None:
+    wc_s, _, hx = raw.partition(":")
+    b.store_uint(2, 2).store_uint(0, 1).store_uint(int(wc_s) & 0xFF, 8).store_bytes(bytes.fromhex(hx))
+
+
 class ToncenterV3:
     kind = "toncenter_v3"
     reports_finality = True
@@ -101,7 +107,7 @@ class ToncenterV3:
                  transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.name = name
         self.base = base_url.rstrip("/")
-        headers = {"Accept": "application/json", "User-Agent": "tonpay-bot/1.0"}
+        headers = {"Accept": "application/json", "User-Agent": "crypton-manage/1.3"}
         if api_key:
             headers["X-API-Key"] = api_key
         self._client = httpx.AsyncClient(timeout=timeout, headers=headers, transport=transport)
@@ -191,6 +197,32 @@ class ToncenterV3:
         if value is None or value < 0 or value >= 1 << 256:
             raise ProviderError("get_public_key value out of range", retryable=False)
         return value.to_bytes(32, "big")
+
+    async def jetton_wallet_address(self, master_raw: str, owner_raw: str) -> str:
+        """Ask the jetton master which jetton wallet belongs to ``owner`` (TEP-74 get_wallet_address).
+
+        This is the only trusted source for "the genuine USDT wallet of this recipient": a notification from
+        any other address is never accepted, whatever name or symbol it claims."""
+        owner_cell = CellBuilder()
+        _store_std_address(owner_cell, owner_raw)
+        data = await request_json(self._client, "POST", f"{self.base}/api/v3/runGetMethod", json_body={
+            "address": master_raw, "method": "get_wallet_address",
+            "stack": [{"type": "slice", "value": boc_to_base64(owner_cell.end())}]})
+        if not isinstance(data, dict) or data.get("exit_code") not in (0, 1):
+            raise ProviderError("get_wallet_address failed", retryable=True)
+        stack = data.get("stack") or []
+        item = stack[0] if stack and isinstance(stack[0], dict) else None
+        if item is None or item.get("type") not in ("slice", "cell") or not isinstance(item.get("value"), str):
+            raise ProviderError("get_wallet_address returned unexpected stack", retryable=False)
+        try:
+            r = boc_from_base64(item["value"]).reader()
+            if r.read_uint(2) != 2 or r.read_uint(1):
+                raise CellError("not a standard address")
+            wc = r.read_uint(8)
+            wc = wc - 256 if wc > 127 else wc
+            return Address(wc, r.read_bytes(32)).raw
+        except (CellError, ValueError) as exc:
+            raise ProviderError(f"get_wallet_address: cannot decode address ({exc})", retryable=False) from exc
 
     async def ping(self) -> str:
         seq, utime = await self.masterchain_head()

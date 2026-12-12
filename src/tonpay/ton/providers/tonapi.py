@@ -74,7 +74,7 @@ class TonApiV2:
                  transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.name = name
         self.base = base_url.rstrip("/")
-        headers = {"Accept": "application/json", "User-Agent": "tonpay-bot/1.0"}
+        headers = {"Accept": "application/json", "User-Agent": "crypton-manage/1.3"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         self._client = httpx.AsyncClient(timeout=timeout, headers=headers, transport=transport)
@@ -112,6 +112,10 @@ class TonApiV2:
 
     async def get_public_key(self, account_raw: str) -> bytes:
         raise ProviderError("get_public_key is not used from TonAPI", retryable=False)
+
+    async def jetton_wallet_address(self, master_raw: str, owner_raw: str) -> str:
+        # Authenticity of USDT relies on the master's own get-method answer; read it only from Toncenter v3.
+        raise ProviderError("jetton_wallet_address is read from Toncenter only", retryable=False)
 
     async def ping(self) -> str:
         data = await request_json(self._client, "GET", f"{self.base}/v2/status")
