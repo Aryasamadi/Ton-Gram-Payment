@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for TonPay scripts.
+# Shared helpers for CrypTon Manage scripts.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # DC is used by the scripts that source this file.
