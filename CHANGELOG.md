@@ -1,5 +1,69 @@
 # Changelog
 
+## 1.3.1 — TRON (TRX and USDT TRC-20)
+* New network TRON with two currencies, **enabled by default**: TRX and USDT on TRC-20.
+* TRON wallets: base58 address validation (checksum), wallet verification by a **USDT self-transfer** of a
+  unique amount (0.100001–0.109999 USDT), read only from solidified data and signed by the wallet itself.
+* TRON scanner (TronGrid): candidates from the confirmed account history, evidence only from `/walletsolidity`.
+  Unsolidified transfers stop the cursor (fail closed). Coverage claimed up to the solidified head − margin.
+* USDT authenticity: only `Transfer` events of the official contract `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`.
+* Attribution: TRX memo tracking code or verified wallet identity; USDT TRC-20 only from the payer's verified
+  TRON wallet (one open order per address), never by amount/time; `transferFrom` by a spender not attributed.
+* Links: currency choice depends on the wallet's network; a TON wallet never receives TRON assets and vice versa.
+* Receipts link to Tronscan for TRON payments. Texts in fa/en/ru/ar.
+* Config: `TRONGRID_API_KEY`, `TRONGRID_BASE_URL`, `TRONGRID_RPS`, `TRON_LAG_MARGIN_SECONDS`,
+  `TRON_MICROPAY_BASE_UNITS`, `TRON_MICROPAY_STEP_UNITS`, `TRON_EXPLORER_TX_URL`.
+* Migration `0007_tron` (TRON address format, assets TRX/USDT_TRON, network `tron`, asset↔network check).
+* Tests: 205 pass (24 new TRON tests, all SIMULATED); PostgreSQL tests run in CI.
+
+## 1.3.0
+- هستهٔ چندارزی: هر لینک، سفارش و تراکنش ارز خودش را دارد؛ مبلغها همیشه عدد صحیح در کوچکترین واحد ارز است.
+- USDT روی شبکهٔ TON (پیشفرض فعال). هنگام ساخت لینک، ارز انتخاب میشود.
+- اصالت USDT: فقط وقتی پرداخت حساب میشود که پیام transfer_notification از همان کیف پول جتونی بیاید که قرارداد
+  رسمی USDT (EQCxE6mU…_sDs) با get_wallet_address برای گیرنده برمیگرداند. نام و نماد توکن هرگز ملاک نیست.
+- همهٔ قواعد TON برای USDT هم برقرار است: نهاییبودن، گیرنده، فرستنده، Comment، ناقص/اضافه/تکراری،
+  نسبتدادن بدون Comment فقط از کیف پول تأییدشدهٔ پرداختکننده، و ناشناس در غیر این صورت.
+- پرداخت TON به سفارش USDT (و برعکس) هرگز حساب نمیشود.
+- اگر قرارداد رسمی در دسترس نباشد، پرداخت بعداً دوباره بررسی میشود؛ ربات هرگز حدس نمیزند.
+- Widget و Money تلگرام فقط TON میفرستند؛ برای USDT لینک Tonkeeper و پرداخت دستی نمایش داده میشود.
+- تنظیم ENABLED_ASSETS (پیشفرض TON,USDT_TON). Migration 0006.
+
+## 1.2.0
+- چندزبانه: فارسی، انگلیسی، روسی و عربی برای همهٔ صفحه‌ها، دکمه‌ها، رسیدها، اعلان‌ها و پیام‌های خطا.
+- انتخاب زبان در اولین /start (قبل از خوشامد)؛ لینک پرداختی که قبل از آن باز شده حفظ می‌شود.
+- دستور /lang و دکمهٔ «🌐 زبان» در منوی اصلی برای تغییر زبان در هر زمان.
+- هر رسید به زبان خواننده‌اش فرستاده می‌شود (پرداخت‌کننده و دریافت‌کننده هر کدام زبان خود را دارند).
+- دستورها در همهٔ زبان‌ها انگلیسی‌اند؛ توضیح دستورها در منوی تلگرام برای هر زبان جدا ثبت می‌شود.
+- پنل مدیر عمداً فارسی ماند (فقط مدیر آن را می‌بیند).
+- Migration 0005: ستون users.language.
+
+## 1.1.0
+- نام پروژه: CrypTon Manage (نام بستهٔ داخلی Python همان `tonpay` ماند تا استقرار نشکند).
+- راهنمای /help کوتاه و مفهومی؛ جمله‌های فارسی با کلمهٔ لاتین شروع نمی‌شوند.
+- کانال اجباری در پنل مدیر (تعیین، فعال/غیرفعال؛ مدیران مستثنا؛ خطای تلگرام کاربر را قفل نمی‌کند).
+- کد لینک پرداخت: ۲۴ نویسهٔ تصادفی حروف کوچک/بزرگ و عدد (لینک‌های قدیمی معتبر می‌مانند).
+- ریست کامل دیتا از پنل مدیر با دو مرحله تأیید و عبارت تایپی؛ همه‌چیز حتی سابقهٔ ممیزی پاک می‌شود.
+- تشخیص خودکار کیف پول Money از پروفایل تلگرام، پرسش «کیف پول شماست؟» و رفتن مستقیم به پرداخت به خود.
+
+## 1.0.8 — 2026-12-12
+بازطراحی تجربهٔ کاربری. **مهاجرت دیتابیس دارد** (`0004_ux_identity.sql`؛ با `start.sh` خودکار اجرا می‌شود).
+- **منوهای قابل‌تبدیل:** دکمه‌ها همان پیام را ویرایش می‌کنند (editMessageText) و فقط در صورت شکست پیام جدید می‌فرستند.
+  هر صفحه دکمهٔ «بازگشت» دارد؛ منوی اصلی چهار دکمه دارد: کیف پول‌های من، لینک‌های دریافت، تاریخچهٔ پرداخت‌ها، پروفایل من.
+- **ورود اجباری:** هر کاربر (حتی با لینک پرداخت) ابتدا نام نمایشی را وارد می‌کند و **قوانین** را می‌پذیرد؛ بدون پذیرش هیچ
+  خدمتی ارائه نمی‌شود. لینک پرداختی که ابتدا باز شده بود پس از پذیرش خودکار ادامه پیدا می‌کند.
+- **هویت پرداخت‌کننده:** پرداختی که بدون Comment از کیف پول تأییدشدهٔ خود پرداخت‌کننده برسد، به سفارش باز او برای همان
+  آدرس نسبت داده می‌شود (هویت جدید `wallet_verified`)، فقط وقتی دقیقاً یک سفارش باز وجود دارد. هیچ انتسابی بر اساس مبلغ یا
+  زمان انجام نمی‌شود. تاریخچه و رسیدها نام انتخابی هر دو طرف را نشان می‌دهند.
+- **دکمهٔ «پرداخت با Money تلگرام»:** لینک رسمی `t.me/sendgrams?to=…&amount=…` فرم ارسال را با آدرس و مبلغ دقیق باز می‌کند
+  (طبق docs.ton.org، Comment در این لینک پشتیبانی نمی‌شود). در تأیید با پرداخت آزمایشی هم همین دکمه وجود دارد.
+- **لینک‌ها:** صفحهٔ جزئیات (مبلغ، وضعیت، آدرس، تعداد پرداخت موفق)، غیرفعال/فعال‌سازی دوباره، حذف با تأیید و هشدار
+  (وضعیت `deleted`، تاریخچه حفظ می‌شود)، دکمهٔ اشتراک‌گذاری.
+- **حذف کیف پول** با تأیید و هشدار. **صفحه‌بندی** ۶ موردی برای کیف پول‌ها، لینک‌ها و تاریخچه.
+- **/help** بازنویسی شد (تفاوت Money تلگرام، کیف پول‌های مستقل و امانی، روش تأیید، کارمزد شبکه، بایدها و نبایدها) و فقط
+  با دستور در دسترس است؛ زیر حد ۴۰۹۶ نویسهٔ تلگرام می‌ماند. متن‌ها با Bold، Monospace و Quote قالب‌بندی شدند.
+- تأیید با امضا (Widget) حفظ شد چون تلگرام در صورت مجاز شدن Widget آن را پشتیبانی می‌کند؛ هنگام رد Widget، مسیر پرداخت
+  آزمایشی پیشنهاد می‌شود.
+
 ## 1.0.7 — 2026-12-12
 اصلاح مبلغ چالش «پرداخت آزمایشی» پس از تست واقعی با کیف پول Gram. مهاجرت دیتابیس لازم نیست.
 - **رفع:** کیف پول Gram (Money در تلگرام) ارسال کمتر از 0.1 TON را نمیپذیرد، پس بازهٔ قبلی (0.010001 تا 0.019999)

@@ -1,11 +1,11 @@
-# TonPay Bot stack: PostgreSQL + one-shot migrations + bot + monitor worker (+ optional Caddy for HTTPS).
+# CrypTon Manage stack: PostgreSQL + one-shot migrations + bot + monitor worker (+ optional Caddy for HTTPS).
 # All secrets come from .env (never committed). Start: ./scripts/start.sh
 x-logging: &logging
   driver: json-file
   options: { max-size: "20m", max-file: "5" }   # log rotation
 
 x-app: &app
-  image: ${TONPAY_IMAGE:-tonpay-bot:local}
+  image: ${CRYPTON_IMAGE:-crypton-manage:local}
   build: .
   env_file: .env
   environment:

@@ -1,4 +1,4 @@
-# TonPay Bot — ربات تلگرامی شناسایی و تأیید پرداخت‌های TON
+# CrypTon Manage — ربات تلگرامی پرداخت ارز دیجیتال با هویت قابل‌اثبات
 
 ربات تلگرامی مستقل برای ثبت کاربران، مدیریت کیف پول‌ها، ساخت لینک پرداخت با **آدرس ثابت دریافت‌کننده**،
 پرداخت از طریق **Telegram Widgets** (کیف پول داخلی تلگرام / Telegram Money)، **تأیید مستقل روی بلاکچین TON** و
@@ -22,7 +22,7 @@
 
 ## شروع سریع (VPS لینوکس)
 ```bash
-unzip tonpay-bot-1.0.8.zip && cd tonpay-bot
+unzip crypton-manage-1.3.0.zip && cd crypton-manage
 ./scripts/install.sh        # .env را با Secretهای تصادفی می‌سازد و سرویس‌ها را بالا می‌آورد
 ./scripts/logs.sh           # مشاهدهٔ Log
 ```
@@ -42,13 +42,13 @@ unzip tonpay-bot-1.0.8.zip && cd tonpay-bot
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | رفع خطا |
 | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | محدودیت‌های شناخته‌شده |
 | [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | گزارش شفاف تست‌ها |
-| [docs/USDT_ROADMAP.md](docs/USDT_ROADMAP.md) | طرح مرحلهٔ بعد: USDT روی TON |
+| [docs/USDT_TON.md](docs/USDT_TON.md) | USDT روی TON: فعال‌سازی و آزمایش Mainnet |
 | [docs/SOURCES.md](docs/SOURCES.md) | مستندات رسمی بررسی‌شده |
 
 ## ساختار پروژه
 ```
-tonpay-bot/
-├── src/tonpay/
+crypton-manage/
+├── src/tonpay/            # نام داخلی بستهٔ Python (برای سازگاری استقرار تغییر نکرد)
 │   ├── ton/            # آدرس، Cell/BoC، Comment، StateInit، signData، Providerها (Toncenter v3, TonAPI v2)
 │   ├── payments/       # State Machine، قواعد تأیید (pure)، تصمیم‌گیری، موتور پرداخت
 │   ├── store/          # PostgreSQL (asyncpg) + نسخهٔ حافظه‌ای برای تست
