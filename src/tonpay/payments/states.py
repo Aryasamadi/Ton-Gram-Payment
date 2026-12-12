@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from ..i18n import N_, tr
+
 
 class PaymentStatus(StrEnum):
     CREATED = "created"
@@ -67,16 +69,16 @@ def assert_transition(src: PaymentStatus | str, dst: PaymentStatus | str) -> Non
 
 
 LABELS_FA = {
-    S.CREATED: "ایجادشده", S.AWAITING_PAYMENT: "در انتظار پرداخت", S.SUBMITTED: "ارسال‌شده از کیف پول",
-    S.PENDING_VERIFICATION: "در حال تأیید روی بلاکچین", S.CONFIRMED: "تأییدشده", S.UNDERPAID: "پرداخت ناقص",
-    S.OVERPAID: "پرداخت بیش از مبلغ", S.DUPLICATE: "پرداخت تکراری", S.FAILED: "ناموفق",
-    S.BOUNCED: "برگشت‌خورده (Bounce)", S.EXPIRED: "منقضی‌شده", S.ANONYMOUS: "پرداخت‌کننده ناشناس",
-    S.MANUAL_REVIEW: "نیازمند بررسی دستی",
+    S.CREATED: N_("ایجادشده"), S.AWAITING_PAYMENT: N_("در انتظار پرداخت"), S.SUBMITTED: N_("ارسال‌شده از کیف پول"),
+    S.PENDING_VERIFICATION: N_("در حال تأیید روی بلاکچین"), S.CONFIRMED: N_("تأییدشده"), S.UNDERPAID: N_("پرداخت ناقص"),
+    S.OVERPAID: N_("پرداخت بیش از مبلغ"), S.DUPLICATE: N_("پرداخت تکراری"), S.FAILED: N_("ناموفق"),
+    S.BOUNCED: N_("برگشت‌خورده (Bounce)"), S.EXPIRED: N_("منقضی‌شده"), S.ANONYMOUS: N_("پرداخت‌کننده ناشناس"),
+    S.MANUAL_REVIEW: N_("نیازمند بررسی دستی"),
 }
 
 
 def label(status: str) -> str:
     try:
-        return LABELS_FA[PaymentStatus(status)]
+        return tr(LABELS_FA[PaymentStatus(status)])
     except ValueError:
         return status

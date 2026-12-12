@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 from ..ton.address import same_address
 from ..ton.comment import normalize_comment
@@ -30,6 +31,7 @@ class Outcome(StrEnum):
     NOT_INCOMING = "not_incoming"
     INSUFFICIENT_DATA = "insufficient_data"
     NEEDS_REVIEW = "needs_review"
+    WRONG_ASSET = "wrong_asset"
 
 
 PAYMENT_OUTCOMES = frozenset({Outcome.CONFIRMED, Outcome.UNDERPAID, Outcome.OVERPAID})
@@ -42,6 +44,7 @@ class Expected:
     amount_nano: int
     comment: str | None
     sender_raw: str | None = None
+    asset: str = "TON"
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,10 @@ def evaluate_incoming(tx: ChainTx, exp: Expected) -> Verdict:
         return Verdict(Outcome.NOT_FINAL, "transaction not yet committed to a masterchain block")
     if not same_address(tx.account_raw, exp.recipient_raw):
         return Verdict(Outcome.WRONG_DESTINATION, "transaction belongs to another account")
+    if tx.asset != exp.asset:
+        # A TON transfer never pays a USDT order and vice versa: the asset is part of the evidence.
+        return Verdict(Outcome.WRONG_ASSET, f"paid in {tx.asset}, order expects {exp.asset}",
+                       sender_raw=tx.in_msg.source_raw if tx.in_msg else None)
     m = tx.in_msg
     if m is None:
         return Verdict(Outcome.INSUFFICIENT_DATA, "incoming message missing in provider data")
@@ -101,6 +108,30 @@ def evaluate_incoming(tx: ChainTx, exp: Expected) -> Verdict:
     if got > exp.amount_nano:
         return Verdict(Outcome.OVERPAID, f"received {got} > expected {exp.amount_nano}", got, m.source_raw)
     return Verdict(Outcome.CONFIRMED, "amount, recipient, sender, comment and finality verified", got, m.source_raw)
+
+
+def evaluate_tron(t: Any, exp: Expected) -> Verdict:
+    """Decide whether a TRON transfer (``tonpay.tron.transfers.TronTransfer``, read from solidified data only)
+    pays the expected order. Same rules as TON: recipient, asset, success, tracking code (when used), amount."""
+    if t.recipient != exp.recipient_raw:
+        return Verdict(Outcome.WRONG_DESTINATION, "transfer belongs to another account")
+    if t.asset != exp.asset:
+        return Verdict(Outcome.WRONG_ASSET, f"paid in {t.asset}, order expects {exp.asset}", sender_raw=t.sender)
+    if not t.success:
+        return Verdict(Outcome.FAILED, "TRON transaction did not execute successfully", sender_raw=t.sender)
+    if exp.sender_raw is not None and t.sender != exp.sender_raw:
+        return Verdict(Outcome.WRONG_SENDER, "sender differs from the expected wallet", sender_raw=t.sender)
+    if exp.comment is not None and normalize_comment(t.memo) != normalize_comment(exp.comment):
+        return Verdict(Outcome.COMMENT_MISMATCH, "memo does not match the tracking code", sender_raw=t.sender)
+    if t.sender is None or t.parts > 1:
+        return Verdict(Outcome.NEEDS_REVIEW, "several transfers to the recipient in one transaction",
+                       t.amount, t.sender)
+    if t.amount < exp.amount_nano:
+        return Verdict(Outcome.UNDERPAID, f"received {t.amount} < expected {exp.amount_nano}", t.amount, t.sender)
+    if t.amount > exp.amount_nano:
+        return Verdict(Outcome.OVERPAID, f"received {t.amount} > expected {exp.amount_nano}", t.amount, t.sender)
+    return Verdict(Outcome.CONFIRMED, "amount, recipient, asset and solidified block verified (TRON)", t.amount,
+                   t.sender)
 
 
 @dataclass(frozen=True)

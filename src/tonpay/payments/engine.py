@@ -16,7 +16,9 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from ..assets import USDT_TON, USDT_TON_MASTER, get_asset, is_tron_asset
 from ..config import Settings
+from ..i18n import tr
 from ..store.base import DuplicateError, Store
 from ..store.models import Cursor, Intent, Job, PaymentLink, User
 from ..ton.address import AddressError, parse_address, same_address
@@ -24,7 +26,9 @@ from ..ton.comment import build_comment_payload, normalize_comment
 from ..ton.models import ChainTx, configure_finality
 from ..ton.providers.base import AllProvidersFailed, ProviderPool
 from .codes import TRACKING_RE, new_tracking_code
+from .jetton import jetton_view, looks_like_notification
 from .states import OPEN, PaymentStatus as S
+from .tron_engine import TronPayments
 from .verifier import Expected, Outcome, Verdict, consistent, evaluate_incoming, evaluate_sender
 
 log = logging.getLogger(__name__)
@@ -47,31 +51,51 @@ class JobOutcome:
 
 class PaymentEngine:
     def __init__(self, store: Store, pool: ProviderPool, settings: Settings,
-                 clock: Callable[[], float] = time.time) -> None:
+                 clock: Callable[[], float] = time.time, tron: Any = None) -> None:
         self.store = store
         self.pool = pool
         self.s = settings
         self.clock = clock
+        # TronGrid client (v1.3.1); None when no TRON asset is enabled. TRON accounts are scanned by TronPayments.
+        self.tron = tron
+        self.tron_payments = TronPayments(self)
         configure_finality(settings.finality_mc_margin, settings.toncenter_finalized_value)
 
     # ------------------------------------------------------------------ intents
     async def create_intent(self, payer: User, link: PaymentLink, amount_nano: int) -> tuple[Intent, bool]:
         """Create (or return the existing open) payment intent. Returns (intent, created)."""
         if link.status != "active":
-            raise PaymentError("این لینک پرداخت غیرفعال است.")
+            raise PaymentError(tr("این لینک پرداخت غیرفعال است."))
         if payer.status == "blocked":
-            raise PaymentError("حساب شما مسدود است.")
+            raise PaymentError(tr("حساب شما مسدود است."))
         if link.owner_user_id == payer.telegram_id:
-            raise PaymentError("پرداخت به لینک خودتان مجاز نیست.")
+            raise PaymentError(tr("پرداخت به لینک خودتان مجاز نیست."))
         if link.fixed_amount_nano is not None and amount_nano != link.fixed_amount_nano:
-            raise PaymentError("مبلغ این لینک ثابت است.")
-        if not self.s.min_amount_nano <= amount_nano <= self.s.max_amount_nano:
-            raise PaymentError("مبلغ خارج از محدودهٔ مجاز است.")
+            raise PaymentError(tr("مبلغ این لینک ثابت است."))
+        asset = get_asset(link.asset)
+        lo, hi = self.amount_limits(asset.code)
+        if not lo <= amount_nano <= hi:
+            raise PaymentError(tr("مبلغ خارج از محدودهٔ مجاز است."))
+        if asset.code not in self.s.enabled_assets:
+            raise PaymentError(tr("این ارز در حال حاضر فعال نیست."))
         existing = await self.store.find_open_intent(payer.telegram_id, link.id)
         if existing:
             return existing, False
+        if asset.code == "USDT_TRON":
+            # TRC-20 transfers carry no memo: such a payment can only be tied to the payer through a TRON wallet
+            # the payer verified, and only when exactly one order to this address is open.
+            mine = [w for w in await self.store.list_wallets(payer.telegram_id)
+                    if w.status == "verified" and w.chain == "tron"]
+            if not mine:
+                raise PaymentError(tr("برای پرداخت USDT روی ترون، اول کیف پول ترون خود را در ربات تأیید کنید؛ این انتقال "
+                                      "متن پیام ندارد و فقط از کیف پول تأییدشدهٔ شما به نام شما ثبت میشود."))
+            others = [x for x in await self.store.open_intents_for(payer.telegram_id, link.recipient_address_raw)
+                      if x.asset == asset.code]
+            if others:
+                raise PaymentError(tr("یک پرداخت باز دیگر به همین آدرس ترون دارید؛ اول آن را کامل کنید یا منتظر پایان "
+                                      "مهلتش بمانید تا دو پرداخت با هم اشتباه نشوند."))
         if await self.store.count_open_intents(payer.telegram_id) >= self.s.max_open_intents_per_user:
-            raise PaymentError("تعداد پرداخت‌های باز شما زیاد است؛ ابتدا آن‌ها را تکمیل کنید یا منتظر انقضا بمانید.")
+            raise PaymentError(tr("تعداد پرداخت‌های باز شما زیاد است؛ ابتدا آن‌ها را تکمیل کنید یا منتظر انقضا بمانید."))
         owner = await self.store.get_user(link.owner_user_id)
         now = self.clock()
         for _ in range(5):
@@ -80,18 +104,53 @@ class PaymentEngine:
                 id=str(uuid.uuid4()), tracking_code=code, comment=code, recipient_user_id=link.owner_user_id,
                 recipient_address_raw=link.recipient_address_raw, amount_nano=amount_nano,
                 status=S.CREATED.value, link_id=link.id, payer_user_id=payer.telegram_id,
-                network=self.s.network_id, payer_name_snapshot=payer.tg_name,
+                network="tron" if asset.network == "tron" else self.s.network_id, payer_name_snapshot=payer.tg_name,
                 payer_username_snapshot=payer.username,
                 recipient_name_snapshot=(owner.display_name if owner else None),
-                expires_at=now + self.s.intent_ttl_seconds)
+                expires_at=now + self.s.intent_ttl_seconds, asset=asset.code)
             try:
                 return await self.store.create_intent(intent, actor=f"user:{payer.telegram_id}"), True
             except DuplicateError:
                 continue
-        raise PaymentError("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید.")
+        raise PaymentError(tr("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید."))
+
+    def amount_limits(self, asset_code: str) -> tuple[int, int]:
+        """Allowed order size in the asset's smallest units (TON limits stay configurable as before)."""
+        if asset_code == "TON":
+            return self.s.min_amount_nano, self.s.max_amount_nano
+        a = get_asset(asset_code)
+        return a.min_units, a.max_units
+
+    async def recipient_jetton_wallet(self, owner_raw: str, asset_code: str = USDT_TON.code) -> str | None:
+        """The genuine jetton wallet of ``owner`` for the asset, from the official master (cached).
+
+        Returns None when it cannot be resolved right now; the caller then defers instead of guessing."""
+        a = get_asset(asset_code)
+        if a.master_raw is None:
+            return None
+        cached = await self.store.get_jetton_wallet(a.master_raw, owner_raw)
+        if cached:
+            return cached
+        try:
+            wallet, prov = await self.pool.call("jetton_wallet_address", a.master_raw, owner_raw, finality_capable=True)
+        except AllProvidersFailed as exc:
+            await self.store.log_reconciliation(None, None, "jetton_wallet", "providers_failed",
+                                                {"owner": owner_raw, "asset": a.code, "error": str(exc)})
+            return None
+        await self.store.save_jetton_wallet(a.master_raw, owner_raw, wallet)
+        await self.store.log_reconciliation(None, prov, "jetton_wallet", "resolved",
+                                            {"owner": owner_raw, "asset": a.code, "wallet": wallet})
+        return wallet
 
     def external_links(self, intent: Intent) -> dict[str, str]:
+        if is_tron_asset(intent.asset):
+            return {}  # no documented TRON transfer deep link: the payer copies address, amount and memo
         addr = parse_address(intent.recipient_address_raw)[0].friendly(bounceable=True)
+        if intent.asset == USDT_TON.code:
+            # Keeper (Tonkeeper) jetton transfer link: jetton = master address (docs.tonconsole.com deep links).
+            q = f"jetton={USDT_TON_MASTER}&amount={intent.amount_nano}&text={intent.comment}"
+            return {"ton": f"https://app.tonkeeper.com/transfer/{addr}?{q}",
+                    "tonkeeper": f"https://app.tonkeeper.com/transfer/{addr}?{q}"}
         q = f"amount={intent.amount_nano}&text={intent.comment}"
         return {"ton": f"ton://transfer/{addr}?{q}",
                 "tonkeeper": f"https://app.tonkeeper.com/transfer/{addr}?{q}"}
@@ -104,6 +163,8 @@ class PaymentEngine:
         it = await self.store.get_intent_by_tracking(tracking)
         if it is None or it.payer_user_id != user_id:
             return {"error": "not_found"}
+        if it.asset != "TON":
+            return {"error": "asset"}  # the in-chat widget sends TON only; USDT is paid from a wallet app
         now = self.clock()
         if it.status not in (S.CREATED.value, S.AWAITING_PAYMENT.value):
             return {"error": "state", "status": it.status}
@@ -273,7 +334,7 @@ class PaymentEngine:
                 return JobOutcome(True, note=v.reason)
             return JobOutcome(False, self._backoff(age), "recipient tx not indexed yet")
         verdict = evaluate_incoming(rtx, Expected(it.recipient_address_raw, it.amount_nano, it.comment,
-                                                  sender_raw=rep.wallet_address_raw))
+                                                  sender_raw=rep.wallet_address_raw, asset=it.asset))
         if verdict.retry:
             return await self._retry_or_escalate(rep, it, now, started, self._backoff(age), verdict.reason)
         if verdict.is_payment and self.s.confirmation_quorum >= 2:
@@ -335,6 +396,8 @@ class PaymentEngine:
     # -------------------------------------------------------------- scanning
     async def scan_account(self, account_raw: str, *, max_pages: int = 5, page: int = 50) -> int:
         """Read new final transactions of a recipient account (cursor by logical time) and match them."""
+        if account_raw.startswith("T"):  # TRON base58 address (TON raw addresses start with a workchain number)
+            return await self.tron_payments.scan(account_raw, max_pages=max_pages)
         now = self.clock()
         cur = await self.store.get_cursor(account_raw)
         if cur is None:
@@ -424,6 +487,27 @@ class PaymentEngine:
             return "done"  # outgoing tx of the recipient, or a bounce: not a payment
         if await self.store.get_tx(tx.hash_hex):
             return "done"
+        if looks_like_notification(m) and USDT_TON.code in self.s.enabled_assets:
+            genuine = await self.recipient_jetton_wallet(account_raw)
+            if genuine is None:
+                # Cannot tell genuine USDT from a fake right now: never guess, re-read later.
+                if not in_job:
+                    await self._defer_tx(None, account_raw, tx, now, "USDT jetton wallet not resolved yet")
+                    return "deferred"
+                if age < self.s.incomplete_data_review_seconds:
+                    return "retry"
+                await self.store.log_reconciliation(None, tx.provider, "deferred_tx", "jetton_wallet_unresolved",
+                                                    {"tx": tx.hash_hex, "account": account_raw})
+                return "done"
+            view = jetton_view(tx, expected_jetton_wallet_raw=genuine)
+            if view is None:
+                # A jetton notification that is not genuine USDT (other or fake token): never a payment.
+                await self.store.log_reconciliation(None, tx.provider, "scan", "foreign_jetton_ignored",
+                                                    {"tx": tx.hash_hex, "source": m.source_raw, "genuine": genuine})
+                return "done"
+            tx, m = view, view.in_msg
+            if m is None:  # jetton_view always sets in_msg; never rely on assert
+                return "done"
         comment = normalize_comment(m.comment)
         it = await self.store.get_intent_by_comment(comment) if comment and TRACKING_RE.match(comment) else None
         recipient_user = await self.store.recipient_user_for_account(account_raw)
@@ -434,7 +518,7 @@ class PaymentEngine:
             # recipient address. Anything ambiguous stays anonymous for review.
             candidates: list[Intent] = []
             for owner in await self.store.verified_wallet_owners(m.source_raw):
-                candidates += await self.store.open_intents_for(owner, account_raw)
+                candidates += [x for x in await self.store.open_intents_for(owner, account_raw) if x.asset == tx.asset]
             if len(candidates) == 1:
                 it, by_wallet = candidates[0], True
         if it is None:
@@ -462,7 +546,7 @@ class PaymentEngine:
             # Waited long enough: record it unattested. If the widget later proves this transaction, the
             # payer identity is upgraded (plan_apply "upgrade"); otherwise it is a duplicate or a review case.
         verdict = evaluate_incoming(tx, Expected(it.recipient_address_raw, it.amount_nano,
-                                                 None if by_wallet else it.comment))
+                                                 None if by_wallet else it.comment, asset=it.asset))
         if verdict.retry:
             if not in_job:
                 await self._defer_tx(it.id, account_raw, tx, now, verdict.reason)

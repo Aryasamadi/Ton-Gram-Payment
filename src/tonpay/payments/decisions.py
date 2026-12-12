@@ -81,7 +81,7 @@ def decide(current_status: str, has_matched_tx: bool, verdict: Verdict, *, attes
     elif o == Outcome.FAILED:
         target, match, notify = S.FAILED, "failed", _notice()
     elif o in (Outcome.WRONG_SENDER, Outcome.COMMENT_MISMATCH, Outcome.WRONG_DESTINATION, Outcome.NEEDS_REVIEW,
-               Outcome.NOT_INCOMING):
+               Outcome.NOT_INCOMING, Outcome.WRONG_ASSET):
         target, match = S.MANUAL_REVIEW, "mismatch"
         notify = [(ADMIN, "admin_alert")]
     else:  # pragma: no cover - all outcomes handled above
