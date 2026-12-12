@@ -1,0 +1,678 @@
+"""English translations. Keys are the Persian source texts, exactly as written in the code."""
+
+T: dict[str, str] = {
+    "🔒 ربات هرگز عبارت بازیابی (Seed) یا کلید خصوصی نمی‌خواهد. آن را برای هیچ‌کس نفرستید.":
+        "🔒 The bot never asks for your recovery phrase (seed) or private key. Never send it to anyone.",
+    ("👋 <b>به CrypTon Manage خوش آمدید</b>\n\nپرداخت TON با <b>هویت قابل‌اثبات</b> برای هر دو طرف:\n• "
+     "دریافت‌کننده با آدرس تأییدشده لینک پرداخت می‌سازد.\n• پرداخت‌کننده با نام خودش پرداخت می‌کند و هر دو رسید "
+     "قابل رهگیری می‌گیرند.\n\n<blockquote>ربات پولی نگه نمی‌دارد و کارمزدی نمی‌گیرد.</blockquote>\nراهنمای کامل: "
+     "/help"):
+        ("👋 <b>Welcome to CrypTon Manage</b>\n\nTON payments with <b>provable identity</b> for both sides:\n• The "
+         "receiver creates a payment link with a verified address.\n• The payer pays under their own name, and both "
+         "get a traceable receipt.\n\n<blockquote>The bot holds no money and charges no fee.</blockquote>\nFull "
+         "guide: /help"),
+    ("✍️ <b>نام شما در ربات</b>\n\nنامی را بفرستید که طرف مقابل در رسیدها ببیند (۱ تا ۳۲ نویسه).\n<blockquote>این "
+     "نام انتخابی شماست و در همهٔ رسیدها کنار Telegram ID شما نمایش داده می‌شود. استفاده از نام گمراه‌کننده یا "
+     "جعل هویت دیگران باعث مسدودشدن حساب می‌شود.</blockquote>"):
+        ("✍️ <b>Your name in the bot</b>\n\nSend the name the other side will see on receipts (1 to 32 characters).\n"
+         "<blockquote>This is the name you choose; it is shown on every receipt next to your Telegram ID. Misleading "
+         "names or impersonating others will get the account blocked.</blockquote>"),
+    "❌ نام نامعتبر است (۱ تا ۳۲ نویسه، بدون &lt; و &gt;). دوباره بفرستید یا /cancel.":
+        "❌ Invalid name (1 to 32 characters, no &lt; or &gt;). Send it again or /cancel.",
+    ("📜 <b>قوانین استفاده از CrypTon Manage</b>\n\n<b>۱. ربات امانت‌دار نیست.</b> ربات هیچ پولی دریافت یا نگهداری "
+     "نمی‌کند و به کیف پول شما دسترسی ندارد. پول مستقیم از کیف پول شما به آدرس دریافت‌کننده روی بلاکچین TON "
+     "می‌رود.\n<b>۲. ربات کارمزد نمی‌گیرد.</b> تنها هزینه، کارمزد شبکهٔ TON است که شبکه دریافت می‌کند، نه ربات.\n"
+     "<b>۳. تراکنش برگشت‌ناپذیر است.</b> پیش از ارسال، نام، آدرس و مبلغ را بررسی کنید.\n<b>۴. همه‌چیز قابل رهگیری "
+     "است.</b> هر پرداخت با کد پیگیری، Telegram ID، نام شما و شناسهٔ تراکنش بلاکچین ثبت می‌شود.\n<b>۵. فعالیت "
+     "مجرمانه یا مشکوک</b> (کلاهبرداری، جعل هویت، پول‌شویی) باعث محدود یا مسدودشدن دائمی حساب می‌شود و قابل "
+     "بازگشت نیست.\n<b>۶.</b> ربات هرگز Seed Phrase یا کلید خصوصی نمی‌خواهد.\n\n<blockquote>بدون پذیرش این قوانین "
+     "امکان استفاده از خدمات ربات وجود ندارد.</blockquote>"):
+        ("📜 <b>CrypTon Manage terms of use</b>\n\n<b>1. The bot is not a custodian.</b> It never receives or holds "
+         "money and has no access to your wallet. Money goes straight from your wallet to the receiver's address on "
+         "the TON blockchain.\n<b>2. The bot charges no fee.</b> The only cost is the TON network fee, collected by "
+         "the network, not by the bot.\n<b>3. Transactions are irreversible.</b> Check the name, address and amount "
+         "before sending.\n<b>4. Everything is traceable.</b> Every payment is recorded with a tracking code, "
+         "Telegram ID, your name and the blockchain transaction ID.\n<b>5. Criminal or suspicious activity</b> "
+         "(fraud, impersonation, money laundering) leads to a permanent restriction or block, which cannot be "
+         "undone.\n<b>6.</b> The bot never asks for a seed phrase or private key.\n\n<blockquote>You cannot use the "
+         "bot without accepting these terms.</blockquote>"),
+    ("⛔️ <b>قوانین پذیرفته نشد</b>\n\nتا وقتی قوانین را نپذیرید، ساخت لینک، ثبت کیف پول و پرداخت ممکن نیست.\nهر "
+     "زمان خواستید دوباره مرور کنید."):
+        ("⛔️ <b>Terms not accepted</b>\n\nUntil you accept the terms, you cannot create links, add wallets or pay.\n"
+         "You can review them again at any time."),
+    ("➕ <b>افزودن کیف پول</b>\n\nآدرس کیف پول TON خود را بفرستید (مثلاً با <code>UQ</code> یا <code>EQ</code> "
+     "شروع می‌شود).\n<blockquote>فقط آدرس را بفرستید؛ هرگز Seed یا کلید خصوصی نفرستید. آدرس کیف پول امانی (مثل "
+     "@wallet) قابل تأیید نیست؛ /help را ببینید.</blockquote>"):
+        ("➕ <b>Add a wallet</b>\n\nSend your TON wallet address (for example, starting with <code>UQ</code> or "
+         "<code>EQ</code>).\n<blockquote>Send only the address; never send a seed or private key. Custodial wallet "
+         "addresses (such as @wallet) cannot be verified; see /help.</blockquote>"),
+    ("🗑 <b>حذف کیف پول؟</b>\n\n<blockquote>⚠️ با حذف، تأیید این آدرس از بین می‌رود و برای استفادهٔ دوباره باید "
+     "دوباره تأییدش کنید. لینک‌های قبلی همچنان به همان آدرس پول دریافت می‌کنند؛ اگر نمی‌خواهید، آن‌ها را هم "
+     "غیرفعال کنید.</blockquote>"):
+        ("🗑 <b>Delete wallet?</b>\n\n<blockquote>⚠️ Deleting removes this address's verification; to use it again you "
+         "must verify it again. Existing links keep receiving money at the same address; disable them too if you "
+         "don't want that.</blockquote>"),
+    "💸 <b>تأیید با پرداخت آزمایشی</b>\n\nکدام کیف پول را می‌خواهید تأیید کنید؟":
+        "💸 <b>Verify with a test payment</b>\n\nWhich wallet do you want to verify?",
+    "⏳ برای این آدرس یک درخواست تأیید باز از حساب دیگری وجود دارد. پس از پایان مهلت آن دوباره تلاش کنید.":
+        "⏳ Another account already has an open verification request for this address. Try again after it expires.",
+    ("⚠️ <b>تأیید با امضا فعلاً در دسترس نیست</b>\n\nتلگرام اجازهٔ ارسال Widget را به این چت نمی‌دهد و امضا "
+     "(signData) فقط داخل Widget کار می‌کند.\n\n<blockquote>به‌جای آن از «💸 تأیید با پرداخت آزمایشی» استفاده "
+     "کنید؛ بدون Widget و بدون امضا کار می‌کند.</blockquote>"):
+        ("⚠️ <b>Signature verification is unavailable for now</b>\n\nTelegram does not allow sending a widget to this "
+         "chat, and signing (signData) works only inside a widget.\n\n<blockquote>Use «💸 Verify with a test payment» "
+         "instead; it works without a widget or signature.</blockquote>"),
+    ("🗑 <b>حذف لینک؟</b>\n\n<blockquote>⚠️ لینک حذف‌شده دیگر کار نمی‌کند و قابل بازگرداندن نیست. تاریخچهٔ "
+     "پرداخت‌های آن حفظ می‌شود. اگر فقط موقتاً نمی‌خواهید پول دریافت کنید، «غیرفعال‌سازی» را بزنید.</blockquote>"):
+        ("🗑 <b>Delete link?</b>\n\n<blockquote>⚠️ A deleted link stops working and cannot be restored. Its payment "
+         "history is kept. If you only want to pause receiving money, tap «Disable».</blockquote>"),
+    "🔐 <b>کیف پول تأییدشده لازم است</b>\n\nبرای ساخت لینک دریافت، اول یکی از کیف پول‌های خود را تأیید کنید.":
+        "🔐 <b>A verified wallet is required</b>\n\nTo create a payment link, first verify one of your wallets.",
+    "<blockquote>ابزار پرداخت داخل چت (Widget) در اینجا در دسترس نیست؛ از دکمه‌های زیر استفاده کنید.</blockquote>":
+        "<blockquote>The in-chat payment tool (widget) is not available here; use the buttons below.</blockquote>",
+    "❌ پردازش این درخواست ممکن نشد. لطفاً چند دقیقه بعد دوباره تلاش کنید.":
+        "❌ This request could not be processed. Please try again in a few minutes.",
+    "⏳ هنوز عضویت شما در کانال دیده نمی‌شود. پس از عضویت دوباره امتحان کنید.":
+        "⏳ Your channel membership is not visible yet. Join and try again.",
+    "ℹ️ در پروفایل تلگرام شما کیف پولی دیده نشد.\nآدرس کیف پول را دستی بفرستید.":
+        "ℹ️ No wallet was found on your Telegram profile.\nSend the wallet address manually.",
+    "✅ اثبات‌شده توسط تلگرام (پرداخت از Widget و تطبیق با بلاکچین)":
+        "✅ Proven by Telegram (paid from the widget and matched on the blockchain)",
+    "✅ اثبات‌شده: از کیف پول تأییدشدهٔ همین کاربر پرداخت شد":
+        "✅ Proven: paid from this user's verified wallet",
+    "⚠️ اثبات‌نشده (فقط کد پیگیری تطبیق یافت)":
+        "⚠️ Not proven (only the tracking code matched)",
+    "❔ پرداخت‌کنندهٔ ناشناس":
+        "❔ Anonymous payer",
+    "⏳ هنوز مشخص نیست":
+        "⏳ Not known yet",
+    "✅ تأییدشده":
+        "✅ Verified",
+    "⚠️ تأییدنشده":
+        "⚠️ Not verified",
+    "حذف‌شده":
+        "Deleted",
+    "با امضای کیف پول":
+        "by wallet signature",
+    "با پرداخت آزمایشی از همین کیف پول":
+        "by a test payment from this wallet",
+    ("✅ حساب شما آماده است، <b>{p0}</b>.\n\n• برای <b>دریافت پول</b>: اول کیف پول خود را تأیید کنید، سپس لینک "
+     "پرداخت بسازید.\n• برای <b>پرداخت</b>: لینکی را که دریافت‌کننده داده باز کنید."):
+        ("✅ Your account is ready, <b>{p0}</b>.\n\n• To <b>receive money</b>: verify your wallet first, then create a "
+         "payment link.\n• To <b>pay</b>: open the link the receiver gave you."),
+    "🏠 <b>منوی اصلی</b>\n👤 {p0} · <code>{p1}</code>\n\nبرای پرداخت، لینک دریافت‌کننده را باز کنید. راهنما: /help":
+        "🏠 <b>Main menu</b>\n👤 {p0} · <code>{p1}</code>\n\nTo pay, open the receiver's link. Guide: /help",
+    ("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>Telegram ID:</b> <code>{p1}</code>\n<b>نام کاربری "
+     "تلگرام:</b> {p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)\n<b>قوانین:</b> {p6}\n\n"
+     "<blockquote>نام شما در رسید طرف مقابل نمایش داده می‌شود.</blockquote>"):
+        ("👤 <b>My profile</b>\n\n<b>Name in the bot:</b> {p0}\n<b>Telegram ID:</b> <code>{p1}</code>\n<b>Telegram "
+         "username:</b> {p2}\n<b>Member since:</b> {p3}\n<b>Wallets:</b> {p4} ({p5} verified)\n<b>Terms:</b> {p6}\n\n"
+         "<blockquote>Your name is shown on the other side's receipt.</blockquote>"),
+    "👛 <b>کیف پول‌های من</b>":
+        "👛 <b>My wallets</b>",
+    ("👛 <b>جزئیات کیف پول</b>\n\n<b>آدرس:</b>\n<code>{p0}</code>\n\n<b>وضعیت:</b> {p1}\n<b>روش تأیید:</b> {p2}\n"
+     "<b>پیش‌فرض:</b> {p3}\n<b>ثبت:</b> {p4}"):
+        ("👛 <b>Wallet details</b>\n\n<b>Address:</b>\n<code>{p0}</code>\n\n<b>Status:</b> {p1}\n<b>Verification "
+         "method:</b> {p2}\n<b>Default:</b> {p3}\n<b>Added:</b> {p4}"),
+    ("✅ <b>کیف پول اضافه شد</b>\n<code>{p0}</code>\n\nوضعیت: ⚠️ تأییدنشده\nبرای تأیید، یک «پرداخت آزمایشی» کوچک "
+     "از همین کیف پول به خودش بفرستید. مبلغ به خودتان برمی‌گردد و فقط کارمزد شبکه کم می‌شود."):
+        ("✅ <b>Wallet added</b>\n<code>{p0}</code>\n\nStatus: ⚠️ Not verified\nTo verify, send a small «test payment» "
+         "from this wallet to itself. The amount comes back to you; only the network fee is deducted."),
+    ("💸 <b>تأیید کیف پول با پرداخت آزمایشی</b>\n\n<b>از این کیف پول:</b>\n<code>{p0}</code>\n\n<b>دقیقاً این مبلغ "
+     "را بفرستید:</b>\n<code>{p1}</code> TON\n\n<blockquote>• بهتر است به <b>آدرس خودتان</b> بفرستید تا مبلغ به "
+     "خودتان برگردد و فقط کارمزد شبکه کم شود.\n• همهٔ ارقام اعشار را دقیق وارد کنید؛ همین مبلغ یکتا اثبات است. "
+     "مبلغ گرد (مثلاً 0.1) پذیرفته نمی‌شود.\n• اگر کیف پول فیلد پیام (Comment) دارد، این کد را هم بنویسید "
+     "(اختیاری): <code>{p2}</code>\n• مهلت: تا {p3}</blockquote>\n\nپس از ارسال، «بررسی پرداخت آزمایشی» را بزنید."):
+        ("💸 <b>Verify wallet with a test payment</b>\n\n<b>From this wallet:</b>\n<code>{p0}</code>\n\n<b>Send "
+         "exactly this amount:</b>\n<code>{p1}</code> TON\n\n<blockquote>• Best to send it to <b>your own "
+         "address</b>, so the amount comes back and only the network fee is deducted.\n• Enter every decimal digit "
+         "exactly; this unique amount is the proof. A round amount (such as 0.1) is not accepted.\n• If your wallet "
+         "has a message (comment) field, also enter this code (optional): <code>{p2}</code>\n• Deadline: "
+         "{p3}</blockquote>\n\nAfter sending, tap «Check test payment»."),
+    "🔗 <b>لینک‌های دریافت پول</b>":
+        "🔗 <b>Payment links</b>",
+    ("🔗 <b>جزئیات لینک دریافت</b>\n\n<b>وضعیت:</b> {p0}\n<b>مبلغ:</b> {p1}\n<b>آدرس دریافت:</b>\n"
+     "<code>{p2}</code>\n<b>پرداخت‌های موفق:</b> {p3}\n<b>ساخت:</b> {p4}\n\n<b>لینک:</b>\n<code>{p5}</code>"):
+        ("🔗 <b>Payment link details</b>\n\n<b>Status:</b> {p0}\n<b>Amount:</b> {p1}\n<b>Receiving address:</b>\n"
+         "<code>{p2}</code>\n<b>Successful payments:</b> {p3}\n<b>Created:</b> {p4}\n\n<b>Link:</b>\n<code>{p5}</code>"),
+    ("✅ <b>لینک دریافت ساخته شد</b>\n\n<b>مبلغ:</b> {p0}\n<b>لینک:</b>\n{p1}\n\n<blockquote>این لینک را منتشر "
+     "کنید. آدرس دریافت آن ثابت است و تغییر نمی‌کند.</blockquote>"):
+        ("✅ <b>Payment link created</b>\n\n<b>Amount:</b> {p0}\n<b>Link:</b>\n{p1}\n\n<blockquote>Share this link. "
+         "Its receiving address is fixed and never changes.</blockquote>"),
+    "🧾 <b>تاریخچهٔ پرداخت‌ها</b>":
+        "🧾 <b>Payment history</b>",
+    ("📢 <b>عضویت در کانال لازم است</b>\n\nبرای استفاده از ربات، ابتدا عضو کانال <b>{p0}</b> شوید و سپس دکمهٔ «عضو "
+     "شدم» را بزنید."):
+        ("📢 <b>Channel membership required</b>\n\nTo use the bot, first join the channel <b>{p0}</b>, then tap «I've "
+         "joined»."),
+    ("🔎 <b>کیف پول پروفایل شما پیدا شد</b>\n\n<code>{p0}</code>\n\nآیا این کیف پول Money تلگرام شماست؟\n"
+     "<blockquote>برای تأیید، یک مبلغ کوچک و یکتا را از همین کیف پول به خودش می‌فرستید؛ پول به خودتان برمی‌گردد و "
+     "فقط کارمزد شبکه کم می‌شود.</blockquote>"):
+        ("🔎 <b>We found the wallet on your profile</b>\n\n<code>{p0}</code>\n\nIs this your Telegram Money wallet?\n"
+         "<blockquote>To verify it, you send a small unique amount from this wallet to itself; the money comes back "
+         "to you and only the network fee is deducted.</blockquote>"),
+    "\nبرای مدیریت، روی کیف پول بزنید.":
+        "\nTap a wallet to manage it.",
+    "هنوز تأیید نشده":
+        "Not verified yet",
+    ("\n\n<blockquote>تا تأیید نشود، نمی‌توانید با این آدرس لینک دریافت بسازید و پرداخت‌های شما از این کیف پول "
+     "«اثبات‌نشده» ثبت می‌شوند.</blockquote>"):
+        ("\n\n<blockquote>Until it is verified, you cannot create payment links with this address, and your payments "
+         "from this wallet are recorded as «not proven».</blockquote>"),
+    "🟢 فعال":
+        "🟢 Active",
+    "⏸ غیرفعال":
+        "⏸ Disabled",
+    "مبلغ آزاد":
+        "Any amount",
+    "\nبرای مشاهده و مدیریت، روی لینک بزنید.":
+        "\nTap a link to view and manage it.",
+    "<b>دریافت‌کننده:</b> {p0}":
+        "<b>Receiver:</b> {p0}",
+    "<b>عضو از:</b> {p0}":
+        "<b>Member since:</b> {p0}",
+    "<b>آدرس دریافت:</b>\n<code>{p0}</code>":
+        "<b>Receiving address:</b>\n<code>{p0}</code>",
+    ("\n<blockquote>نام دریافت‌کننده انتخابی خود اوست؛ مطمئن شوید همان کسی است که می‌خواهید به او پول "
+     "بدهید.</blockquote>"):
+        ("\n<blockquote>The receiver chose this name themselves; make sure it is the person you intend to "
+         "pay.</blockquote>"),
+    "اگر از <b>کیف پول تأییدشدهٔ خودتان</b> پرداخت کنید، Comment لازم نیست.":
+        "If you pay from <b>your own verified wallet</b>, no comment is needed.",
+    ("⚠️ متن «Comment» را حتماً وارد کنید؛ بدون آن پرداخت شما «ناشناس» ثبت می‌شود. برای پرداخت بدون Comment، اول "
+     "کیف پول خود را در ربات تأیید کنید."):
+        ("⚠️ Be sure to enter the «Comment»; without it your payment is recorded as «anonymous». To pay without a "
+         "comment, verify your wallet in the bot first."),
+    "⬆️ پرداخت به":
+        "⬆️ Paid to",
+    "⬇️ دریافت از":
+        "⬇️ Received from",
+    "🧾 <b>رسید پرداخت</b>":
+        "🧾 <b>Payment receipt</b>",
+    "ℹ️ <b>وضعیت پرداخت</b>":
+        "ℹ️ <b>Payment status</b>",
+    "<b>کد پیگیری:</b> <code>{p0}</code>":
+        "<b>Tracking code:</b> <code>{p0}</code>",
+    "<b>وضعیت:</b> {p0}":
+        "<b>Status:</b> {p0}",
+    "<b>پرداخت‌کننده</b>":
+        "<b>Payer</b>",
+    "نام در ربات: <b>{p0}</b>":
+        "Name in the bot: <b>{p0}</b>",
+    "نام تلگرام: {p0}":
+        "Telegram name: {p0}",
+    "هویت: {p0}":
+        "Identity: {p0}",
+    "کیف پول فرستنده (از بلاکچین): <code>{p0}</code>":
+        "Sender wallet (from the blockchain): <code>{p0}</code>",
+    "<b>دریافت‌کننده</b>":
+        "<b>Receiver</b>",
+    "آدرس: <code>{p0}</code>":
+        "Address: <code>{p0}</code>",
+    "<b>زمان ثبت روی بلاکچین:</b> {p0}":
+        "<b>Blockchain time:</b> {p0}",
+    ("\n\nهنوز کیف پولی ثبت نکرده‌اید.\n\n<blockquote>برای دریافت پول، آدرس کیف پول TON خود را اضافه و سپس تأیید "
+     "کنید. فرق کیف پول‌ها در /help توضیح داده شده است.</blockquote>"):
+        ("\n\nYou have not added a wallet yet.\n\n<blockquote>To receive money, add your TON wallet address and then "
+         "verify it. The difference between wallets is explained in /help.</blockquote>"),
+    ("\n\nهنوز لینکی نساخته‌اید.\n\n<blockquote>لینک دریافت را در کانال یا برای پرداخت‌کننده بفرستید؛ او با باز "
+     "کردن لینک، نام و آدرس تأییدشدهٔ شما را می‌بیند و پرداخت می‌کند.</blockquote>"):
+        ("\n\nYou have not created a link yet.\n\n<blockquote>Send the payment link in a channel or to the payer; "
+         "when they open it, they see your name and verified address and pay.</blockquote>"),
+    "<b>وضعیت آدرس:</b> ":
+        "<b>Address status:</b> ",
+    "\n\nهنوز پرداختی ندارید.":
+        "\n\nYou have no payments yet.",
+    "<a href=\"{p0}\">مشاهده در Explorer</a>":
+        "<a href=\"{p0}\">View in explorer</a>",
+    "<b>توضیح:</b> {p0}":
+        "<b>Note:</b> {p0}",
+    "\n<blockquote>⚠️ این پیام رسید پرداخت موفق نیست.</blockquote>":
+        "\n<blockquote>⚠️ This message is not a receipt for a successful payment.</blockquote>",
+    "✅ پذیرفته‌شده":
+        "✅ Accepted",
+    "⛔️ پذیرفته‌نشده":
+        "⛔️ Not accepted",
+    " · صفحهٔ {p0} از {p1}":
+        " · page {p0} of {p1}",
+    "بله ⭐":
+        "Yes ⭐",
+    "خیر":
+        "No",
+    "✅ کنترل آن توسط دریافت‌کننده اثبات شده":
+        "✅ The receiver has proven control of it",
+    "⚠️ تأییدنشده — آدرس را با دریافت‌کننده چک کنید":
+        "⚠️ Not verified — confirm the address with the receiver",
+    "\nبرای رسید کامل، روی پرداخت بزنید.":
+        "\nTap a payment for the full receipt.",
+    "✅ نام شما به <b>{p0}</b> تغییر کرد.":
+        "✅ Your name was changed to <b>{p0}</b>.",
+    "⏸ غیرفعال‌سازی":
+        "⏸ Disable",
+    "▶️ فعال‌سازی دوباره":
+        "▶️ Enable again",
+    "🔗 <b>ساخت لینک دریافت</b>\n\nپول به کدام آدرس واریز شود؟":
+        "🔗 <b>Create a payment link</b>\n\nWhich address should receive the money?",
+    "‹ تاریخچهٔ پرداخت‌ها":
+        "‹ Payment history",
+    "✅ عضو شدم":
+        "✅ I've joined",
+    "✅ نام شما ثبت شد: <b>{p0}</b>":
+        "✅ Your name is saved: <b>{p0}</b>",
+    "✅ قوانین پذیرفته شد. ادامهٔ پرداخت…":
+        "✅ Terms accepted. Continuing the payment…",
+    "⛔️ حساب شما مسدود است.":
+        "⛔️ Your account is blocked.",
+    "✖️ عملیات لغو شد.":
+        "✖️ Cancelled.",
+    "✍️ نام فعلی: <b>{p0}</b>\nنام جدید را بفرستید یا /cancel.":
+        "✍️ Current name: <b>{p0}</b>\nSend a new name or /cancel.",
+    "➕ افزودن کیف پول":
+        "➕ Add wallet",
+    "کیف پول یافت نشد.":
+        "Wallet not found.",
+    "🗑 حذف کیف پول":
+        "🗑 Delete wallet",
+    "✅ این کیف پول قبلاً تأیید شده است.":
+        "✅ This wallet is already verified.",
+    "این کیف پول قبلاً تأیید شده است.":
+        "This wallet is already verified.",
+    "همهٔ کیف پول‌های شما تأیید شده‌اند یا کیف پولی ندارید.":
+        "All your wallets are verified, or you have no wallets.",
+    "⏳ کمی صبر کنید و دوباره بررسی کنید.":
+        "⏳ Please wait a moment and check again.",
+    "✅ <b>{p0}</b>\n<code>{p1}</code>\n<b>تراکنش:</b> <code>{p2}</code>\n\nاکنون می‌توانید لینک دریافت بسازید.":
+        "✅ <b>{p0}</b>\n<code>{p1}</code>\n<b>Transaction:</b> <code>{p2}</code>\n\nYou can now create payment links.",
+    "➕ ساخت لینک دریافت":
+        "➕ Create payment link",
+    "لینک یافت نشد.":
+        "Link not found.",
+    "🗑 حذف لینک":
+        "🗑 Delete link",
+    "🗑 لینک حذف شد. تاریخچهٔ پرداخت‌های آن حفظ شده است.":
+        "🗑 Link deleted. Its payment history is kept.",
+    "❌ فقط کیف پول تأییدشده مجاز است.":
+        "❌ Only a verified wallet is allowed.",
+    "خطا در ساخت لینک؛ دوباره تلاش کنید.":
+        "Could not create the link; please try again.",
+    "⛔️ این لینک پرداخت معتبر یا فعال نیست.":
+        "⛔️ This payment link is not valid or not active.",
+    "⛔️ این لینک پرداخت فعال نیست.":
+        "⛔️ This payment link is not active.",
+    "⏳ تعداد درخواست‌ها زیاد است؛ کمی بعد تلاش کنید.":
+        "⏳ Too many requests; please try again later.",
+    "ℹ️ یک پرداخت باز برای این لینک دارید؛ همان ادامه می‌یابد تا دو بار پرداخت نکنید.":
+        "ℹ️ You already have an open payment for this link; it continues so you don't pay twice.",
+    "💎 پرداخت با Money تلگرام":
+        "💎 Pay with Telegram Money",
+    "📋 پرداخت دستی (هر کیف پول)":
+        "📋 Manual payment (any wallet)",
+    "🔄 بررسی وضعیت پرداخت":
+        "🔄 Check payment status",
+    "پرداخت یافت نشد.":
+        "Payment not found.",
+    "پرداختی با این کد برای شما یافت نشد.":
+        "No payment with this code was found for you.",
+    "ناشناس":
+        "Anonymous",
+    "📢 عضویت در کانال":
+        "📢 Join the channel",
+    "🏠 منوی اصلی":
+        "🏠 Main menu",
+    "💸 تأیید با پرداخت آزمایشی":
+        "💸 Verify with a test payment",
+    "🔐 تأیید با امضا (Widget)":
+        "🔐 Verify with a signature (widget)",
+    "⭐ انتخاب به‌عنوان پیش‌فرض":
+        "⭐ Set as default",
+    "✖️ انصراف":
+        "✖️ Cancel",
+    "❌ آدرس نامعتبر: {p0}\nدوباره بفرستید یا /cancel.":
+        "❌ Invalid address: {p0}\nSend it again or /cancel.",
+    "⏳ {p0}\n\n<blockquote>پس از ارسال، چند ثانیه صبر کنید؛ تراکنش باید روی بلاکچین نهایی شود.</blockquote>":
+        ("⏳ {p0}\n\n<blockquote>After sending, wait a few seconds; the transaction must be finalized on the "
+         "blockchain.</blockquote>"),
+    "تأیید کنترل کیف پول تلگرام با signData":
+        "Verify control of the Telegram wallet with signData",
+    "📤 اشتراک‌گذاری لینک":
+        "📤 Share link",
+    "❌ کیف پول این لینک دیگر تأییدشده نیست؛ ابتدا آن را دوباره تأیید کنید.":
+        "❌ This link's wallet is no longer verified; verify it again first.",
+    "❌ مبلغ نامعتبر است. مثال: <code>1.5</code>":
+        "❌ Invalid amount. Example: <code>1.5</code>",
+    "❌ مبلغ نامعتبر است. مثال: <code>2.5</code> — یا /cancel":
+        "❌ Invalid amount. Example: <code>2.5</code> — or /cancel",
+    "🔄 بررسی دوباره":
+        "🔄 Check again",
+    "✅ قوانین را می‌پذیرم":
+        "✅ I accept the terms",
+    "✖️ نمی‌پذیرم":
+        "✖️ I don't accept",
+    "✍️ تغییر نام":
+        "✍️ Change name",
+    "✅ بله، کیف پول من است":
+        "✅ Yes, it's my wallet",
+    "✍️ آدرس دیگری دارم":
+        "✍️ I have another address",
+    "👛 کیف پول‌های من":
+        "👛 My wallets",
+    "💎 پرداخت به خودم با Money تلگرام":
+        "💎 Pay myself with Telegram Money",
+    "🔄 بررسی پرداخت آزمایشی":
+        "🔄 Check test payment",
+    "🔓 مبلغ آزاد":
+        "🔓 Any amount",
+    "🔗 مدیریت این لینک":
+        "🔗 Manage this link",
+    "🔗 لینک‌های دریافت":
+        "🔗 Payment links",
+    "📜 مرور دوبارهٔ قوانین":
+        "📜 Review the terms again",
+    "💸 درخواست جدید":
+        "💸 New request",
+    "دستور ناشناخته است. راهنما: /help":
+        "Unknown command. Guide: /help",
+    "🗑 کیف پول حذف شد.":
+        "🗑 Wallet deleted.",
+    "🗑 بله، حذف شود":
+        "🗑 Yes, delete",
+    "🧾 تاریخچهٔ پرداخت‌ها":
+        "🧾 Payment history",
+    "👤 پروفایل من":
+        "👤 My profile",
+    "‹ قبلی":
+        "‹ Previous",
+    "بعدی ›":
+        "Next ›",
+    "🚨 <b>نیازمند توجه</b>: {p0}\nکد: <code>{p1}</code>\nعلت: {p2}":
+        "🚨 <b>Needs attention</b>: {p0}\nCode: <code>{p1}</code>\nReason: {p2}",
+    "📥 <b>واریز با پرداخت‌کنندهٔ ناشناس</b> به آدرس شما ثبت شد (بدون ارتباط قابل‌اثبات با حساب تلگرام).\n":
+        ("📥 <b>A payment from an anonymous payer</b> was recorded to your address (with no provable link to a "
+         "Telegram account).\n"),
+    "♻️ <b>پرداخت تکراری شناسایی شد</b> — سفارش دوباره تأیید نمی‌شود.\n":
+        "♻️ <b>Duplicate payment detected</b> — the order is not confirmed again.\n",
+    "مشاهده در پنل":
+        "View in panel",
+    "کیف پول با پرداخت آزمایشی تأیید شد":
+        "Wallet verified with a test payment",
+    "درخواست نامعتبر":
+        "Invalid request",
+    "درخواست تأیید یافت نشد":
+        "Verification request not found",
+    "این درخواست قبلاً استفاده شده است":
+        "This request has already been used",
+    "تراکنش هنوز روی بلاکچین دیده نشده (یا هنوز نهایی نشده است)":
+        "The transaction is not visible on the blockchain yet (or not finalized yet)",
+    "تراکنش پس از پایان مهلت ارسال شده است؛ یک درخواست جدید بسازید":
+        "The transaction was sent after the deadline; create a new request",
+    "این درخواست قبلاً استفاده شده یا منقضی شده است":
+        "This request has already been used or has expired",
+    "اتصال به بلاکچین موقتاً برقرار نیست؛ کمی بعد دوباره بررسی کنید":
+        "The blockchain connection is temporarily unavailable; check again shortly",
+    "مهلت این درخواست تمام شده است":
+        "This request has expired",
+    "کیف پول با امضای معتبر تأیید شد":
+        "Wallet verified with a valid signature",
+    "چالش یافت نشد":
+        "Challenge not found",
+    "این چالش قبلاً استفاده شده است":
+        "This challenge has already been used",
+    "مهلت چالش تمام شده است":
+        "This challenge has expired",
+    "این چالش قبلاً استفاده شده یا منقضی شده است":
+        "This challenge has already been used or has expired",
+    "تأیید ناموفق: {p0}":
+        "Verification failed: {p0}",
+    "ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید.":
+        "Could not create a tracking code; please try again.",
+    "این لینک پرداخت غیرفعال است.":
+        "This payment link is disabled.",
+    "حساب شما مسدود است.":
+        "Your account is blocked.",
+    "پرداخت به لینک خودتان مجاز نیست.":
+        "You cannot pay to your own link.",
+    "مبلغ این لینک ثابت است.":
+        "This link has a fixed amount.",
+    "مبلغ خارج از محدودهٔ مجاز است.":
+        "The amount is out of the allowed range.",
+    "تعداد پرداخت‌های باز شما زیاد است؛ ابتدا آن‌ها را تکمیل کنید یا منتظر انقضا بمانید.":
+        "You have too many open payments; complete them first or wait for them to expire.",
+    "ایجادشده":
+        "Created",
+    "در انتظار پرداخت":
+        "Awaiting payment",
+    "ارسال‌شده از کیف پول":
+        "Sent from wallet",
+    "در حال تأیید روی بلاکچین":
+        "Verifying on the blockchain",
+    "تأییدشده":
+        "Confirmed",
+    "پرداخت ناقص":
+        "Underpaid",
+    "پرداخت بیش از مبلغ":
+        "Overpaid",
+    "پرداخت تکراری":
+        "Duplicate payment",
+    "ناموفق":
+        "Failed",
+    "برگشت‌خورده (Bounce)":
+        "Bounced",
+    "منقضی‌شده":
+        "Expired",
+    "پرداخت‌کننده ناشناس":
+        "Anonymous payer",
+    "نیازمند بررسی دستی":
+        "Needs manual review",
+    "منوی اصلی":
+        "Main menu",
+    "کیف پول‌های من":
+        "My wallets",
+    "لینک‌های دریافت پول":
+        "Payment links",
+    "تاریخچهٔ پرداخت‌ها":
+        "Payment history",
+    "راهنمای کامل":
+        "Full guide",
+    "تغییر نام نمایشی":
+        "Change display name",
+    "وضعیت یک پرداخت با کد پیگیری":
+        "Payment status by tracking code",
+    "لغو عملیات جاری":
+        "Cancel the current action",
+    "‹ بازگشت":
+        "‹ Back",
+    "✅ زبان ربات تغییر کرد.":
+        "✅ Language changed.",
+    "🌐 زبان":
+        "🌐 Language",
+    "تغییر زبان":
+        "Change language",
+    "ورود دستی":
+        "Manual entry",
+    ("🧾 <b>آمادهٔ پرداخت</b>\n\n<b>مبلغ:</b> <code>{p0}</code> {p6}\n<b>به آدرس:</b>\n<code>{p1}</code>\n"
+     "<b>Comment:</b> <code>{p2}</code>\n<b>کد پیگیری:</b> <code>{p3}</code>\n<b>مهلت:</b> تا {p4}\n\n{p7}\n\n"
+     "<blockquote>{p5}\nکارمزد را شبکهٔ TON می‌گیرد، نه ربات. پس از پرداخت، «بررسی وضعیت» را بزنید.</blockquote>"):
+        ("🧾 <b>Ready to pay</b>\n\n<b>Amount:</b> <code>{p0}</code> {p6}\n<b>To address:</b>\n<code>{p1}</code>\n"
+         "<b>Comment:</b> <code>{p2}</code>\n<b>Tracking code:</b> <code>{p3}</code>\n<b>Deadline:</b> {p4}\n\n{p7}\n"
+         "\n<blockquote>{p5}\nThe fee is taken by the TON network, not the bot. After paying, tap «Check "
+         "status».</blockquote>"),
+    ("<b>پرداخت با Money تلگرام:</b> دکمهٔ «💎 پرداخت با Money تلگرام» فرم ارسال را با آدرس و مبلغ آماده باز "
+     "می‌کند؛ Comment را دستی بنویسید."):
+        ("<b>Paying with Telegram Money:</b> the «💎 Pay with Telegram Money» button opens the send form with the "
+         "address and amount filled in; type the comment yourself."),
+    ("<b>پرداخت USDT:</b> با دکمهٔ «💵 پرداخت USDT با Tonkeeper» یا هر کیف پولی که USDT روی شبکهٔ TON دارد، دقیقاً "
+     "همین مبلغ USDT را به همین آدرس بفرستید و Comment را بنویسید. برای کارمزد شبکه کمی TON هم در کیف پول لازم "
+     "است."):
+        ("<b>Paying in USDT:</b> with the «💵 Pay USDT with Tonkeeper» button, or any wallet that holds USDT on the "
+         "TON network, send exactly this USDT amount to this address and enter the comment. You also need a little "
+         "TON in the wallet for the network fee."),
+    ("کد پیگیری: <code>{p0}</code>\nمبلغ: <b>{p1} {p3}</b>\nبه: <code>{p2}</code>\nاگر Widget نمایش داده نمی‌شود، "
+     "از دکمه‌های زیر استفاده کنید."):
+        ("Tracking code: <code>{p0}</code>\nAmount: <b>{p1} {p3}</b>\nTo: <code>{p2}</code>\nIf the widget is not "
+         "shown, use the buttons below."),
+    ("📋 <b>پرداخت دستی با هر کیف پول TON</b>\n\n<b>آدرس:</b>\n<code>{p0}</code>\n<b>مبلغ دقیق:</b> "
+     "<code>{p1}</code> {p4}\n<b>Comment:</b> <code>{p2}</code>\n\n<b>لینک انتقال:</b>\n<code>{p3}</code>\n\n"
+     "<blockquote>روی هر مقدار بزنید تا کپی شود. بدون Comment، پرداخت فقط وقتی به نام شما ثبت می‌شود که از کیف "
+     "پول تأییدشدهٔ خودتان باشد.</blockquote>"):
+        ("📋 <b>Manual payment with any TON wallet</b>\n\n<b>Address:</b>\n<code>{p0}</code>\n<b>Exact amount:</b> "
+         "<code>{p1}</code> {p4}\n<b>Comment:</b> <code>{p2}</code>\n\n<b>Transfer link:</b>\n<code>{p3}</code>\n\n"
+         "<blockquote>Tap any value to copy it. Without the comment, the payment is recorded under your name only if "
+         "it comes from your own verified wallet.</blockquote>"),
+    "<b>مبلغ:</b> <code>{p0}</code> {p1}":
+        "<b>Amount:</b> <code>{p0}</code> {p1}",
+    "<b>مبلغ سفارش:</b> {p0} {p1}":
+        "<b>Order amount:</b> {p0} {p1}",
+    "<b>مبلغ دریافت‌شده روی بلاکچین:</b> <b>{p0} {p1}</b>":
+        "<b>Amount received on the blockchain:</b> <b>{p0} {p1}</b>",
+    ("\n💸 مبلغ اضافه: <b>{p0} {p1}</b>. سفارش دوباره تأیید نمی‌شود. ربات به کیف پول‌ها دسترسی ندارد؛ بازگرداندن "
+     "این مبلغ (در صورت لزوم) باید توسط دریافت‌کننده و خارج از ربات انجام شود."):
+        ("\n💸 Excess amount: <b>{p0} {p1}</b>. The order is not confirmed again. The bot has no access to wallets; "
+         "returning this amount (if needed) must be done by the receiver, outside the bot."),
+    "💳 ادامهٔ پرداخت {p0}":
+        "💳 Continue payment of {p0}",
+    "❌ مبلغ باید بین {p0} و {p1} {p2} باشد.":
+        "❌ The amount must be between {p0} and {p1} {p2}.",
+    "💳 <b>پرداخت {p0}</b>\n":
+        "💳 <b>{p0} payment</b>\n",
+    ("💰 <b>مبلغ لینک</b>\n\nمبلغ ثابت را به {p0} بفرستید (مثلاً <code>2.5</code>)\nیا «مبلغ آزاد» را بزنید تا "
+     "پرداخت‌کننده مبلغ را وارد کند."):
+        ("💰 <b>Link amount</b>\n\nSend a fixed amount in {p0} (for example <code>2.5</code>)\nor tap «Any amount» to "
+         "let the payer enter it."),
+    "💰 مبلغ را به {p0} بفرستید (مثلاً <code>2.5</code>) یا /cancel.":
+        "💰 Send the amount in {p0} (for example <code>2.5</code>) or /cancel.",
+    ("💱 <b>ارز لینک</b>\n\nاین لینک به کدام ارز پول دریافت کند؟\n<blockquote>آدرس دریافت همان کیف پول تأییدشدهٔ "
+     "شما روی شبکهٔ TON است. برای USDT فقط USDT اصلی (قرارداد رسمی Tether) پذیرفته می‌شود؛ توکن‌های هم‌نام جعلی "
+     "نادیده گرفته می‌شوند.</blockquote>"):
+        ("💱 <b>Link currency</b>\n\nWhich currency should this link receive?\n<blockquote>The receiving address is "
+         "your verified wallet on the TON network. For USDT only genuine USDT (Tether's official contract) is "
+         "accepted; fake tokens with the same name are ignored.</blockquote>"),
+    "این ارز در حال حاضر فعال نیست.":
+        "This currency is not enabled right now.",
+    "💵 پرداخت USDT با Tonkeeper":
+        "💵 Pay USDT with Tonkeeper",
+    ("<blockquote>⚠️ فقط USDT اصلی روی شبکهٔ TON پذیرفته می‌شود. USDT روی شبکه‌های دیگر (مثلاً TRON یا اتریوم) یا "
+     "توکن جعلی هم‌نام به این آدرس نمی‌رسد یا پرداخت حساب نمی‌شود.</blockquote>"):
+        ("<blockquote>⚠️ Only genuine USDT on the TON network is accepted. USDT on other networks (such as TRON or "
+         "Ethereum) or a fake token with the same name does not reach this address or is not counted as "
+         "payment.</blockquote>"),
+    ("📘 <b>راهنمای CrypTon Manage</b>\n\n<b>🎯 هدف ربات</b>\nوقتی دو نفر در تلگرام با ارز دیجیتال معامله می‌کنند، "
+     "هر دو بدانند <b>طرف مقابل کیست</b> و پول <b>دقیقاً به چه کسی</b> رفته، و هر دو یک <b>رسید قابل پیگیری</b> "
+     "داشته باشند.\n<blockquote>کیف پول فقط پول را جابه‌جا می‌کند؛ این ربات معلوم می‌کند چه کسی به چه کسی پول "
+     "داده است.</blockquote>\n\n<b>✨ چه می‌کند؟</b>\n• <b>آدرس تأییدشده:</b> دریافت‌کننده ثابت می‌کند آدرس مال "
+     "خودش است.\n• <b>پرداخت به نام شخص:</b> نام، شناسهٔ تلگرام و آدرس واقعی پرداخت‌کننده ثبت و روی بلاکچین بررسی "
+     "می‌شود.\n• <b>رسید برای هر دو طرف</b> با کد پیگیری و لینک تراکنش.\n• <b>تشخیص</b> پرداخت ناقص، اضافه و "
+     "تکراری.\n<blockquote>🔒 ربات امانت‌دار نیست: پولی نگه نمی‌دارد، به کیف پول شما دسترسی ندارد و کارمزدی "
+     "نمی‌گیرد. فقط شبکهٔ بلاکچین کارمزد می‌گیرد. ربات هویت قانونی را ثابت نمی‌کند؛ فقط ثابت می‌کند صاحب این حساب "
+     "تلگرام، صاحب این کیف پول هم هست.</blockquote>\n\n<b>💎 کدام کیف پول؟</b>\n• کیف پول <b>Money</b> داخل تلگرام "
+     "(موجودی به GRAM؛ منوی کناری ← Money): مال خود شماست و <b>قابل تأیید است</b>.\n• کیف پول‌های مستقل مثل "
+     "<b>Tonkeeper</b> و <b>MyTonWallet</b>: <b>قابل تأیید هستند</b>.\n• کیف پول امانی مثل <b>@wallet</b> و کیف "
+     "پول صرافی‌ها: <b>قابل تأیید نیستند</b>، چون پول از آدرس مشترک ارسال می‌شود.\n• ارز و شبکهٔ <b>TON</b> همان "
+     "چیزی است که کیف پول Money با نام GRAM نشان می‌دهد.\n• <b>ارزها:</b> TON و USDT روی شبکهٔ TON. فقط USDT اصلی "
+     "(قرارداد رسمی Tether) پذیرفته می‌شود؛ USDT را با Tonkeeper یا هر کیف پولی که USDT روی TON دارد بفرستید، نه "
+     "با Money تلگرام.\n\n<b>✅ تأیید کیف پول</b>\n۱. از منوی «کیف پول‌های من» گزینهٔ «افزودن کیف پول» را بزنید؛ "
+     "ربات آدرس کیف پول Money را از پروفایل شما پیدا می‌کند یا آدرس را دستی بفرستید.\n۲. یک مبلغ کوچک و یکتا "
+     "(حدود 0.1) را <b>از همان کیف پول به خودش</b> بفرستید؛ دکمهٔ پرداخت آماده است. پول به خودتان برمی‌گردد و فقط "
+     "کارمزد شبکه کم می‌شود.\n۳. دکمهٔ «بررسی پرداخت آزمایشی» را بزنید.\n\n<b>⬇️ دریافت و ⬆️ پرداخت</b>\n"
+     "دریافت‌کننده بعد از تأیید کیف پول، لینک دریافت می‌سازد و منتشر می‌کند. پرداخت‌کننده لینک را باز می‌کند، نام "
+     "و آدرس را بررسی می‌کند و با دکمهٔ «پرداخت با Money تلگرام» پرداخت می‌کند.\n\n<b>⛔️ هرگز</b>\n• عبارت "
+     "بازیابی (Seed) یا کلید خصوصی را برای هیچ‌کس نفرستید.\n• به آدرسی جز آدرس نمایش‌داده‌شده پول نفرستید.\n• با "
+     "نام جعلی فعالیت نکنید؛ حساب‌های مشکوک برای همیشه مسدود می‌شوند.\n\n<b>📌 دستورها</b>\nمنوی اصلی: /start · "
+     "زبان: /lang\nکیف پول‌ها: /wallets · لینک‌های دریافت: /links\nتاریخچه: /payments · تغییر نام: /signin\nوضعیت "
+     "یک پرداخت: <code>/status کد</code> · لغو: /cancel"):
+        ("📘 <b>CrypTon Manage guide</b>\n\n<b>🎯 Purpose</b>\nWhen two people trade crypto on Telegram, both should "
+         "know <b>who the other side is</b> and <b>exactly who</b> received the money, and both should have a "
+         "<b>traceable receipt</b>.\n<blockquote>A wallet only moves money; this bot shows who paid "
+         "whom.</blockquote>\n\n<b>✨ What it does</b>\n• <b>Verified address:</b> the receiver proves the address is "
+         "theirs.\n• <b>Payment by a named person:</b> the payer's name, Telegram ID and real address are recorded "
+         "and checked on the blockchain.\n• <b>Receipts for both sides</b> with a tracking code and transaction "
+         "link.\n• <b>Detection</b> of underpaid, overpaid and duplicate payments.\n<blockquote>🔒 The bot is not a "
+         "custodian: it holds no money, has no access to your wallet and charges no fee. Only the blockchain network "
+         "takes a fee. The bot does not prove legal identity; it only proves that the owner of this Telegram account "
+         "also controls this wallet.</blockquote>\n\n<b>💎 Which wallet?</b>\n• The <b>Money</b> wallet inside "
+         "Telegram (balance shown in GRAM; side menu → Money): it is yours and <b>can be verified</b>.\n• "
+         "Self-custody wallets such as <b>Tonkeeper</b> and <b>MyTonWallet</b>: <b>can be verified</b>.\n• Custodial "
+         "wallets such as <b>@wallet</b> and exchange wallets: <b>cannot be verified</b>, because money is sent from "
+         "a shared address.\n• <b>TON</b> is the coin and network that the Money wallet shows as GRAM.\n• "
+         "<b>Currencies:</b> TON and USDT on the TON network. Only genuine USDT (Tether's official contract) is "
+         "accepted; send USDT with Tonkeeper or any wallet that holds USDT on TON, not with Telegram Money.\n\n<b>✅ "
+         "Verify a wallet</b>\n1. In «My wallets», tap «Add wallet»; the bot finds your Money wallet address from "
+         "your profile, or you send the address manually.\n2. Send a small unique amount (about 0.1) <b>from that "
+         "wallet to itself</b>; the payment button is ready. The money comes back to you; only the network fee is "
+         "deducted.\n3. Tap «Check test payment».\n\n<b>⬇️ Receiving and ⬆️ paying</b>\nAfter verifying a wallet, the "
+         "receiver creates a payment link and shares it. The payer opens the link, checks the name and address, and "
+         "pays with «Pay with Telegram Money».\n\n<b>⛔️ Never</b>\n• Never send your recovery phrase (seed) or "
+         "private key to anyone.\n• Never send money to any address other than the one shown.\n• Never use a fake "
+         "name; suspicious accounts are blocked permanently.\n\n<b>📌 Commands</b>\nMain menu: /start · Language: "
+         "/lang\nWallets: /wallets · Payment links: /links\nHistory: /payments · Change name: /signin\nPayment "
+         "status: <code>/status CODE</code> · Cancel: /cancel"),
+    # v1.3.1: TRON
+    ("برای پرداخت USDT روی ترون، اول کیف پول ترون خود را در ربات تأیید کنید؛ این انتقال متن پیام ندارد "
+     "و فقط از کیف پول تأییدشدهٔ شما به نام شما ثبت میشود."):
+        ("To pay in USDT on TRON, first verify your TRON wallet in the bot; this transfer carries no "
+         "message and is recorded under your name only when it comes from your verified wallet."),
+    ("یک پرداخت باز دیگر به همین آدرس ترون دارید؛ اول آن را کامل کنید یا منتظر پایان مهلتش بمانید تا دو "
+     "پرداخت با هم اشتباه نشوند."):
+        ("You already have another open payment to this TRON address; complete it first or wait until it "
+         "expires, so the two payments are not confused."),
+    ("\n\n<b>🔴 شبکهٔ ترون (TRON)</b>\n• ارزها: TRX و USDT روی TRC-20 (فقط قرارداد رسمی Tether).\n• "
+     "تأیید کیف پول ترون: کمی USDT (حدود 0.1) را از همان کیف پول به خودش بفرستید؛ کارمزد شبکه با TRX "
+     "پرداخت میشود.\n• پرداخت USDT روی ترون متن پیام ندارد؛ فقط از کیف پول ترون تأییدشدهٔ خودتان به نام "
+     "شما ثبت میشود."):
+        ("\n\n<b>🔴 TRON network</b>\n• Currencies: TRX and USDT on TRC-20 (Tether's official contract "
+         "only).\n• Verify a TRON wallet: send a small amount of USDT (about 0.1) from that wallet to "
+         "itself; the network fee is paid in TRX.\n• USDT payments on TRON carry no message; they are "
+         "recorded under your name only when sent from your own verified TRON wallet."),
+    ("💸 <b>تأیید کیف پول ترون با پرداخت آزمایشی</b>\n\n<b>از این کیف "
+     "پول:</b>\n<code>{p0}</code>\n\n<b>دقیقاً این مقدار USDT (TRC-20) را "
+     "بفرستید:</b>\n<code>{p1}</code> USDT\n\n<b>به همین آدرس (به "
+     "خودتان):</b>\n<code>{p0}</code>\n\n<blockquote>• فقط USDT اصلی روی ترون (TRC-20) قبول است؛ TRX یا "
+     "توکن دیگر حساب نمیشود.\n• همهٔ ارقام اعشار را دقیق وارد کنید؛ همین مبلغ یکتا اثبات است.\n• مبلغ "
+     "به خودتان برمیگردد؛ فقط کارمزد شبکهٔ ترون (TRX یا Energy) کم میشود. کارمزد را شبکه میگیرد، نه "
+     "ربات.\n• تأیید پس از نهایی شدن بلوک (حدود یک دقیقه) انجام میشود.\n• مهلت: تا "
+     "{p2}</blockquote>\n\nپس از ارسال، «بررسی پرداخت آزمایشی» را بزنید."):
+        ("💸 <b>Verify TRON wallet with a test payment</b>\n\n<b>From this "
+         "wallet:</b>\n<code>{p0}</code>\n\n<b>Send exactly this amount of USDT "
+         "(TRC-20):</b>\n<code>{p1}</code> USDT\n\n<b>To this same address (to "
+         "yourself):</b>\n<code>{p0}</code>\n\n<blockquote>• Only genuine USDT on TRON (TRC-20) counts; TRX "
+         "or any other token does not.\n• Enter every decimal digit exactly; this unique amount is the "
+         "proof.\n• The amount comes back to you; only the TRON network fee (TRX or Energy) is deducted. "
+         "The fee is taken by the network, not the bot.\n• Verification happens once the block is final "
+         "(about one minute).\n• Deadline: {p2}</blockquote>\n\nAfter sending, tap «Check test payment»."),
+    ("💱 <b>ارز لینک</b>\n\nاین لینک به کدام ارز پول دریافت کند؟\n<blockquote>آدرس دریافت همان کیف پول "
+     "تأییدشدهٔ شما روی شبکهٔ ترون است. برای USDT فقط USDT اصلی (قرارداد رسمی Tether روی TRC-20) "
+     "پذیرفته میشود؛ توکنهای همنام جعلی نادیده گرفته میشوند.</blockquote>"):
+        ("💱 <b>Link currency</b>\n\nWhich currency should this link receive?\n<blockquote>The receiving "
+         "address is your verified wallet on the TRON network. For USDT only genuine USDT (Tether's "
+         "official TRC-20 contract) is accepted; fake tokens with the same name are ignored.</blockquote>"),
+    ("🧾 <b>آمادهٔ پرداخت روی ترون</b>\n\n<b>مبلغ:</b> <code>{p0}</code> {p1}\n<b>به "
+     "آدرس:</b>\n<code>{p2}</code>\n<b>کد پیگیری:</b> <code>{p3}</code>\n<b>مهلت:</b> تا "
+     "{p4}\n\n{p5}\n\nپس از پرداخت و نهایی شدن بلوک (حدود یک دقیقه)، «بررسی وضعیت» را بزنید."):
+        ("🧾 <b>Ready to pay on TRON</b>\n\n<b>Amount:</b> <code>{p0}</code> {p1}\n<b>To "
+         "address:</b>\n<code>{p2}</code>\n<b>Tracking code:</b> <code>{p3}</code>\n<b>Deadline:</b> "
+         "{p4}\n\n{p5}\n\nAfter paying and once the block is final (about one minute), tap «Check status»."),
+    ("\n\n🔴 <b>کیف پول ترون</b>\nآدرس ترون (۳۴ نویسه، با <code>T</code> شروع میشود) را هم میتوانید "
+     "بفرستید. برای تأیید آن باید کمی USDT روی ترون و مقداری TRX برای کارمزد شبکه داشته باشید."):
+        ("\n\n🔴 <b>TRON wallet</b>\nYou can also send a TRON address (34 characters, starting with "
+         "<code>T</code>). To verify it you need a little USDT on TRON and some TRX for the network fee."),
+    ("<b>یادداشت (Memo):</b> <code>{p0}</code>\n\n<blockquote>• اگر کیف پول شما فیلد یادداشت "
+     "(Memo/Note) دارد، همین کد را بنویسید؛ بدون آن، پرداخت فقط وقتی به نام شما ثبت میشود که از کیف پول "
+     "ترون تأییدشدهٔ خودتان باشد.\n• دقیقاً همین مقدار TRX را بفرستید. کارمزد را شبکهٔ ترون میگیرد، نه "
+     "ربات.</blockquote>"):
+        ("<b>Memo:</b> <code>{p0}</code>\n\n<blockquote>• If your wallet has a memo (note) field, enter "
+         "this code; without it, the payment is recorded under your name only if it comes from your own "
+         "verified TRON wallet.\n• Send exactly this amount of TRX. The fee is taken by the TRON network, "
+         "not the bot.</blockquote>"),
+    ("<blockquote>• فقط USDT اصلی روی ترون (TRC-20) را <b>از کیف پول ترون تأییدشدهٔ خودتان</b> بفرستید؛ "
+     "این انتقال متن پیام ندارد و فقط از همان کیف پول به نام شما ثبت میشود.\n• برای کارمزد شبکه کمی TRX "
+     "(یا Energy) لازم است؛ کارمزد را شبکه میگیرد، نه ربات.</blockquote>"):
+        ("<blockquote>• Send only genuine USDT on TRON (TRC-20) <b>from your own verified TRON wallet</b>; "
+         "this transfer carries no message and is recorded under your name only from that wallet.\n• A "
+         "little TRX (or Energy) is needed for the network fee; the fee is taken by the network, not the "
+         "bot.</blockquote>"),
+    ("<blockquote>⚠️ این آدرس روی شبکهٔ ترون (TRON) است. فقط از کیف پول ترون بفرستید؛ انتقال از شبکهٔ "
+     "دیگر به این آدرس نمیرسد. برای USDT فقط USDT اصلی (قرارداد رسمی Tether روی TRC-20) حساب "
+     "میشود.</blockquote>"):
+        ("<blockquote>⚠️ This address is on the TRON network. Send only from a TRON wallet; a transfer from "
+         "another network does not reach this address. For USDT only genuine USDT (Tether's official TRC-20 "
+         "contract) is counted.</blockquote>"),
+}
