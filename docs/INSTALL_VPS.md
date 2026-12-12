@@ -9,8 +9,8 @@
 
 ## نصب
 ```bash
-sudo mkdir -p /opt/tonpay-bot && sudo chown $USER /opt/tonpay-bot
-cd /opt/tonpay-bot && unzip ~/tonpay-bot-1.0.8.zip
+sudo mkdir -p /opt/crypton-manage && sudo chown $USER /opt/crypton-manage
+cd /opt/crypton-manage && unzip ~/crypton-manage-1.3.0.zip
 ./scripts/install.sh
 ```
 `install.sh` موارد زیر را انجام می‌دهد:
