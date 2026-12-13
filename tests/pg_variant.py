@@ -3,10 +3,29 @@ from __future__ import annotations
 
 import os
 
-TABLES = ["payment_messages", "notifications", "jobs", "transactions", "sent_reports", "payment_events", "wallet_observations",
-          "payment_intents", "payment_links", "sign_challenges", "wallets", "user_states", "account_cursors",
-          "webhook_events", "system_settings", "system_events", "reconciliation_logs", "providers", "support_tickets",
-          "users"]
+TABLES = [
+    "pending_links",
+    "payment_messages",
+    "notifications",
+    "jobs",
+    "transactions",
+    "sent_reports",
+    "payment_events",
+    "wallet_observations",
+    "payment_intents",
+    "payment_links",
+    "sign_challenges",
+    "wallets",
+    "user_states",
+    "account_cursors",
+    "webhook_events",
+    "system_settings",
+    "system_events",
+    "reconciliation_logs",
+    "providers",
+    "support_tickets",
+    "users",
+]
 
 _migrated = False
 

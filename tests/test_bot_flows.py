@@ -1072,3 +1072,46 @@ class OneMessagePerPaymentTests(Base):
         self.assertIn("به هیچ سفارشی وصل نیست", body)
         self.assertIn("رسید پرداخت نیست", body)
         self.assertNotIn("Telegram ID", body)
+
+
+class PaymentLinkEntryTests(Base):
+    """v1.5.1: a payer who opens a payment link always reaches that payment, also as a brand-new user."""
+
+    def _reached_payment(self):
+        return any("pay:go:" in json.dumps(m) for _, _, m in self.api.sent[-3:])
+
+    async def test_brand_new_payer_reaches_the_payment(self):
+        _, link = await self.make_receiver()
+        await self.text(71, f"/start {link.code}")
+        await self.cb(71, "lg:set:fa")
+        await self.cb(71, "t:ok")
+        await self.text(71, "Aria")
+        self.assertTrue(self._reached_payment(), self.api.sent[-1][1])
+
+    async def test_plain_start_after_link_still_reaches_the_payment(self):
+        _, link = await self.make_receiver()
+        await self.text(72, f"/start {link.code}")
+        await self.cb(72, "lg:set:en")
+        await self.cb(72, "t:ok")
+        await self.text(72, "/start")  # e.g. the menu button instead of answering the name prompt
+        await self.text(72, "Bob")
+        self.assertTrue(self._reached_payment(), self.api.sent[-1][1])
+
+    async def test_onboarded_payer_with_name_goes_straight_to_payment(self):
+        _, link = await self.make_receiver()
+        await self.text(1, f"/start {link.code}")  # user 1 is onboarded and named in Base
+        self.assertTrue(self._reached_payment(), self.api.sent[-1][1])
+
+    async def test_pending_link_is_cleared_after_reaching_payment(self):
+        _, link = await self.make_receiver()
+        await self.text(1, f"/start {link.code}")
+        await self.text(1, "/start")
+        self.assertNotIn("pay:go:", json.dumps(self.api.sent[-1][2]))
+
+    async def test_inactive_link_tells_the_payer(self):
+        _, link = await self.make_receiver()
+        await self.store.set_link_status(link.id, None, "disabled")
+        await self.text(73, f"/start {link.code}")
+        await self.cb(73, "lg:set:fa")
+        await self.cb(73, "t:ok")
+        self.assertIn("معتبر یا فعال نیست", self.api.sent[-1][1])
