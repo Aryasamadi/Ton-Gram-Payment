@@ -42,4 +42,9 @@ class RedactingFilter(logging.Filter):
             record.exc_text = logging.Formatter().formatException(record.exc_info)
         if record.exc_text:
             record.exc_text = redact(record.exc_text)
+        ctx = getattr(record, "ctx", None)  # v1.3.2: structured fields are redacted too (errors can carry URLs)
+        if isinstance(ctx, dict):
+            record.ctx = {k: redact(v) if isinstance(v, str) else
+                          [redact(x) if isinstance(x, str) else x for x in v] if isinstance(v, list) else v
+                          for k, v in ctx.items()}
         return True
