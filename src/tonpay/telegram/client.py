@@ -56,7 +56,11 @@ class BotApi:
         body = {k: v for k, v in params.items() if v is not None}
         for attempt in range(_retries + 1):
             try:
-                resp = await self._client.post(self._url + method, json=body)
+                # v1.5.2: getUpdates is a long poll (Telegram holds it up to ``timeout`` seconds). The default client
+                # timeout (20 s) was shorter than the 25 s poll, so every poll timed out and no update ever arrived.
+                poll = body.get("timeout") if method == "getUpdates" else None
+                extra = {"timeout": float(poll) + 15.0} if isinstance(poll, int | float) else {}
+                resp = await self._client.post(self._url + method, json=body, **extra)
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 if attempt >= _retries:
                     raise TelegramError(method, 0, f"network error: {type(exc).__name__}") from None

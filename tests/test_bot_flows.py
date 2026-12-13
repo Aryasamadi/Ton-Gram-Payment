@@ -1115,3 +1115,42 @@ class PaymentLinkEntryTests(Base):
         await self.cb(73, "lg:set:fa")
         await self.cb(73, "t:ok")
         self.assertIn("معتبر یا فعال نیست", self.api.sent[-1][1])
+
+
+class StaleLinkTests(Base):
+    """v1.5.2: a payment link that does not exist (e.g. from before a database reset) never lands on a bare menu."""
+
+    OLD = "PAY_Ab3dEfGhIjKlMnOpQrStUvWx"  # well-formed, but not in this database
+
+    def _last(self):
+        return self.api.sent[-1][1]
+
+    async def test_old_link_for_new_user_says_invalid(self):
+        await self.text(81, f"/start {self.OLD}")
+        self.assertIn("معتبر یا فعال نیست", self._last())
+        self.assertNotIn("منوی اصلی</b>", self._last())
+
+    async def test_old_link_for_onboarded_user_says_invalid(self):
+        await self.text(1, f"/start {self.OLD}")
+        self.assertIn("معتبر یا فعال نیست", self._last())
+
+    async def test_cut_link_says_invalid(self):
+        await self.text(1, "/start PAY_Ab3d")
+        self.assertIn("معتبر یا فعال نیست", self._last())
+
+    async def test_old_remembered_link_then_plain_start_says_invalid_not_menu(self):
+        _, link = await self.make_receiver()
+        await self.store.set_pending_link(1, link.code)
+        await self.store.set_link_status(link.id, None, "disabled")
+        await self.text(1, "/start")
+        self.assertIn("معتبر یا فعال نیست", self._last())
+
+    async def test_plain_start_without_link_shows_menu(self):
+        await self.text(1, "/start")
+        self.assertIn("منوی اصلی", self._last())
+
+    async def test_start_is_logged_with_what_arrived(self):
+        with self.assertLogs("tonpay.bot.handlers", level="INFO") as logs:
+            await self.text(1, f"/start {self.OLD}")
+        self.assertTrue(any("start received" in r for r in logs.output))
+        self.assertTrue(any("payment link not found" in r for r in logs.output))

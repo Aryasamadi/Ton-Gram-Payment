@@ -291,8 +291,6 @@ T: dict[str, str] = {
         "❌ Only a verified wallet is allowed.",
     "خطا در ساخت لینک؛ دوباره تلاش کنید.":
         "Could not create the link; please try again.",
-    "⛔️ این لینک پرداخت معتبر یا فعال نیست.":
-        "⛔️ This payment link is not valid or not active.",
     "⛔️ این لینک پرداخت فعال نیست.":
         "⛔️ This payment link is not active.",
     "⏳ تعداد درخواست‌ها زیاد است؛ کمی بعد تلاش کنید.":
@@ -1253,4 +1251,8 @@ T: dict[str, str] = {
         "ℹ️ <b>Payment status changed</b>",
     "🔍 مشاهدهٔ تراکنش":
         "🔍 View transaction",
+    ("⛔️ <b>این لینک پرداخت معتبر یا فعال نیست.</b>\n\nممکن است لینک قدیمی باشد، حذف یا غیرفعال شده باشد، یا کامل کپی نشده باشد. از "
+     "دریافتکننده بخواهید لینک تازه بفرستد و همان را باز کنید."):
+        ("⛔️ <b>This payment link is not valid or active.</b>\n\nThe link may be old, deleted or disabled, or was not copied completely."
+         " Ask the recipient to send a new link and open that one."),
 }
