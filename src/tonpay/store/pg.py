@@ -516,6 +516,13 @@ class PgStore(Store):
                ORDER BY created_at DESC LIMIT $2""", user_id, limit)
         return [_intent(r) for r in rows]
 
+    async def open_intents_to_account(self, recipient_address_raw: str, asset: str, limit: int = 3) -> list[Intent]:
+        # payment_intents_account_idx (recipient_address_raw, status)
+        rows = await self.pool.fetch(
+            f"""SELECT * FROM payment_intents WHERE recipient_address_raw=$1 AND asset=$2 AND parent_id IS NULL
+                AND status IN {OPEN_SQL} ORDER BY created_at DESC LIMIT $3""", recipient_address_raw, asset, limit)
+        return [_intent(r) for r in rows]
+
     async def page_user_payments(self, user_id: int, offset: int, limit: int) -> tuple[list[Intent], int]:
         # v1.4.0: the history page reads 6 rows instead of 300. Payer and recipient branches each use their own
         # (user, created_at DESC) index; the total is capped so the count never scans a huge history.
@@ -659,13 +666,13 @@ class PgStore(Store):
     async def apply_verdict(self, intent_id: str, tx: ChainTx | None, verdict: Verdict, *, attested: bool,
                             allow_comment_only: bool, actor: str, admin_ids: frozenset[int],
                             report_id: int | None = None, ext_msg_hash: str | None = None,
-                            now: float, wallet_verified: bool = False) -> ApplyResult:
+                            now: float, wallet_verified: bool = False, bind_review_tx: bool = False) -> ApplyResult:
         async with self.pool.acquire() as c, c.transaction():
             r = await c.fetchrow("SELECT * FROM payment_intents WHERE id=$1 FOR UPDATE", U(intent_id))
             it = _intent(r)
             existing = await self.get_tx(tx.hash_hex, c) if tx else None
             plan = plan_apply(it, existing, tx, verdict, attested=attested, allow_comment_only=allow_comment_only,
-                              wallet_verified=wallet_verified)
+                              wallet_verified=wallet_verified, bind_review_tx=bind_review_tx)
 
             async def rep(status: str, detail: str | None) -> None:
                 if report_id:

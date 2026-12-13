@@ -165,6 +165,11 @@ class Store(ABC):
     async def list_user_payments(self, user_id: int, limit: int = 10) -> list[Intent]: ...
 
     @abstractmethod
+    async def open_intents_to_account(self, recipient_address_raw: str, asset: str, limit: int = 3) -> list[Intent]:
+        """Open top-level orders (any payer) to this recipient address in this asset, newest first. ``limit`` 3 is
+        enough to tell "exactly one" from "ambiguous"."""
+
+    @abstractmethod
     async def page_user_payments(self, user_id: int, offset: int, limit: int) -> tuple[list[Intent], int]:
         """One page of the user's payments (payer or recipient), newest first, and the total (capped at 1000)."""
 
@@ -250,7 +255,7 @@ class Store(ABC):
     async def apply_verdict(self, intent_id: str, tx: ChainTx | None, verdict: Verdict, *, attested: bool,
                             allow_comment_only: bool, actor: str, admin_ids: frozenset[int],
                             report_id: int | None = None, ext_msg_hash: str | None = None,
-                            now: float, wallet_verified: bool = False) -> ApplyResult:
+                            now: float, wallet_verified: bool = False, bind_review_tx: bool = False) -> ApplyResult:
         """Atomically record evidence and apply the decision (see payments.decisions.decide).
 
         ``wallet_verified``: the sender is a wallet the payer verified in the bot (identity 'wallet_verified')."""
