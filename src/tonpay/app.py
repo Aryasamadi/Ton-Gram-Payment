@@ -143,12 +143,21 @@ async def run_bot(settings: Settings) -> None:
     else:
         await api.call("deleteWebhook", drop_pending_updates=False)
         offset = 0
+        fails = 0
         log.info("polling mode")
         while not stop.is_set():
             try:
-                updates = await api.call("getUpdates", offset=offset, timeout=25, allowed_updates=ALLOWED_UPDATES)
+                updates = await api.call("getUpdates", offset=offset, timeout=25, allowed_updates=ALLOWED_UPDATES,
+                                         _retries=0)
+                if fails:
+                    log.info("getUpdates recovered after %d failures", fails)
+                fails = 0
             except TelegramError as exc:
-                log.warning("getUpdates failed: %s", exc.description)
+                fails += 1
+                log.warning("getUpdates failed (%d in a row): %s", fails, exc.description)
+                if fails in (5, 30):
+                    await store.add_system_event("ERROR", "polling", f"no updates received: {fails} failures in a row "
+                                                                     f"({exc.description})"[:500])
                 await asyncio.sleep(3)
                 continue
             for u in updates or []:

@@ -170,3 +170,24 @@ class BackupFormatTests(unittest.TestCase):
     def test_short_passphrase(self):
         with self.assertRaises(BackupError):
             Encryptor("short", io.BytesIO())
+
+
+class PollingTimeoutTests(unittest.IsolatedAsyncioTestCase):
+    """v1.5.2 field bug: the HTTP timeout (20 s) was shorter than the 25 s long poll, so no update ever arrived."""
+
+    async def test_get_updates_waits_longer_than_the_poll(self):
+        import httpx
+
+        from tonpay.telegram.client import BotApi
+        seen = {}
+
+        def handler(request):
+            seen[request.url.path.rsplit("/", 1)[-1]] = request.extensions.get("timeout")
+            return httpx.Response(200, json={"ok": True, "result": []})
+
+        api = BotApi("1:x", transport=httpx.MockTransport(handler))
+        await api.call("getUpdates", offset=0, timeout=25)
+        await api.call("getMe")
+        await api.aclose()
+        self.assertGreater(seen["getUpdates"]["read"], 25)
+        self.assertLessEqual(seen["getMe"]["read"], 20)

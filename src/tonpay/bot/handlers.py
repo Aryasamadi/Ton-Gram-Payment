@@ -357,6 +357,23 @@ class BotHandlers:
             await self.admin.open(user, cid)
             return
         if cmd == "/start":
+            # v1.5.2: log what Telegram actually delivered, so "the link opened only the menu" is provable from the log.
+            log.info("start received", extra={"ctx": {"user": user.telegram_id, "arg_len": len(arg),
+                                                      "arg_head": arg[:6], "is_link": bool(LINK_RE.match(arg)),
+                                                      "language": bool(user.language),
+                                                      "terms": bool(user.terms_accepted_at)}})
+            if arg and not LINK_RE.match(arg) and not TRACKING_RE.match(arg):
+                # A start parameter that is no payment link (cut, edited, or an old format): say so instead of
+                # silently showing the main menu.
+                if arg.upper().startswith("PAY"):
+                    await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
+                    return
+            if LINK_RE.match(arg) and await self.store.get_link_by_code(arg) is None:
+                # v1.5.2: links of a deleted/reset database do not exist any more: tell the payer clearly.
+                log.info("payment link not found", extra={"ctx": {"user": user.telegram_id, "link": arg[:12] + "…"}})
+                await self.store.set_pending_link(user.telegram_id, None)
+                await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
+                return
             if LINK_RE.match(arg):
                 # v1.5.1: remember the opened link durably, so every onboarding step and a later plain /start
                 # continue to this payment instead of the main menu.
@@ -726,7 +743,7 @@ class BotHandlers:
             await self.store.set_pending_link(user.telegram_id, None)
             log.info("payment link not usable", extra={"ctx": {"user": user.telegram_id, "link": code[:12] + "…",
                                                                "found": link is not None}})
-            await self.send(cid, tr("⛔️ این لینک پرداخت معتبر یا فعال نیست."), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
             return
         if link.owner_user_id != user.telegram_id and not await self.need_name(user, cid, None, code):
             return
