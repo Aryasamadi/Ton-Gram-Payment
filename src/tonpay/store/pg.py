@@ -123,13 +123,15 @@ class PgStore(Store):
         await self.pool.close()
 
     # ---- updates
-    async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> bool:
+    async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> int:
+        """0 when the update was already processed; otherwise the attempt number (1 = first). The count lives in the
+        database (v1.4.0), so a restart or a second bot process can no longer reset it and loop a poison update."""
         r = await self.pool.fetchrow(
             """INSERT INTO webhook_events(update_id, kind, user_id, status) VALUES ($1,$2,$3,'processing')
                ON CONFLICT (update_id) DO UPDATE SET attempts = webhook_events.attempts + 1,
                  status = CASE WHEN webhook_events.status = 'done' THEN 'done' ELSE 'processing' END
-               RETURNING status, (xmax = 0) AS inserted""", update_id, kind[:40], user_id)
-        return bool(r["inserted"]) or r["status"] != "done"
+               RETURNING status, attempts""", update_id, kind[:40], user_id)
+        return 0 if r["status"] == "done" else int(r["attempts"])
 
     async def finish_update(self, update_id: int, ok: bool, error: str | None = None) -> None:
         await self.pool.execute("UPDATE webhook_events SET status=$2, error=$3, processed_at=now() WHERE update_id=$1",
@@ -851,10 +853,13 @@ class PgStore(Store):
 
     # ---- admin
     async def admin_search_users(self, query: str, limit: int = 10) -> list[User]:
-        q = query.strip().lstrip("@")
+        q = query.strip().lstrip("@")[:64]
         if q.isdigit():
+            if len(q) > 18:  # not a Telegram id; would overflow BIGINT
+                return []
             rows = await self.pool.fetch("SELECT * FROM users WHERE telegram_id=$1", int(q))
         else:
+            # uses users_username_lower_idx (migration 0010); lower(username) without it scanned every user
             rows = await self.pool.fetch("SELECT * FROM users WHERE lower(username)=lower($1) LIMIT $2", q, limit)
         return [_user(r) for r in rows]
 
@@ -864,9 +869,10 @@ class PgStore(Store):
         return [_user(r) for r in rows]
 
     async def admin_find_payments(self, field: str, value: str, limit: int = 10) -> list[Intent]:
-        v = value.strip()
+        v = value.strip()[:128]
         if field == "tracking":
-            rows = await self.pool.fetch("SELECT * FROM payment_intents WHERE upper(tracking_code)=upper($1)", v)
+            # tracking codes are stored upper-case: an exact match uses the UNIQUE index (upper() forced a full scan)
+            rows = await self.pool.fetch("SELECT * FROM payment_intents WHERE tracking_code=$1", v.upper())
         elif field == "tx":
             rows = await self.pool.fetch(
                 """SELECT p.* FROM payment_intents p JOIN transactions t ON t.intent_id=p.id
@@ -874,7 +880,7 @@ class PgStore(Store):
         elif field == "msg":
             rows = await self.pool.fetch(
                 "SELECT p.* FROM payment_intents p JOIN sent_reports s ON s.intent_id=p.id WHERE s.msg_hash=lower($1)", v)
-        elif field == "user" and v.isdigit():
+        elif field == "user" and v.isdigit() and len(v) <= 18:
             rows = await self.pool.fetch(
                 """SELECT * FROM payment_intents WHERE payer_user_id=$1 OR recipient_user_id=$1
                    ORDER BY created_at DESC LIMIT $2""", int(v), limit)

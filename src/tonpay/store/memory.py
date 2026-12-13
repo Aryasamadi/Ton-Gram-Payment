@@ -27,6 +27,7 @@ class MemoryStore(Store):
         self.lock = asyncio.Lock()
         self.ids = itertools.count(1)
         self.updates: dict[int, str] = {}
+        self.update_attempts: dict[int, int] = {}
         self.users: dict[int, User] = {}
         self.states: dict[int, tuple[str | None, dict[str, Any], float]] = {}
         self.wallets: dict[int, Wallet] = {}
@@ -49,13 +50,14 @@ class MemoryStore(Store):
         self.tickets: dict[int, Ticket] = {}
 
     # ---- updates
-    async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> bool:
+    async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> int:
         async with self.lock:
             st = self.updates.get(update_id)
             if st == "done":
-                return False
+                return 0
             self.updates[update_id] = "processing"
-            return True
+            self.update_attempts[update_id] = self.update_attempts.get(update_id, 0) + 1
+            return self.update_attempts[update_id]
 
     async def finish_update(self, update_id: int, ok: bool, error: str | None = None) -> None:
         async with self.lock:

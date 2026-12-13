@@ -132,9 +132,14 @@ class AdminPanel:
             await self.deny(user, cid, data)
             return
         mid = msg.get("message_id") if isinstance(msg.get("message_id"), int) and not msg.get("widget") else None
+        # v1.4.0: bounded input; a malformed or forged id is ignored instead of failing (and retrying) the update.
+        if len(data) > 64 or any(x.isdigit() and len(x) > 18 for x in data.split(":")):
+            return
         token = _SCREEN.set({"mid": mid, "notice_sink": msg.get("_notice_sink")})
         try:
             await self._route(user, cid, data)
+        except (ValueError, IndexError, KeyError):
+            log.info("bad admin callback data %r from %s", data[:64], user.telegram_id)
         finally:
             _SCREEN.reset(token)
 

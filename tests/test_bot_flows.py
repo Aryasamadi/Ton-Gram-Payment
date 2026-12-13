@@ -516,6 +516,27 @@ class WidgetRefusedAndRetryTests(Base):
         await self.bot.handle_update(upd)  # redelivery after giving up is ignored
         self.assertEqual(len(self.api.widgets), 0)
 
+    async def test_retry_count_survives_a_restart(self):
+        """v1.4.0: the attempt count is stored, so a new bot process does not restart it (no endless poison loop)."""
+        await self.onboard(7, "Signer")
+        self.api.widget_error = TelegramError("sendWidget", 500, "Internal Server Error")
+        upd = self.upd("callback_query", {"id": "cbY", "from": {"id": 7, "first_name": "x"}, "data": "w:sig",
+                                          "message": {"message_id": 1, "chat": {"id": 7, "type": "private"}}})
+        for _ in range(MAX_UPDATE_ATTEMPTS - 1):
+            with self.assertRaises(TelegramError):
+                await self.bot.handle_update(upd)
+            # a "restarted" process: same store, fresh handler objects
+            self.bot = BotHandlers(self.api, self.store, self.engine, self.verifier, self.s, self.admin, clock=self.clock)
+        await self.bot.handle_update(upd)  # the last allowed attempt is swallowed even in the new process
+        self.assertIn("ممکن نشد", self.api.last_text())
+
+    async def test_forged_oversized_callback_ids_are_ignored(self):
+        await self.onboard(53, "Forger")
+        for data in ("w:v:99999999999999999999999", "l:v:" + "9" * 40, "ad:uv:" + "9" * 30, "x" * 80):
+            await self.cb(53, data)  # must not raise (no retry loop) and must not reach the database
+        await self.cb(999, "ad:uv:" + "9" * 30)
+        await self.cb(999, "ad:pv:not-a-uuid")  # malformed admin argument: ignored, not a crash
+
 
 class MicroPayVerifyTests(Base):
     """Widget-free wallet verification by a unique micro-payment (SIMULATED chain)."""
