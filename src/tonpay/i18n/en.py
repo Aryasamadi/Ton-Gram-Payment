@@ -725,4 +725,486 @@ T: dict[str, str] = {
      "<b>پاسخ:</b>\n{p2}\n\nبرای پیام تازه: /man"):
         ("📬 <b>Answer from the admins</b> · <code>#{p0}</code>\n\n<b>Your message:</b>\n"
          "<blockquote>{p1}</blockquote>\n<b>Answer:</b>\n{p2}\n\nNew message: /man"),
+
+    # v1.4.0: admin panel (the panel now follows the admin's chosen language)
+    ("✅ فعال"):
+        ("✅ Active"),
+    ("⚠️ مشکوک"):
+        ("⚠️ Suspicious"),
+    ("⛔ مسدود"):
+        ("⛔ Blocked"),
+    ("اصلی"):
+        ("primary"),
+    ("جایگزین"):
+        ("fallback"),
+    ("⏳ باز"):
+        ("⏳ Open"),
+    ("🔎 بررسی دستی"):
+        ("🔎 Manual review"),
+    ("✅ موفق"):
+        ("✅ Successful"),
+    ("📋 همه"):
+        ("📋 All"),
+    ("⚠️ مشکلدار"):
+        ("⚠️ Problems"),
+    ("👤 ناشناس"):
+        ("👤 Anonymous"),
+    ("⌛ منقضی یا ناموفق"):
+        ("⌛ Expired or failed"),
+    ("✉️ <b>پیام تازهٔ کاربر</b> · <code>#{p0}</code>\n<b>از:</b> {p1} · <code>{p2}</code>\n"
+     "\n<blockquote>{p3}</blockquote>"):
+        ("✉️ <b>New user message</b> · <code>#{p0}</code>\n<b>From:</b> {p1} · <code>{p2}</code>\n"
+         "\n<blockquote>{p3}</blockquote>"),
+    ("📢 <b>کانال اجباری</b>\n\n<b>وضعیت:</b> {p0}\n<b>کانال:</b> {p1}\n"
+     "\n<blockquote>وقتی فعال است، کاربر تا عضو کانال نشود نمیتواند از ربات استفاده کند. مدیران مستثنا هستند. "
+     "اگر بررسی عضویت با خطای تلگرام روبهرو شود، کاربر مسدود نمیشود.</blockquote>"):
+        ("📢 <b>Required channel</b>\n\n<b>Status:</b> {p0}\n<b>Channel:</b> {p1}\n"
+         "\n<blockquote>When enabled, a user cannot use the bot until they join the channel. Admins are exempt. "
+         "If the membership check hits a Telegram error, the user is not locked out.</blockquote>"),
+    ("تأخیر ایندکسر: —"):
+        ("Indexer lag: —"),
+    ("✉️ <b>پیامهای باز کاربران</b>"):
+        ("✉️ <b>Open user messages</b>"),
+    ("✉️ <b>پیام <code>#{p0}</code></b> · {p1}"):
+        ("✉️ <b>Message <code>#{p0}</code></b> · {p1}"),
+    ("<b>از:</b> {p0} · <code>{p1}</code>"):
+        ("<b>From:</b> {p0} · <code>{p1}</code>"),
+    ("<b>زمان:</b> {p0}"):
+        ("<b>Time:</b> {p0}"),
+    ("📤 پاسخ برای کاربر فرستاده شد."):
+        ("📤 The answer was sent to the user."),
+    ("<b>شناسهٔ تلگرام:</b> <code>{p0}</code>"):
+        ("<b>Telegram ID:</b> <code>{p0}</code>"),
+    ("<b>نام در ربات:</b> {p0}"):
+        ("<b>Name in the bot:</b> {p0}"),
+    ("<b>ثبتنام:</b> {p0}"):
+        ("<b>Registered:</b> {p0}"),
+    ("<b>وضعیت:</b> {p0} · <b>ربات را بلاک کرده:</b> {p1}"):
+        ("<b>Status:</b> {p0} · <b>Blocked the bot:</b> {p1}"),
+    ("قوانین: {p0}"):
+        ("Rules: {p0}"),
+    ("<b>کیف پولها:</b>"):
+        ("<b>Wallets:</b>"),
+    ("<b>آخرین پرداختها:</b>"):
+        ("<b>Latest payments:</b>"),
+    ("پرداختکننده: <code>{p0}</code> {p1}"):
+        ("Payer: <code>{p0}</code> {p1}"),
+    ("دریافتکننده: <code>{p0}</code>"):
+        ("Receiver: <code>{p0}</code>"),
+    ("آدرس گیرنده: <code>{p0}</code>"):
+        ("Receiving address: <code>{p0}</code>"),
+    ("فرستندهٔ واقعی: <code>{p0}</code>"):
+        ("Actual sender: <code>{p0}</code>"),
+    ("مبلغ: {p0} · دریافتی: {p1}"):
+        ("Amount: {p0} · received: {p1}"),
+    ("شبکه: {p0} · Comment: <code>{p1}</code>"):
+        ("Network: {p0} · Comment: <code>{p1}</code>"),
+    ("هش تراکنش (tx_hash): <code>{p0}</code>"):
+        ("Transaction hash (tx_hash): <code>{p0}</code>"),
+    ("سرویس (Provider): {p0} · زمان بلاکچین: {p1}"):
+        ("Provider: {p0} · chain time: {p1}"),
+    ("ایجاد: {p0} · ارسال: {p1} · انقضا: {p2}"):
+        ("Created: {p0} · sent: {p1} · expires: {p2}"),
+    ("علت و توضیح: {p0}"):
+        ("Reason and details: {p0}"),
+    ("<b>گزارشهای ارسال تراکنش (sent_transaction):</b>"):
+        ("<b>Sent-transaction reports (sent_transaction):</b>"),
+    ("<b>زمانبندی رویدادها:</b>"):
+        ("<b>Event timeline:</b>"),
+    ("🔌 <b>سرویسهای بلاکچین و کلیدهای API</b>"):
+        ("🔌 <b>Blockchain services and API keys</b>"),
+    ("💎 <b>شبکهٔ TON</b> — ارز TON و تتر (USDT) روی TON"):
+        ("💎 <b>TON network</b> — TON and Tether (USDT) on TON"),
+    ("🔴 <b>شبکهٔ ترون (TRON)</b> — ارز TRX و تتر (USDT) روی TRC-20"):
+        ("🔴 <b>TRON network</b> — TRX and Tether (USDT) on TRC-20"),
+    ("<blockquote>کلیدها رمزنگاریشده ذخیره میشوند و پیام حاوی کلید فوراً حذف میشود. پردازشگر و ربات ظرف حدود "
+     "۱۵ ثانیه کلید تازه را بارگذاری میکنند.</blockquote>"):
+        ("<blockquote>Keys are stored encrypted and the message containing a key is deleted at once. The worker "
+         "and the bot load a new key within about 15 seconds.</blockquote>"),
+    ("نشانی سرویس (URL): <code>{p0}</code>"):
+        ("Service URL: <code>{p0}</code>"),
+    ("کلید (Token): {p0} (نمایش کامل ممکن نیست)"):
+        ("Key (token): {p0} (cannot be shown in full)"),
+    ("نقش: {p0} · اولویت: {p1} · وضعیت: {p2} · RPS: {p3}"):
+        ("Role: {p0} · priority: {p1} · status: {p2} · RPS: {p3}"),
+    ("آخرین موفقیت: {p0}"):
+        ("Last success: {p0}"),
+    ("آخرین خطا: {p0} {p1}"):
+        ("Last error: {p0} {p1}"),
+    ("درخواستها: {p0} · خطاها: {p1} · Rate-limit: {p2} · خطای پیاپی: {p3}"):
+        ("Requests: {p0} · errors: {p1} · rate-limited: {p2} · consecutive errors: {p3}"),
+    ("🔴 بدون Heartbeat"):
+        ("🔴 no heartbeat"),
+    ("تأخیر ایندکسر ({p0}): {p1} عقبماندگی {p2}s"):
+        ("Indexer lag ({p0}): {p1} behind by {p2}s"),
+    ("⚙️ <b>وضعیت سیستم</b> · نسخه {p0}"):
+        ("⚙️ <b>System status</b> · version {p0}"),
+    ("ربات: 🟢 مدت فعالیت {p0} ثانیه"):
+        ("Bot: 🟢 up for {p0} seconds"),
+    ("پردازشگر (Worker): {p0}"):
+        ("Worker: {p0}"),
+    ("پایگاه داده: {p0}"):
+        ("Database: {p0}"),
+    ("در انتظار (باز): {p0}"):
+        ("Pending (open): {p0}"),
+    ("بررسی دستی: {p0} · ناشناس: {p1} · تکراری: {p2}"):
+        ("Manual review: {p0} · anonymous: {p1} · duplicate: {p2}"),
+    ("گزارشهای در حال تأیید: {p0}"):
+        ("Reports being verified: {p0}"),
+    ("صف کار: {p0} (تلاش دوباره: {p1}، متوقف: {p2})"):
+        ("Job queue: {p0} (retrying: {p1}, stopped: {p2})"),
+    ("اعلان در انتظار: {p0} · ناموفق: {p1}"):
+        ("Pending notifications: {p0} · failed: {p1}"),
+    ("خطاهای ۲۴ ساعت اخیر: {p0} · کاربران: {p1}"):
+        ("Errors in the last 24 hours: {p0} · users: {p1}"),
+    ("👥 کاربران"):
+        ("👥 Users"),
+    ("💳 پرداختها"):
+        ("💳 Payments"),
+    ("🔌 سرویسها و کلیدهای API"):
+        ("🔌 Services & API keys"),
+    ("⚙️ وضعیت سیستم"):
+        ("⚙️ System status"),
+    ("✉️ پیامهای کاربران"):
+        ("✉️ User messages"),
+    ("📢 کانال اجباری"):
+        ("📢 Required channel"),
+    ("📜 سابقهٔ عملیات"):
+        ("📜 Audit log"),
+    ("دسترسی مجاز نیست."):
+        ("Access denied."),
+    ("🛠 <b>پنل مدیریت</b> · نسخه {p0}"):
+        ("🛠 <b>Admin panel</b> · version {p0}"),
+    ("\n\nپیام بازی نیست."):
+        ("\n\nNo open messages."),
+    ("<b>پاسخ ({p0}):</b>"):
+        ("<b>Answer ({p0}):</b>"),
+    ("⚠️ پاسخ ثبت شد، اما کاربر ربات را بسته است و پیام به او نرسید."):
+        ("⚠️ The answer was saved, but the user has blocked the bot and did not receive it."),
+    ("<b>کیف پولهای مشاهدهشده در Widget:</b>"):
+        ("<b>Wallets seen in the widget:</b>"),
+    ("💳 <b>پرداختها</b> · صفحهٔ {p0} از 2\n\nیک فیلتر را انتخاب کنید."):
+        ("💳 <b>Payments</b> · page {p0} of 2\n\nChoose a filter."),
+    ("💳 <b>{p0}</b> · {p1} مورد"):
+        ("💳 <b>{p0}</b> · {p1} items"),
+    ("موردی نیست."):
+        ("Nothing here."),
+    ("شناسه سفارش: <code>{p0}</code>"):
+        ("Order ID: <code>{p0}</code>"),
+    ("<b>تطبیق و خطاها:</b>"):
+        ("<b>Reconciliation and errors:</b>"),
+    ("{p0} <b>{p1}</b> ({p2}) · {p3} · {p4} · کلید {p5}"):
+        ("{p0} <b>{p1}</b> ({p2}) · {p3} · {p4} · key {p5}"),
+    ("هیچ سرویسی تعریف نشده است."):
+        ("No service is defined."),
+    ("ذخیرهشده در پنل ({p0})"):
+        ("saved in the panel ({p0})"),
+    ("سرویس TronGrid · کلید: {p0}"):
+        ("TronGrid service · key: {p0}"),
+    ("ارزهای ترون در تنظیمات سرور غیرفعال است."):
+        ("TRON currencies are disabled in the server settings."),
+    ("تأیید نهایی پرداخت فقط با Providerی انجام میشود که شمارهٔ بلوک Masterchain را گزارش کند (Toncenter)."):
+        ("A payment is finally confirmed only by a provider that reports the masterchain block number (Toncenter)."),
+    ("🔴 {p0:.0f} ثانیه پیش"):
+        ("🔴 {p0:.0f} seconds ago"),
+    ("سرویسها: "):
+        ("Services: "),
+    ("📤 <b>ارسال این پاسخ به کاربر؟</b>\n\n<blockquote>{p0}</blockquote>"):
+        ("📤 <b>Send this answer to the user?</b>\n\n<blockquote>{p0}</blockquote>"),
+    ("✅ کلید TronGrid رمزنگاری و ذخیره شد و پیام حاوی آن حذف شد."):
+        ("✅ The TronGrid key was encrypted and saved, and the message containing it was deleted."),
+    ("نتیجهٔ جستجو"):
+        ("Search result"),
+    ("پیام یافت نشد."):
+        ("Message not found."),
+    ("⏳ در انتظار پاسخ"):
+        ("⏳ awaiting answer"),
+    ("✅ پاسخ داده شد"):
+        ("✅ answered"),
+    ("🗂 بسته"):
+        ("🗂 closed"),
+    ("👤 کاربر"):
+        ("👤 User"),
+    ("‹ پیامها"):
+        ("‹ Messages"),
+    ("این پیام قبلاً پاسخ داده یا بسته شده است."):
+        ("This message was already answered or closed."),
+    ("❌ ربات در این کانال ادمین نیست؛ ابتدا آن را ادمین کنید."):
+        ("❌ The bot is not an admin in this channel; make it an admin first."),
+    ("<b>{p0}</b>\n\nکاربری یافت نشد."):
+        ("<b>{p0}</b>\n\nNo user found."),
+    ("‹ کاربران"):
+        ("‹ Users"),
+    ("کاربر یافت نشد."):
+        ("User not found."),
+    ("✅ فعالسازی"):
+        ("✅ Activate"),
+    ("⚠️ علامت مشکوک"):
+        ("⚠️ Mark suspicious"),
+    ("⛔ مسدودسازی"):
+        ("⛔ Block"),
+    ("دیگر فیلترها ›"):
+        ("More filters ›"),
+    ("‹ فیلترهای اصلی"):
+        ("‹ Main filters"),
+    ("‹ پرداختها"):
+        ("‹ Payments"),
+    ("<b>{p0}</b>\n\nموردی نیست."):
+        ("<b>{p0}</b>\n\nNothing here."),
+    ("\nوالد: <code>{p0}</code>"):
+        ("\nParent: <code>{p0}</code>"),
+    ("🔁 بررسی دوبارهٔ زنجیره"):
+        ("🔁 Re-check the chain"),
+    ("🔎 انتقال به بررسی دستی"):
+        ("🔎 Move to manual review"),
+    ("❌ فقط پرداخت «بررسی دستی» با تراکنش تطبیقیافته و مبلغ دریافتی قابل تأیید است."):
+        ("❌ Only a \"manual review\" payment with a matched transaction and a received amount can be approved."),
+    ("❌ تراکنش ثبتشده با این پرداخت یافت نشد."):
+        ("❌ No transaction recorded for this payment was found."),
+    ("✅ وضعیت جدید: {p0}"):
+        ("✅ New status: {p0}"),
+    ("تغییر وضعیت ممکن نشد."):
+        ("The status could not be changed."),
+    ("➕ افزودن سرویس TON"):
+        ("➕ Add a TON service"),
+    ("از تنظیمات سرور (TRONGRID_API_KEY)"):
+        ("from the server settings (TRONGRID_API_KEY)"),
+    ("⚠️ بدون کلید (سرعت تأیید کم است)"):
+        ("⚠️ no key (slow confirmation)"),
+    ("سرویس یافت نشد."):
+        ("Service not found."),
+    ("{p0} پرداخت (۹۰ روز اخیر)"):
+        ("{p0} payments (last 90 days)"),
+    ("پشتیبانگیری (Backup) از داخل ربات در این استقرار فعال نیست؛ از scripts/backup.sh استفاده کنید."):
+        ("Backups from inside the bot are not enabled in this deployment; use scripts/backup.sh."),
+    ("💾 نسخهٔ پشتیبان رمزنگاریشده ساخته شد:\n<code>{p0}</code>"):
+        ("💾 Encrypted backup created:\n<code>{p0}</code>"),
+    ("🏠 پنل مدیریت"):
+        ("🏠 Admin panel"),
+    ("❌ پاسخ باید ۱ تا ۲۰۰۰ نویسه باشد."):
+        ("❌ The answer must be 1 to 2000 characters."),
+    ("❌ قالب کلید درست نیست؛ چیزی ذخیره نشد."):
+        ("❌ The key format is invalid; nothing was saved."),
+    ("✍️ پاسخ"):
+        ("✍️ Answer"),
+    ("🗂 بستن"):
+        ("🗂 Close"),
+    ("شناسهٔ کانال نامعتبر است."):
+        ("Invalid channel ID."),
+    ("❌ دسترسی به کانال ممکن نشد: {p0}\nربات را در کانال ادمین کنید و دوباره امتحان کنید."):
+        ("❌ Could not access the channel: {p0}\nMake the bot an admin of the channel and try again."),
+    ("بله"):
+        ("yes"),
+    ("پذیرفتهنشده"):
+        ("not accepted"),
+    ("🔎 جستجو"):
+        ("🔎 Search"),
+    ("✅ تأیید"):
+        ("✅ Approve"),
+    ("❌ رد"):
+        ("❌ Reject"),
+    ("🔑 کلید TronGrid"):
+        ("🔑 TronGrid key"),
+    ("فعال"):
+        ("active"),
+    ("غیرفعال"):
+        ("disabled"),
+    ("❌ پشتیبانگیری ناموفق بود: {p0}"):
+        ("❌ Backup failed: {p0}"),
+    ("شناسهٔ کانال را بفرستید: <code>@channel_username</code> یا شناسهٔ عددی <code>-100…</code>.\n"
+     "<blockquote>ربات باید در آن کانال <b>ادمین</b> باشد تا بتواند عضویت کاربران را بررسی کند.</blockquote>"):
+        ("Send the channel ID: <code>@channel_username</code> or a numeric ID <code>-100…</code>.\n"
+         "<blockquote>The bot must be an <b>admin</b> of that channel to check users' membership.</blockquote>"),
+    ("آدرس پایه (https) را بفرستید یا <code>-</code> برای پیشفرض ({p0}):"):
+        ("Send the base URL (https), or <code>-</code> for the default ({p0}):"),
+    ("✏️ تعیین کانال"):
+        ("✏️ Set channel"),
+    ("💳 پرداختهای این کاربر"):
+        ("💳 This user's payments"),
+    ("ندارد"):
+        ("none"),
+    ("🔑 تغییر یا حذف کلید"):
+        ("🔑 Change or remove key"),
+    ("🧪 آزمایش اتصال"):
+        ("🧪 Test connection"),
+    ("🗑 حذف سرویس"):
+        ("🗑 Delete service"),
+    ("‹ سرویسها"):
+        ("‹ Services"),
+    ("📜 خطاها و هشدارها"):
+        ("📜 Errors & warnings"),
+    ("🔁 صف تلاش دوباره"):
+        ("🔁 Retry queue"),
+    ("📨 اعلانهای ناموفق"):
+        ("📨 Failed notifications"),
+    ("🔄 بازخوانی سرویسها"):
+        ("🔄 Reload services"),
+    ("📤 خروجی CSV"):
+        ("📤 CSV export"),
+    ("💾 نسخهٔ پشتیبان"):
+        ("💾 Backup"),
+    ("↩️ بازگشت"):
+        ("↩️ Back"),
+    ("📤 بله، ارسال شود"):
+        ("📤 Yes, send it"),
+    ("✏️ ویرایش"):
+        ("✏️ Edit"),
+    ("کلید دسترسی (API Token) را بفرستید (پیام بلافاصله حذف میشود) یا <code>-</code> برای بدون Token:"):
+        ("Send the API token (the message is deleted at once) or <code>-</code> for no token:"),
+    ("▶️ فعالسازی"):
+        ("▶️ Enable"),
+    ("✏️ دوباره"):
+        ("✏️ Try again"),
+    ("‹ جزئیات پرداخت"):
+        ("‹ Payment details"),
+    ("⭐ سرویس اصلی"):
+        ("⭐ Make primary"),
+    ("↪️ سرویس جایگزین"):
+        ("↪️ Make fallback"),
+    ("ابتدا کانال را تعیین کنید."):
+        ("Set the channel first."),
+    ("👥 <b>مدیریت کاربران</b>\n\nجستجو یا یکی از فهرستها را انتخاب کنید."):
+        ("👥 <b>User management</b>\n\nSearch or pick one of the lists."),
+    ("‹ پیام"):
+        ("‹ Message"),
+    ("‹ کلید TronGrid"):
+        ("‹ TronGrid key"),
+    ("🔎 <b>جستجوی کاربر</b>\n\nشناسهٔ عددی تلگرام یا <code>@username</code> را بفرستید."):
+        ("🔎 <b>Find a user</b>\n\nSend a numeric Telegram ID or <code>@username</code>."),
+    ("کاربران"):
+        ("Users"),
+    ("✅ کلید (Token) رمزنگاری و ذخیره شد و پیام حاوی آن حذف شد."):
+        ("✅ The key (token) was encrypted and saved, and the message containing it was deleted."),
+    ("🔎 جزئیات"):
+        ("🔎 Details"),
+    ("🔎 جستجوی کاربر"):
+        ("🔎 Find a user"),
+    ("⚠️ مشکوکها"):
+        ("⚠️ Suspicious"),
+    ("⛔ مسدودها"):
+        ("⛔ Blocked"),
+    ("⚠️ کاربران مشکوک"):
+        ("⚠️ Suspicious users"),
+    ("⛔ کاربران مسدود"):
+        ("⛔ Blocked users"),
+    ("⛔ <b>مسدودسازی کاربر <code>{p0}</code>؟</b>\n\n<blockquote>کاربر مسدود دیگر نمیتواند از ربات استفاده کند؛ "
+     "سوابق او حفظ میشود و هر زمان میتوانید دوباره فعالش کنید.</blockquote>"):
+        ("⛔ <b>Block user <code>{p0}</code>?</b>\n\n<blockquote>A blocked user can no longer use the bot; their "
+         "records are kept and you can reactivate them at any time.</blockquote>"),
+    ("مسدودسازی مدیر مجاز نیست."):
+        ("An admin cannot be blocked."),
+    ("وضعیت کاربر: {p0}"):
+        ("User status: {p0}"),
+    ("پرداختهای کاربر {p0}"):
+        ("Payments of user {p0}"),
+    ("⛔ بله، مسدود شود"):
+        ("⛔ Yes, block"),
+    ("🔎 <b>جستجوی پرداخت</b>\n\nبر اساس چه چیزی؟"):
+        ("🔎 <b>Find a payment</b>\n\nSearch by what?"),
+    ("کد رهگیری"):
+        ("Tracking code"),
+    ("هش تراکنش"):
+        ("Transaction hash"),
+    ("هش پیام (msg_hash)"):
+        ("Message hash (msg_hash)"),
+    ("شناسهٔ عددی کاربر"):
+        ("Numeric user ID"),
+    ("🔎 <b>جستجوی پرداخت</b>\n\n{p0} را بفرستید."):
+        ("🔎 <b>Find a payment</b>\n\nSend the {p0}."),
+    ("هش پیام"):
+        ("Message hash"),
+    ("شناسهٔ کاربر"):
+        ("User ID"),
+    ("مقدار"):
+        ("value"),
+    ("🔁 بررسی مجدد: {p0}"):
+        ("🔁 Re-check: {p0}"),
+    ("به بررسی دستی منتقل شد."):
+        ("Moved to manual review."),
+    ("تغییر وضعیت ممکن نیست."):
+        ("The status cannot be changed."),
+    ("⚠️ تأیید دستی فقط برای پرداختی است که تراکنش روی بلاکچین آن تطبیق و ثبت شده است. ادامه؟"):
+        ("⚠️ Manual approval is only for a payment whose on-chain transaction is matched and recorded. Continue?"),
+    ("❌ <b>رد این پرداخت؟</b>\n\n<blockquote>وضعیت از «بررسی دستی» به «ناموفق» میرود و رسیدی صادر نمیشود.</blockquote>"):
+        ("❌ <b>Reject this payment?</b>\n\n<blockquote>The status changes from \"manual review\" to \"failed\" and no "
+         "receipt is issued.</blockquote>"),
+    ("✅ بله، تأیید"):
+        ("✅ Yes, approve"),
+    ("رد شد."):
+        ("Rejected."),
+    ("فقط پرداختهای «بررسی دستی» قابل رد هستند."):
+        ("Only \"manual review\" payments can be rejected."),
+    ("❌ بله، رد شود"):
+        ("❌ Yes, reject"),
+    ("➕ <b>افزودن سرویس بلاکچین</b>\n\nنوع سرویس را انتخاب کنید."):
+        ("➕ <b>Add a blockchain service</b>\n\nChoose the service type."),
+    ("✍️ یک نام یکتا برای این سرویس بفرستید (حروف لاتین، عدد، <code>-</code> و <code>_</code>)."):
+        ("✍️ Send a unique name for this service (Latin letters, digits, <code>-</code> and <code>_</code>)."),
+    ("🔑 کلید (Token) جدید را بفرستید؛ پیام شما بلافاصله حذف میشود.\n"
+     "برای حذف کلید: <code>-</code>"):
+        ("🔑 Send the new key (token); your message is deleted at once.\n"
+         "To remove the key: <code>-</code>"),
+    ("سرویس Toncenter v3 (پیشنهادی)"):
+        ("Toncenter v3 service (recommended)"),
+    ("سرویس TonAPI v2 (فقط کمکی)"):
+        ("TonAPI v2 service (helper only)"),
+    ("🗑 <b>حذف این سرویس؟</b>\n\n<blockquote>کلید رمزنگاریشدهٔ آن هم پاک میشود. اگر سرویس دیگری فعال نباشد، "
+     "تأیید پرداختها متوقف میشود.</blockquote>"):
+        ("🗑 <b>Delete this service?</b>\n\n<blockquote>Its encrypted key is deleted too. If no other service is "
+         "active, payment confirmation stops.</blockquote>"),
+    ("🗑 سرویس حذف شد."):
+        ("🗑 Service deleted."),
+    ("🔑 <b>کلید سرویس TronGrid</b>\n\n<b>کلید فعلی:</b> {p0}\n\n<blockquote>کلید را از trongrid.io ← API Keys "
+     "بسازید. بدون کلید، ترونگرید درخواستها را محدود میکند و پرداختهای ترون دیرتر تأیید میشوند (اشتباه ثبت "
+     "نمیشوند).</blockquote>"):
+        ("🔑 <b>TronGrid service key</b>\n\n<b>Current key:</b> {p0}\n\n<blockquote>Create the key at trongrid.io → "
+         "API Keys. Without a key TronGrid limits requests and TRON payments are confirmed later (never wrongly).</blockquote>"),
+    ("✏️ ثبت یا تغییر کلید"):
+        ("✏️ Set or change key"),
+    ("🔑 کلید TronGrid را بفرستید؛ پیام شما بلافاصله حذف میشود."):
+        ("🔑 Send the TronGrid key; your message is deleted at once."),
+    ("🗑 حذف کلید ذخیرهشده"):
+        ("🗑 Delete saved key"),
+    ("🗑 <b>حذف کلید TronGrid ذخیرهشده؟</b>\n\n<blockquote>بعد از حذف، اگر کلیدی در تنظیمات سرور باشد همان استفاده "
+     "میشود؛ وگرنه بدون کلید و با سرعت کمتر.</blockquote>"):
+        ("🗑 <b>Delete the saved TronGrid key?</b>\n\n<blockquote>After deletion, a key in the server settings is "
+         "used if there is one; otherwise no key, at lower speed.</blockquote>"),
+    ("🗑 کلید TronGrid حذف شد."):
+        ("🗑 TronGrid key deleted."),
+    ("از تنظیمات سرور"):
+        ("from the server settings"),
+    ("✍️ پاسخ پیام <code>#{p0}</code> را بفرستید (حداکثر ۲۰۰۰ نویسه)."):
+        ("✍️ Send the answer to message <code>#{p0}</code> (up to 2000 characters)."),
+    ("این پیام دیگر باز نیست."):
+        ("This message is no longer open."),
+    ("پیشنویس پاسخ پیدا نشد؛ دوباره بنویسید."):
+        ("The answer draft was not found; write it again."),
+    ("🗂 <b>بستن پیام <code>#{p0}</code> بدون پاسخ؟</b>\n\n<blockquote>به کاربر چیزی فرستاده نمیشود و او میتواند "
+     "پیام تازه بفرستد.</blockquote>"):
+        ("🗂 <b>Close message <code>#{p0}</code> without an answer?</b>\n"
+         "\n<blockquote>Nothing is sent to the user, and they can send a new message.</blockquote>"),
+    ("🗂 پیام بسته شد."):
+        ("🗂 Message closed."),
+    ("🗂 بله، بسته شود"):
+        ("🗂 Yes, close it"),
+    ("📜 <b>آخرین رویدادهای خطا و هشدار</b>"):
+        ("📜 <b>Latest error and warning events</b>"),
+    ("رویدادی ثبت نشده است."):
+        ("No events recorded."),
+    ("🔁 <b>صف Retry / کارهای در انتظار</b>"):
+        ("🔁 <b>Retry queue / pending jobs</b>"),
+    ("#{p0} {p1}({p2}) · {p3} · تلاش {p4} · بعدی {p5}"):
+        ("#{p0} {p1}({p2}) · {p3} · attempt {p4} · next {p5}"),
+    ("صف خالی است."):
+        ("The queue is empty."),
+    ("📨 <b>اعلانهای ناموفق</b>"):
+        ("📨 <b>Failed notifications</b>"),
+    ("‹ وضعیت سیستم"):
+        ("‹ System status"),
+    ("اعلان ناموفقی نیست."):
+        ("No failed notifications."),
+    ("🔄 بازخوانی سرویسها ثبت شد؛ پردازشگر ظرف چند ثانیه اعمال میکند."):
+        ("🔄 Service reload requested; the worker applies it within a few seconds."),
+    ("📜 <b>سابقهٔ عملیات (۲۰ مورد آخر)</b>"):
+        ("📜 <b>Audit log (last 20)</b>"),
 }

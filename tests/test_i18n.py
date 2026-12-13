@@ -10,6 +10,7 @@ from tonpay.i18n import CATALOGS, LANGS, set_lang, tr, tr_in
 from tonpay.i18n import ar, en, ru
 from tonpay.services.notifier import Notifier
 from tonpay.store.models import Notification
+from tests.fakes import settings
 
 _PH = re.compile(r"\{p\d+[^{}]*\}")
 _TAG = re.compile(r"</?[a-z]+[^>]*>")
@@ -184,4 +185,36 @@ class PaymentLinkNamingTests(unittest.TestCase):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str) and self._BAD.search(node.value):
                     found.append((path.name, node.value[:60]))
         self.assertEqual(found, [])
+
+
+class AdminLanguageTests(Base):
+    """v1.4.0: the admin panel follows the admin's chosen language, like the user side."""
+
+    async def test_admin_panel_in_each_language(self):
+        expect = {"en": ("Admin panel", "Users", "Payments"), "ru": ("Панель администратора", "Пользователи", "Платежи"),
+                  "ar": ("لوحة الإدارة", "المستخدمون", "الدفعات"), "fa": ("پنل مدیریت", "کاربران", "پرداخت")}
+        for lang, (title, users, pays) in expect.items():
+            await self.store.set_language(999, lang)
+            await self.text(999, "/admin")
+            body, mk = self.api.last_text(), json.dumps(self.api.sent[-1][2], ensure_ascii=False)
+            self.assertIn(title, body, lang)
+            self.assertIn(users, mk, lang)
+            self.assertIn(pays, mk, lang)
+            for data in ("ad:p:0", "ad:p:1", "ad:sys", "ad:u", "ad:pr", "ad:tk:0", "ad:au"):
+                await self.cb(999, data)
+                if lang in ("en", "ru"):
+                    shown = self.api.last_text() + json.dumps(self.api.sent[-1][2], ensure_ascii=False)
+                    self.assertNotRegex(shown, r"[\u0600-\u06FF]", f"{lang} {data}")
+
+    async def test_new_ticket_alert_reaches_each_admin_in_their_language(self):
+        self.admin.s = settings(bot_username="TonPayTestBot", admin_ids=frozenset({999, 998}))
+        await self.store.upsert_user(998, "admin2", "Admin2", None)
+        await self.store.set_language(998, "ru")
+        await self.store.set_language(999, "en")
+        await self.onboard(90, "Asker")
+        await self.text(90, "/man")
+        await self.text(90, "please check my payment status")
+        to = {c: t for c, t, _ in self.api.sent if c in (998, 999)}
+        self.assertIn("New user message", to[999])
+        self.assertIn("Новое сообщение пользователя", to[998])
 
