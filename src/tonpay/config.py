@@ -68,6 +68,7 @@ class Settings:
     micropay_base_nano: int = 100_000_000  # 0.1 TON (Telegram "Money"/Gram minimum)
     micropay_step_nano: int = 1_000  # 6 decimals; use 10000/100000/1000000 if a wallet accepts fewer decimals
     min_amount_nano: int = 100_000_000  # 0.1 TON: the lowest order allowed (v1.3.2)
+    retention_days: int = 90  # operational rows older than this are purged daily (v1.3.2); payments are kept
     max_amount_nano: int = 10_000 * 10 ** 9
     max_open_intents_per_user: int = 5
     require_verified_recipient: bool = True
@@ -206,6 +207,19 @@ class Settings:
             errors.append("TRONGRID_RPS must be between 0.1 and 50")
         if deferred_wait < review_after:
             errors.append("DEFERRED_MATCH_WAIT_SECONDS must be >= REPORT_REVIEW_AFTER_SECONDS")
+        retention_days = _int(env, "RETENTION_DAYS", 90, 7, 3650, errors)
+        # v1.3.2: every numeric setting is range-checked BEFORE the error check (some were read after it, so
+        # an out-of-range value was accepted silently).
+        listen_port = _int(env, "LISTEN_PORT", 8080, 1, 65535, errors)
+        health_port = _int(env, "HEALTH_PORT", 8081, 1, 65535, errors)
+        intent_ttl_seconds = _int(env, "PAYMENT_INTENT_TTL_SECONDS", 1800, 300, 86400, errors)
+        tx_valid_seconds = _int(env, "TX_VALID_SECONDS", 300, 60, 900, errors)
+        expiry_grace_seconds = _int(env, "EXPIRY_GRACE_SECONDS", 180, 30, 3600, errors)
+        challenge_ttl_seconds = _int(env, "SIGN_CHALLENGE_TTL_SECONDS", 300, 60, 1800, errors)
+        micropay_ttl_seconds = _int(env, "MICROPAY_TTL_SECONDS", 1800, 300, 86400, errors)
+        sign_max_age_seconds = _int(env, "SIGN_MAX_AGE_SECONDS", 900, 60, 3600, errors)
+        max_open_intents_per_user = _int(env, "MAX_OPEN_INTENTS_PER_USER", 5, 1, 50, errors)
+        tron_lag_margin_seconds = _int(env, "TRON_LAG_MARGIN_SECONDS", 10, 0, 600, errors)
         if errors:
             raise ConfigError("; ".join(errors))
         return cls(
@@ -221,20 +235,21 @@ class Settings:
             webhook_path=(env.get("WEBHOOK_PATH") or "/telegram/webhook").strip(),
             webhook_secret=wh_secret,
             listen_host=(env.get("LISTEN_HOST") or DEFAULT_LISTEN_HOST).strip(),
-            listen_port=_int(env, "LISTEN_PORT", 8080, 1, 65535, errors),
-            health_port=_int(env, "HEALTH_PORT", 8081, 1, 65535, errors),
+            listen_port=listen_port,
+            health_port=health_port,
             network_id=network,
-            intent_ttl_seconds=_int(env, "PAYMENT_INTENT_TTL_SECONDS", 1800, 300, 86400, errors),
-            tx_valid_seconds=_int(env, "TX_VALID_SECONDS", 300, 60, 900, errors),
-            expiry_grace_seconds=_int(env, "EXPIRY_GRACE_SECONDS", 180, 30, 3600, errors),
-            challenge_ttl_seconds=_int(env, "SIGN_CHALLENGE_TTL_SECONDS", 300, 60, 1800, errors),
-            micropay_ttl_seconds=_int(env, "MICROPAY_TTL_SECONDS", 1800, 300, 86400, errors),
+            intent_ttl_seconds=intent_ttl_seconds,
+            tx_valid_seconds=tx_valid_seconds,
+            expiry_grace_seconds=expiry_grace_seconds,
+            challenge_ttl_seconds=challenge_ttl_seconds,
+            micropay_ttl_seconds=micropay_ttl_seconds,
             micropay_base_nano=mp_base,
             micropay_step_nano=mp_step,
-            sign_max_age_seconds=_int(env, "SIGN_MAX_AGE_SECONDS", 900, 60, 3600, errors),
+            sign_max_age_seconds=sign_max_age_seconds,
             min_amount_nano=min_nano,
+            retention_days=retention_days,
             max_amount_nano=max_nano,
-            max_open_intents_per_user=_int(env, "MAX_OPEN_INTENTS_PER_USER", 5, 1, 50, errors),
+            max_open_intents_per_user=max_open_intents_per_user,
             require_verified_recipient=_bool(env.get("REQUIRE_VERIFIED_RECIPIENT"), True),
             allow_comment_only_confirmation=_bool(env.get("ALLOW_COMMENT_ONLY_CONFIRMATION"), False),
             confirmation_quorum=quorum,
@@ -262,7 +277,7 @@ class Settings:
             trongrid_base_url=tron_url,
             trongrid_api_key=(env.get("TRONGRID_API_KEY") or "").strip() or None,
             trongrid_rps=tron_rps,
-            tron_lag_margin_seconds=_int(env, "TRON_LAG_MARGIN_SECONDS", 10, 0, 600, errors),
+            tron_lag_margin_seconds=tron_lag_margin_seconds,
             tron_micropay_base_units=tron_base,
             tron_micropay_step_units=tron_step,
             tron_explorer_tx_url=(env.get("TRON_EXPLORER_TX_URL") or "https://tronscan.org/#/transaction/{hash}").strip(),

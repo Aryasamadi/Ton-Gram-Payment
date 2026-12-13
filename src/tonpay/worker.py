@@ -71,7 +71,8 @@ class Worker:
                  self._loop(self.sweep_once, 30, "expiry"),
                  self._loop(self.notifier.run_once, 2, "notify"),
                  self._loop(self.heartbeat, 15, "heartbeat"),
-                 self._loop(self.reload_providers, 10, "providers")]
+                 self._loop(self.reload_providers, 10, "providers"),
+                 self._loop(self.retention_once, 3600, "retention")]
         tasks = [asyncio.create_task(x) for x in loops]
         await self._stop.wait()
         for t in tasks:
@@ -95,6 +96,17 @@ class Worker:
                 await asyncio.wait_for(self._stop.wait(), timeout=interval)
             except TimeoutError:
                 pass
+
+    async def retention_once(self) -> None:
+        """Once a day: purge operational noise (never financial records). Safe with several workers: the
+        database function runs under a transaction-level advisory lock taken by the store."""
+        last = await self.store.get_setting("retention_last_run")
+        now = time.time()
+        if isinstance(last, int | float) and now - float(last) < 86400:
+            return
+        await self.store.purge_operational(self.s.retention_days)
+        await self.store.set_setting("retention_last_run", now)
+        log.info("retention purge done (keep %s days)", self.s.retention_days)
 
     async def heartbeat(self) -> None:
         await self.store.set_setting("worker_heartbeat", time.time())
