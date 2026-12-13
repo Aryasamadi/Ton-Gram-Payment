@@ -12,6 +12,7 @@ import contextvars
 import json
 import logging
 import re
+from decimal import Decimal
 import time
 from typing import Any, Callable
 from urllib.parse import quote
@@ -26,6 +27,7 @@ from ..security.ratelimit import RateLimiter
 from ..services.micropay import MicroPayVerifier
 from ..services.wallet_verify import WalletVerifier
 from ..store.base import DuplicateError, Store
+from ..services.prices import fmt_usd
 from ..store.models import Cursor, Intent, PaymentLink, User
 from ..telegram.client import BotApi, TelegramError
 from ..telegram.widgets import CHECKOUT_HTML, SIGN_HTML
@@ -36,6 +38,18 @@ from . import texts as T
 from .keyboards import PAGE_SIZE, back, btn, home_rows, kb, pager, paginate
 
 log = logging.getLogger(__name__)
+# v1.7.0: USD prices of links, in cents ($1 .. $1,000,000).
+MIN_USD_CENTS, MAX_USD_CENTS = 100, 100_000_000
+_USD_RE = re.compile(r"^\s*(?:\$\s*([0-9]{1,7}(?:[.][0-9]{1,2})?)|([0-9]{1,7}(?:[.][0-9]{1,2})?)\s*(?:\$|usd|USD|دلار))\s*$")
+
+
+def parse_usd_cents(text: str) -> int | None:
+    """«$10», «10$», «10 usd», «۱۰ دلار» -> cents; anything else None (an amount in the link's currency)."""
+    t = text.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫", "01234567890123456789."))
+    m = _USD_RE.match(t)
+    if not m:
+        return None
+    return int((Decimal(m.group(1) or m.group(2)) * 100).to_integral_value())
 # How long an opened payment link is remembered while the payer finishes language/rules/name (v1.5.1).
 PENDING_LINK_SECONDS = 3600
 # A failing update is retried (Telegram re-delivers it) at most this many times per process, then dropped.
@@ -689,6 +703,11 @@ class BotHandlers:
                         kb([btn(tr("🔓 مبلغ آزاد"), f"l:free:{wallet_id}:{asset_code}")], back("l:list")))
 
     async def link_amount(self, user: User, cid: int, text: str, wallet_id: int, asset_code: str = "TON") -> None:
+        usd = parse_usd_cents(text)
+        if usd is not None:
+            # v1.7.0: «$10» prices the link in USD; each order is converted at the rate of that moment.
+            await self.create_link(user, cid, wallet_id, None, asset_code, usd_cents=usd)
+            return
         try:
             amount = parse_amount(text, get_asset(asset_code))
         except AmountError:
@@ -697,7 +716,12 @@ class BotHandlers:
             return
         await self.create_link(user, cid, wallet_id, amount, asset_code)
 
-    async def create_link(self, user: User, cid: int, wallet_id: int, amount: int | None, asset_code: str = "TON") -> None:
+    async def create_link(self, user: User, cid: int, wallet_id: int, amount: int | None, asset_code: str = "TON",
+                          usd_cents: int | None = None) -> None:
+        if usd_cents is not None and not MIN_USD_CENTS <= usd_cents <= MAX_USD_CENTS:
+            await self.send(cid, tr("❌ قیمت دلاری باید بین {p0} و {p1} باشد.", p0=fmt_usd(Decimal(MIN_USD_CENTS) / 100),
+                                    p1=fmt_usd(Decimal(MAX_USD_CENTS) / 100)))
+            return
         w = await self.store.get_wallet(wallet_id)
         if w is None or w.user_id != user.telegram_id or w.status == "removed":
             await self.notice(cid, tr("کیف پول یافت نشد."))
@@ -717,7 +741,8 @@ class BotHandlers:
         for _ in range(5):
             try:
                 link = await self.store.create_link(PaymentLink(0, new_link_code(), user.telegram_id, w.id,
-                                                                w.address_raw, None, amount, asset=asset_code))
+                                                                w.address_raw, None, amount, asset=asset_code,
+                                                                usd_price_cents=usd_cents))
                 break
             except DuplicateError:
                 continue
@@ -728,7 +753,7 @@ class BotHandlers:
             await self.store.save_cursor(Cursor(w.address_raw, 0, None, min_utime=int(self.clock()) - 60))
         await self.store.set_user_state(user.telegram_id, None)
         await self.store.audit(user.telegram_id, "link.create", "link", str(link.id),
-                               {"wallet": w.address_raw, "amount": amount, "asset": asset_code})
+                               {"wallet": w.address_raw, "amount": amount, "asset": asset_code, "usd_cents": usd_cents})
         await self.send(cid, T.link_created(self.link_url(link.code), link),
                         kb([btn(tr("🔗 مدیریت این لینک"), f"l:v:{link.id}")], [btn(tr("🏠 منوی اصلی"), "m:home")]))
 
@@ -753,7 +778,12 @@ class BotHandlers:
         w = await self.store.get_wallet(link.wallet_id)
         verified = bool(w and w.status == "verified" and w.address_raw == link.recipient_address_raw)
         card = T.recipient_card(owner, link.recipient_address_raw, verified, link.fixed_amount_nano, link.asset)
-        if link.fixed_amount_nano:
+        if link.usd_price_cents is not None:
+            # v1.7.0: a USD price: the asset amount is computed at the current rate when the payer continues.
+            await self.send(cid, card + "\n" + tr("<b>قیمت:</b> {p0}", p0=fmt_usd(Decimal(link.usd_price_cents) / 100)),
+                            kb([btn(tr("💳 ادامهٔ پرداخت {p0}", p0=fmt_usd(Decimal(link.usd_price_cents) / 100)),
+                                    f"pay:go:{link.id}")], [btn(tr("✖️ انصراف"), "m:home")]))
+        elif link.fixed_amount_nano:
             await self.send(cid, card, kb([btn(tr("💳 ادامهٔ پرداخت {p0}",
                                                   p0=format_amount(link.fixed_amount_nano, link.asset, symbol=True)),
                                               f"pay:go:{link.id}")], [btn(tr("✖️ انصراف"), "m:home")]))
@@ -1102,7 +1132,9 @@ class BotHandlers:
             await self.set_link(user, cid, mid, int(parts[2]), "deleted")
         elif parts[:2] == ["pay", "go"]:
             link = await self.store.get_link(int(parts[2]))
-            if link and link.fixed_amount_nano:
+            if link and link.usd_price_cents is not None:
+                await self.start_payment(user, cid, link.id, 0)  # converted from USD at the current rate
+            elif link and link.fixed_amount_nano:
                 await self.start_payment(user, cid, link.id, link.fixed_amount_nano)
         elif parts[:2] == ["pay", "ext"]:
             await self.show_external(user, cid, mid, parts[2])

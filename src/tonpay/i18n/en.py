@@ -470,10 +470,6 @@ T: dict[str, str] = {
         "❌ The amount must be between {p0} and {p1} {p2}.",
     "💳 <b>پرداخت {p0}</b>\n":
         "💳 <b>{p0} payment</b>\n",
-    ("💰 <b>مبلغ لینک</b>\n\nمبلغ ثابت را به {p0} بفرستید (مثلاً <code>2.5</code>)\nیا «مبلغ آزاد» را بزنید تا "
-     "پرداخت‌کننده مبلغ را وارد کند."):
-        ("💰 <b>Link amount</b>\n\nSend a fixed amount in {p0} (for example <code>2.5</code>)\nor tap «Any amount» to "
-         "let the payer enter it."),
     "💰 مبلغ را به {p0} بفرستید (مثلاً <code>2.5</code>) یا /cancel.":
         "💰 Send the amount in {p0} (for example <code>2.5</code>) or /cancel.",
     ("💱 <b>ارز لینک</b>\n\nاین لینک به کدام ارز پول دریافت کند؟\n<blockquote>آدرس دریافت همان کیف پول تأییدشدهٔ "
@@ -1207,4 +1203,18 @@ T: dict[str, str] = {
          "itself.\n3. Tap «Check test payment».\n\n<b>⬇️ Receive and ⬆️ pay</b>\nThe recipient creates a payment link; the payer opens "
          "it and pays. Both sides get a receipt.\n\n<b>📌 Commands</b>\nMain menu: /start · Language: /lang\nWallets: /wallets · Links: "
          "/links\nPayments: /payments · Admins: /man · Cancel: /cancel"),
+    "❌ قیمت دلاری باید بین {p0} و {p1} باشد.":
+        "❌ The USD price must be between {p0} and {p1}.",
+    "<b>قیمت:</b> {p0}":
+        "<b>Price:</b> {p0}",
+    ("💰 <b>مبلغ لینک</b>\n\n• مبلغ ثابت به {p0}: مثلاً <code>2.5</code>\n• قیمت به دلار: مثلاً <code>$10</code>؛ هنگام پرداخت با نرخ"
+     " همان لحظه به {p0} تبدیل میشود.\n• یا «مبلغ آزاد» را بزنید تا پرداختکننده مبلغ را وارد کند."):
+        ("💰 <b>Link amount</b>\n\n• A fixed amount in {p0}: e.g. <code>2.5</code>\n• A price in USD: e.g. <code>$10</code>; converted to"
+         " {p0} at the rate of the moment of payment.\n• Or tap «Free amount» so the payer enters the amount."),
+    "<b>نرخ دلار در زمان پرداخت:</b> 1 {p0} = {p1}":
+        "<b>USD rate at payment time:</b> 1 {p0} = {p1}",
+    "این لینک قیمت دلاری ندارد.":
+        "This link has no USD price.",
+    "قیمت لحظهای دلار در دسترس نیست؛ چند دقیقه بعد دوباره تلاش کنید.":
+        "The current USD rate is unavailable; try again in a few minutes.",
 }

@@ -8,12 +8,14 @@ layout): put a Persian word first.
 from __future__ import annotations
 
 import html
+from decimal import Decimal
 from urllib.parse import quote
 import time
 
-from ..assets import format_amount, is_tron_asset, label as asset_label
+from ..assets import format_amount, get_asset, is_tron_asset, label as asset_label
 from ..i18n import N_, tr
 from ..payments.states import PAID, label
+from ..services.prices import fmt_usd, usd_value
 from ..store.models import Intent, PaymentLink, User, Wallet
 from ..ton.address import parse_address
 from ..ton.units import format_ton
@@ -265,6 +267,8 @@ def link_status(x: PaymentLink) -> str:
 
 
 def link_amount(x: PaymentLink) -> str:
+    if x.usd_price_cents is not None:
+        return f"{fmt_usd(Decimal(x.usd_price_cents) / 100)} · {unit(x.asset)}"
     if x.fixed_amount_nano:
         return money(x.fixed_amount_nano, x.asset)
     return tr("مبلغ آزاد") + (f" · {unit(x.asset)}" if x.asset != "TON" else "")
@@ -311,8 +315,9 @@ def NEED_VERIFIED() -> str:
                      "برای ساخت لینک پرداخت، اول یکی از کیف پول‌های خود را تأیید کنید.")
 
 def ask_link_amount(asset: str = "TON") -> str:
-    return tr("💰 <b>مبلغ لینک</b>\n\nمبلغ ثابت را به {p0} بفرستید (مثلاً <code>2.5</code>)\nیا «مبلغ آزاد» را بزنید تا پرداختکننده "
-              "مبلغ را وارد کند.", p0=unit(asset))
+    return tr("💰 <b>مبلغ لینک</b>\n\n• مبلغ ثابت به {p0}: مثلاً <code>2.5</code>\n• قیمت به دلار: مثلاً <code>$10</code>؛ هنگام "
+              "پرداخت با نرخ همان لحظه به {p0} تبدیل میشود.\n• یا «مبلغ آزاد» را بزنید تا پرداختکننده مبلغ را وارد کند.",
+              p0=unit(asset))
 
 
 def ASK_LINK_ASSET() -> str:
@@ -437,7 +442,11 @@ def receipt(it: Intent, *, for_recipient: bool, explorer_tx_url: str, payer: Use
         tr("<b>مبلغ سفارش:</b> {p0} {p1}", p0=amt(it.amount_nano, it.asset), p1=unit(it.asset)),
     ]
     if it.received_nano is not None:
-        lines.append(tr("<b>مبلغ دریافتشده روی بلاکچین:</b> <b>{p0} {p1}</b>", p0=amt(it.received_nano, it.asset), p1=unit(it.asset)))
+        lines.append(tr("<b>مبلغ دریافتشده روی بلاکچین:</b> <b>{p0} {p1}</b>", p0=amt(it.received_nano, it.asset), p1=unit(it.asset))
+                     + usd_suffix(it, it.received_nano))
+    if it.usd_rate is not None:
+        lines.append(tr("<b>نرخ دلار در زمان پرداخت:</b> 1 {p0} = {p1}", p0=unit(it.asset),
+                        p1=fmt_usd(usd_value(get_asset(it.asset).unit, it.asset, it.usd_rate))))
     lines.append(tr("<b>زمان ثبت روی بلاکچین:</b> {p0}", p0=ts(it.chain_time)))
     if it.matched_tx_hash:
         url = explorer_tx_url.replace("{hash}", it.matched_tx_hash)  # no str.format on config values
@@ -481,7 +490,7 @@ def payment_message(it: Intent, *, for_recipient: bool, payer: User | None) -> s
     if it.status == "anonymous":
         return tr("📥 <b>پولی به آدرس شما رسید که به هیچ سفارشی وصل نیست.</b>\nفرستنده معلوم نیست و این رسید پرداخت "
                   "نیست.\n\n<b>مبلغ:</b> {p0} {p1}\n<b>از کیف پول:</b> <code>{p2}</code>\n<b>زمان:</b> {p3}",
-                  p0=amt(it.received_nano, it.asset), p1=unit(it.asset),
+                  p0=amt(it.received_nano, it.asset), p1=unit(it.asset) + usd_suffix(it, it.received_nano),
                   p2=e(friendly(it.sender_address_raw, bounceable=False)), p3=ts(it.chain_time))
     lines = [tr(_HEAD.get(it.status, N_("ℹ️ <b>وضعیت پرداخت تغییر کرد</b>")))]
     if it.status in _WHY:
@@ -494,8 +503,14 @@ def payment_message(it: Intent, *, for_recipient: bool, payer: User | None) -> s
     lines.append(f"<b>Telegram ID:</b> <code>{it.payer_user_id or '—'}</code>")
     lines.append(tr("<b>کد پیگیری:</b> <code>{p0}</code>", p0=e(it.tracking_code)))
     shown = it.received_nano if it.received_nano is not None else it.amount_nano
-    lines.append(tr("<b>مبلغ:</b> {p0} {p1}", p0=amt(shown, it.asset), p1=unit(it.asset)))
+    lines.append(tr("<b>مبلغ:</b> {p0} {p1}", p0=amt(shown, it.asset), p1=unit(it.asset)) + usd_suffix(it, shown))
     return "\n".join(lines)
+
+
+def usd_suffix(it: Intent, units: int | None) -> str:
+    """v1.7.0: « (≈ $1.00)» at the USD rate stored when the payment was confirmed; empty when no rate is stored."""
+    v = usd_value(units, it.asset, it.usd_rate)
+    return f" (≈ {fmt_usd(v)})" if v is not None else ""
 
 
 def tonkeeper_tx_url(it: Intent) -> str | None:

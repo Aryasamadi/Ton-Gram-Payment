@@ -30,6 +30,7 @@ from .codes import TRACKING_RE, new_tracking_code
 from .jetton import jetton_view, looks_like_notification
 from .states import OPEN, PaymentStatus as S
 from .tron_engine import TronPayments
+from ..services.prices import units_for_usd
 from .verifier import Expected, Outcome, Verdict, consistent, evaluate_incoming, evaluate_sender
 
 log = logging.getLogger(__name__)
@@ -84,9 +85,20 @@ class PaymentEngine:
         # TronGrid client (v1.3.1); None when no TRON asset is enabled. TRON accounts are scanned by TronPayments.
         self.tron = tron
         self.tron_payments = TronPayments(self)
+        self.prices: Any = None  # v1.7.0: PriceService for USD-priced links (set by the bot process)
         configure_finality(settings.finality_mc_margin, settings.toncenter_finalized_value)
 
     # ------------------------------------------------------------------ intents
+    async def usd_link_amount(self, link: PaymentLink) -> tuple[int, str]:
+        """v1.7.0: the asset amount of a USD-priced link right now, and the rate used. Raises PaymentError when no
+        rate is available (the payer is told to try again; a guessed amount is never used)."""
+        if link.usd_price_cents is None:
+            raise PaymentError(tr("این لینک قیمت دلاری ندارد."))
+        rate = await self.prices.usd_rate(link.asset) if self.prices is not None else None
+        if rate is None:
+            raise PaymentError(tr("قیمت لحظهای دلار در دسترس نیست؛ چند دقیقه بعد دوباره تلاش کنید."))
+        return units_for_usd(link.usd_price_cents, link.asset, rate), str(rate)
+
     async def create_intent(self, payer: User, link: PaymentLink, amount_nano: int) -> tuple[Intent, bool]:
         """Create (or return the existing open) payment intent. Returns (intent, created)."""
         if link.status != "active":
@@ -97,6 +109,8 @@ class PaymentEngine:
             raise PaymentError(tr("پرداخت به لینک خودتان مجاز نیست."))
         if link.fixed_amount_nano is not None and amount_nano != link.fixed_amount_nano:
             raise PaymentError(tr("مبلغ این لینک ثابت است."))
+        if link.usd_price_cents is not None:
+            amount_nano, _ = await self.usd_link_amount(link)  # the price is in USD; converted at this moment
         asset = get_asset(link.asset)
         lo, hi = self.amount_limits(asset.code)
         if not lo <= amount_nano <= hi:
@@ -132,7 +146,8 @@ class PaymentEngine:
                 network="tron" if asset.network == "tron" else self.s.network_id, payer_name_snapshot=payer.tg_name,
                 payer_username_snapshot=payer.username,
                 recipient_name_snapshot=(owner.display_name if owner else None),
-                expires_at=now + self.s.intent_ttl_seconds, asset=asset.code)
+                expires_at=now + self.s.intent_ttl_seconds, asset=asset.code,
+                usd_price_cents=link.usd_price_cents)
             try:
                 return await self.store.create_intent(intent, actor=f"user:{payer.telegram_id}"), True
             except DuplicateError:

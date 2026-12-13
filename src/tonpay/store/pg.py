@@ -58,7 +58,8 @@ def _wallet(r: Any) -> Wallet:
 
 def _link(r: Any) -> PaymentLink:
     return PaymentLink(r["id"], r["code"], r["owner_user_id"], r["wallet_id"], r["recipient_address_raw"], r["title"],
-                       num(r["fixed_amount_nano"]), r["status"], ep(r["created_at"]) or 0, r["asset"])
+                       num(r["fixed_amount_nano"]), r["status"], ep(r["created_at"]) or 0, r["asset"],
+                       num(r["usd_price_cents"]))
 
 
 def _intent(r: Any) -> Intent:
@@ -73,7 +74,8 @@ def _intent(r: Any) -> Intent:
         attempt_no=r["attempt_no"], widget_chat_id=r["widget_chat_id"], widget_message_id=r["widget_message_id"],
         expires_at=ep(r["expires_at"]) or 0, created_at=ep(r["created_at"]) or 0, updated_at=ep(r["updated_at"]) or 0,
         submitted_at=ep(r["submitted_at"]), confirmed_at=ep(r["confirmed_at"]), chain_time=r["chain_time"],
-        provider=r["provider"], version=r["version"])
+        provider=r["provider"], version=r["version"],
+        usd_rate=str(r["usd_rate"]) if r["usd_rate"] is not None else None, usd_price_cents=num(r["usd_price_cents"]))
 
 
 def _report(r: Any) -> SentReport:
@@ -318,9 +320,9 @@ class PgStore(Store):
         try:
             r = await self.pool.fetchrow(
                 """INSERT INTO payment_links(code, owner_user_id, wallet_id, recipient_address_raw, title,
-                   fixed_amount_nano, asset) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *""",
+                   fixed_amount_nano, asset, usd_price_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *""",
                 link.code, link.owner_user_id, link.wallet_id, link.recipient_address_raw, link.title,
-                D(link.fixed_amount_nano), link.asset)
+                D(link.fixed_amount_nano), link.asset, link.usd_price_cents)
         except asyncpg.UniqueViolationError as exc:
             raise DuplicateError("link code") from exc
         return _link(r)
@@ -348,15 +350,15 @@ class PgStore(Store):
     _INS_INTENT = """INSERT INTO payment_intents(id, tracking_code, comment, parent_id, link_id, payer_user_id,
         recipient_user_id, recipient_address_raw, amount_nano, asset, network, status, status_reason, payer_identity,
         payer_name_snapshot, payer_username_snapshot, recipient_name_snapshot, sender_address_raw, matched_tx_hash,
-        received_nano, expires_at, chain_time, provider)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *"""
+        received_nano, expires_at, chain_time, provider, usd_price_cents)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING *"""
 
     def _intent_args(self, it: Intent) -> list[Any]:
         return [U(it.id), it.tracking_code, it.comment, U(it.parent_id), it.link_id, it.payer_user_id,
                 it.recipient_user_id, it.recipient_address_raw, D(it.amount_nano), it.asset, it.network, it.status,
                 it.status_reason, it.payer_identity, it.payer_name_snapshot, it.payer_username_snapshot,
                 it.recipient_name_snapshot, it.sender_address_raw, it.matched_tx_hash, D(it.received_nano),
-                dt(it.expires_at), it.chain_time, it.provider]
+                dt(it.expires_at), it.chain_time, it.provider, it.usd_price_cents]
 
     async def create_intent(self, intent: Intent, actor: str) -> Intent:
         if not intent.id:
@@ -832,6 +834,11 @@ class PgStore(Store):
         return await self.pool.fetchval(
             "SELECT code FROM pending_links WHERE telegram_id=$1 AND created_at > now() - make_interval(secs => $2)",
             telegram_id, float(max_age))
+
+    async def set_usd_rate(self, intent_id: str, rate: str) -> None:
+        """Store the USD rate of the confirmation moment once; it never changes afterwards."""
+        await self.pool.execute("UPDATE payment_intents SET usd_rate=$2 WHERE id=$1 AND usd_rate IS NULL",
+                                U(intent_id), rate)
 
     async def told_payment_status(self, intent_id: str, user_id: int) -> str | None:
         return await self.pool.fetchval("SELECT status FROM payment_messages WHERE intent_id=$1 AND user_id=$2",

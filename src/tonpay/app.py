@@ -25,6 +25,7 @@ from .ton.providers.registry import bootstrap_from_env, build_pool
 from .tron.trongrid import make_tron_from_store
 from .version import VERSION
 from .webhook import make_webhook_app
+from .services.prices import PriceService
 from .worker import Worker
 
 log = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ async def run_bot(settings: Settings) -> None:
     pool = await build_pool(store, box)
     tron = await make_tron_from_store(settings, store, box)
     engine = PaymentEngine(store, pool, settings, tron=tron)
+    engine.prices = PriceService()  # v1.7.0: USD-priced links
     verifier = WalletVerifier(store, pool, settings, bot_username=settings.bot_username)
 
     async def backup_runner() -> str:
