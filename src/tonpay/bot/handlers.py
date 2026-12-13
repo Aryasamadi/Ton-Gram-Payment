@@ -65,6 +65,7 @@ class BotHandlers:
         self._failures: dict[int, int] = {}
         self.micropay = MicroPayVerifier(store, verifier.pool, settings, clock=clock, tron=engine.tron)
         self.check_limiter = RateLimiter(capacity=6, refill_per_second=1 / 10)
+        self.search_limiter = RateLimiter(capacity=10, refill_per_second=1 / 6)
 
     # ------------------------------------------------------------------ entry
     async def handle_update(self, update: dict[str, Any]) -> None:
@@ -308,6 +309,8 @@ class BotHandlers:
             return
         if state == "await_amount":
             await self.amount_entered(user, cid, text, int(data["link_id"]))
+        elif state == "await_pm_search":
+            await self.payment_search(user, cid, text)
         elif state == "await_wallet_address":
             await self.manual_wallet(user, cid, text)
         elif state == "await_link_amount":
@@ -511,7 +514,7 @@ class BotHandlers:
         res = await self.micropay.check(user.telegram_id, challenge_id)
         if res.status == "verified" and res.wallet is not None:
             await self.show(cid, mid, tr("✅ <b>{p0}</b>\n<code>{p1}</code>\n<b>تراکنش:</b> <code>{p2}</code>\n\nاکنون می‌توانید لینک "
-                                         "دریافت بسازید.",
+                                         "پرداخت بسازید.",
                                          p0=T.e(res.message), p1=T.e(res.wallet.address_friendly), p2=T.e(res.tx_hash)),
                             kb([btn(tr("➕ ساخت لینک پرداخت"), "l:new")], [btn(tr("👛 کیف پول‌های من"), "w:list")]))
         elif res.status in ("pending", "unavailable"):
@@ -782,6 +785,9 @@ class BotHandlers:
             return
         payer = await self.store.get_user(it.payer_user_id) if it.payer_user_id else None
         rows = []
+        url = T.explorer_url(it, self.s)
+        if url:
+            rows.append([btn(tr("🔍 مشاهدهٔ تراکنش در اکسپلورر"), url=url)])
         if it.status not in {s.value for s in PAID}:
             rows.append([btn(tr("🔄 بررسی دوباره"), f"pay:st:{it.tracking_code}")])
         rows.append(back(back_to or "pm:list", tr("‹ تاریخچهٔ پرداخت‌ها")))
@@ -789,25 +795,55 @@ class BotHandlers:
                                             explorer_tx_url=T.explorer_for(it, self.s), payer=payer),
                         kb(*rows))
 
-    async def payments(self, user: User, cid: int, mid: int | None, page: int = 0) -> None:
-        items = await self.store.list_user_payments(user.telegram_id, 300)
+    async def payments(self, user: User, cid: int, mid: int | None, page: int = 0, query: str | None = None) -> None:
+        """History (6 per page). With ``query``: only the user's payments matching it (tracking code, the other
+        side's name or @username, or numeric Telegram ID)."""
+        if query:
+            items = await self.store.search_user_payments(user.telegram_id, query, 60)
+        else:
+            items = await self.store.list_user_payments(user.telegram_id, 300)
         part, page, pages = paginate(items, page)
+        names: dict[int, str | None] = {}
         lines, rows = [], []
         for it in part:
             outgoing = it.payer_user_id == user.telegram_id
             if outgoing:
                 other = it.recipient_name_snapshot or "—"
             else:
-                payer = await self.store.get_user(it.payer_user_id) if it.payer_user_id else None
-                other = (payer.display_name if payer and payer.display_name else None) or it.payer_name_snapshot \
-                    or tr("ناشناس")
+                pid = it.payer_user_id
+                if pid and pid not in names:
+                    payer = await self.store.get_user(pid)
+                    names[pid] = payer.display_name if payer else None
+                other = (names.get(pid) if pid else None) or it.payer_name_snapshot or tr("ناشناس")
             lines.append(T.payment_line(it, outgoing=outgoing, other=other))
             if TRACKING_RE.match(it.tracking_code):
                 rows.append([btn(f"{'⬆️' if outgoing else '⬇️'} {format_amount(it.amount_nano, it.asset, symbol=True)} · {other[:16]}",
                                  f"pay:st:{it.tracking_code}")])
-        rows.append(pager("pm:list", page, pages))
+        prefix = "pm:q" if query else "pm:list"
+        if query:
+            await self.store.set_user_state(user.telegram_id, "pm_query", {"q": query}, ttl=1800)
+        rows.append(pager(prefix, page, pages))
+        if query:
+            rows.append([btn(tr("🔎 جستجوی دیگر"), "pm:find"), btn(tr("✖️ پاک کردن جستجو"), "pm:list")])
+        elif items:
+            rows.append([btn(tr("🔎 جستجوی پرداخت"), "pm:find")])
         rows.append(back())
-        await self.show(cid, mid, T.payments_text(lines, page, pages), kb(*rows))
+        await self.show(cid, mid, T.payments_text(lines, page, pages, query), kb(*rows))
+
+    async def ask_payment_search(self, user: User, cid: int, mid: int | None) -> None:
+        await self.store.set_user_state(user.telegram_id, "await_pm_search", {}, ttl=900)
+        await self.show(cid, mid, T.PAYMENT_SEARCH_PROMPT(), kb(back("pm:list", tr("✖️ انصراف"))))
+
+    async def payment_search(self, user: User, cid: int, text: str) -> None:
+        q = text.strip()
+        if not 1 <= len(q) <= 64 or "\n" in q:
+            await self.send(cid, T.PAYMENT_SEARCH_PROMPT(), kb(back("pm:list", tr("✖️ انصراف"))))
+            return
+        if not self.search_limiter.allow(user.telegram_id):
+            await self.send(cid, tr("⏳ کمی صبر کنید و دوباره جستجو کنید."), kb(back("pm:list")))
+            return
+        await self.store.set_user_state(user.telegram_id, None)
+        await self.payments(user, cid, None, 0, q)
 
     # ---------------------------------------------------------------- callbacks
     async def on_callback(self, q: dict[str, Any]) -> None:
@@ -948,6 +984,15 @@ class BotHandlers:
             await self.show_status(user, cid, mid, parts[2])
         elif parts[:2] == ["pm", "list"]:
             await self.payments(user, cid, mid, page)
+        elif data == "pm:find":
+            await self.ask_payment_search(user, cid, mid)
+        elif parts[:2] == ["pm", "q"]:
+            _, st = await self.store.get_user_state(uid)
+            q = st.get("q") if isinstance(st.get("q"), str) else None
+            if q:
+                await self.payments(user, cid, mid, page, q)
+            else:
+                await self.payments(user, cid, mid, 0)
 
     # ------------------------------------------------------------ widget queries
     async def on_widget_query(self, q: dict[str, Any]) -> None:

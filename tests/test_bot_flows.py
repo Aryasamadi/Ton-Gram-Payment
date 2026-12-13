@@ -17,7 +17,7 @@ from tonpay.security.crypto import SecretBox, generate_master_key
 from tonpay.services.notifier import Notifier
 from tonpay.services.wallet_verify import WalletVerifier
 from tonpay.store.memory import MemoryStore
-from tonpay.store.models import Cursor
+from tonpay.store.models import Cursor, Notification
 from tonpay.telegram.client import TelegramError
 from tonpay.ton.models import AccountState
 from tonpay.ton.units import format_ton
@@ -655,6 +655,51 @@ class UxRedesignTests(Base):
         self.assertIn("لغو شد", self.api.last_text())
         self.assertIn("w:list", json.dumps(self.api.sent[-1][2]))
         self.assertIsNone((await self.store.get_user_state(50))[0])
+
+    async def _paid_payment(self, payer=1, recipient=2):
+        _, link = await self.make_receiver(uid=recipient)
+        await self.text(payer, f"/start {link.code}")
+        await self.cb(payer, f"pay:go:{link.id}")
+        it = [x for x in self.store.intents.values() if x.payer_user_id == payer][-1]
+        it.status, it.matched_tx_hash = "confirmed", "ab" * 32
+        return it
+
+    async def test_history_search_by_code_name_username_and_id(self):
+        """v1.3.2: history search covers tracking code, the other side's name, @username and numeric ID."""
+        it = await self._paid_payment()
+        for q in (it.tracking_code, it.tracking_code.lower(), "Shop", "sho", "Payer1", "@payerone", "1"):
+            who = 1 if q in ("Shop", "sho") else 2
+            await self.store.upsert_user(1, "payerone", "Payer1", None)  # each update refreshes the username
+            await self.cb(who, "pm:find")
+            self.assertEqual((await self.store.get_user_state(who))[0], "await_pm_search")
+            await self.text(who, q, username="payerone" if who == 1 else None)
+            self.assertIn(f"pay:st:{it.tracking_code}", json.dumps(self.api.sent[-1][2]), q)
+        await self.cb(2, "pm:find")
+        await self.text(2, "nobody-like-this")
+        self.assertIn("پیدا نشد", self.api.last_text())
+        self.assertNotIn("pay:st:", json.dumps(self.api.sent[-1][2]))
+
+    async def test_history_search_never_shows_other_peoples_payments(self):
+        it = await self._paid_payment()
+        await self.onboard(70, "Stranger")
+        for q in (it.tracking_code, "Shop", "Payer1", "2", "1"):
+            await self.cb(70, "pm:find")
+            await self.text(70, q)
+            # the query itself is echoed in the header; no result button and no "found" line may appear
+            self.assertNotIn("pay:st:", json.dumps(self.api.sent[-1][2]), q)
+            self.assertIn("پیدا نشد", self.api.last_text(), q)
+        self.assertEqual(await self.store.search_user_payments(70, "%"), [])
+
+    async def test_paid_receipt_has_explorer_button(self):
+        it = await self._paid_payment()
+        await self.cb(1, f"pay:st:{it.tracking_code}")
+        mk = json.dumps(self.api.sent[-1][2])
+        self.assertIn("tonviewer.com/transaction/" + "ab" * 32, mk)
+        self.assertIn('"url"', mk)
+        notifier = Notifier(self.api, self.store, self.s, clock=self.clock)
+        n0 = len(self.api.sent)
+        await notifier.deliver(Notification(1, it.id, 1, "payer_receipt"))
+        self.assertIn("tonviewer.com/transaction/", json.dumps(self.api.sent[n0][2]))
 
     async def test_amounts_below_point_one_are_refused(self):
         """v1.3.2: no link or payment below 0.1 of its currency (0.01 and smaller are not possible)."""

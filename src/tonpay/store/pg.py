@@ -500,6 +500,34 @@ class PgStore(Store):
                ORDER BY created_at DESC LIMIT $2""", user_id, limit)
         return [_intent(r) for r in rows]
 
+    async def search_user_payments(self, user_id: int, query: str, limit: int = 60) -> list[Intent]:
+        """Bounded and index-friendly: only the user's own rows are read (payer/recipient indexes, combined by
+        a bitmap OR), at most the 500 most recent of them, then filtered. LIKE patterns are escaped; nothing is interpolated."""
+        q = query.strip().lstrip("@")
+        if not q:
+            return []
+        if q.isdigit():
+            if len(q) > 18:  # not a Telegram ID; also keeps the value inside BIGINT
+                return []
+            rows = await self.pool.fetch(
+                """SELECT * FROM payment_intents
+                   WHERE (payer_user_id=$1 AND recipient_user_id=$2) OR (recipient_user_id=$1 AND payer_user_id=$2)
+                   ORDER BY created_at DESC LIMIT $3""", user_id, int(q), limit)
+            return [_intent(r) for r in rows]
+        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        rows = await self.pool.fetch(
+            """WITH mine AS (
+                   SELECT * FROM payment_intents WHERE payer_user_id=$1 OR recipient_user_id=$1
+                   ORDER BY created_at DESC LIMIT 500)
+               SELECT m.* FROM mine m
+               LEFT JOIN users o ON o.telegram_id = CASE WHEN m.payer_user_id=$1 THEN m.recipient_user_id
+                                                         ELSE m.payer_user_id END
+               WHERE upper(m.tracking_code) = upper($2)
+                  OR m.payer_name_snapshot ILIKE $3 OR m.recipient_name_snapshot ILIKE $3
+                  OR m.payer_username_snapshot ILIKE $3 OR o.display_name ILIKE $3 OR o.username ILIKE $3
+               ORDER BY m.created_at DESC LIMIT $4""", user_id, q, like, limit)
+        return [_intent(r) for r in rows]
+
     # ---- reports
     async def record_sent_report(self, intent_id: str, user_id: int, msg_hash: str, wallet_raw: str,
                                  query_id: str | None, now: float) -> tuple[SentReport, bool]:
