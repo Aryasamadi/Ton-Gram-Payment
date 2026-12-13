@@ -166,3 +166,22 @@ class RtlSentenceTests(unittest.TestCase):
         bad = [hit for value in ar.T.values() for hit in latin_sentence_starts(value)]
         self.assertEqual(bad, [])
 
+
+class PaymentLinkNamingTests(unittest.TestCase):
+    """v1.4.0: the feature is called "payment link" everywhere; "receive link" wording must never come back."""
+
+    _BAD = re.compile(r"لینک(?:\u200c?\s?های)?\s?دریافت(?!\u200c?کننده)|receiv\w* link|receiver's link|"
+                      r"ссылк\w* получател|ссылк\w* (?:для )?получени|رابط (?:ال)?استلام|روابط (?:ال)?استلام|رابط المستلم",
+                      re.IGNORECASE)
+
+    def test_no_receive_link_wording_in_any_language(self):
+        import ast
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parents[1] / "src" / "tonpay"
+        found = []
+        for path in root.rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and self._BAD.search(node.value):
+                    found.append((path.name, node.value[:60]))
+        self.assertEqual(found, [])
+

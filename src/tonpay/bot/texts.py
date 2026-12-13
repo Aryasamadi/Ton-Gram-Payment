@@ -135,12 +135,13 @@ def TERMS_REJECTED() -> str:
 
 def ready_text(user: User) -> str:
     return (tr("✅ حساب شما آماده است، <b>{p0}</b>.\n\n• برای <b>دریافت پول</b>: اول کیف پول خود را تأیید کنید، سپس لینک پرداخت "
-               "بسازید.\n• برای <b>پرداخت</b>: لینکی را که دریافت‌کننده داده باز کنید.",
+               "بسازید.\n• برای <b>پرداخت</b>: لینک پرداختی را که دریافت‌کننده فرستاده باز کنید.",
                p0=e(user.display_name or user.tg_name)))
 
 
 def home_text(user: User) -> str:
-    return (tr("🏠 <b>منوی اصلی</b>\n👤 {p0} · <code>{p1}</code>\n\nبرای پرداخت، لینک دریافت‌کننده را باز کنید. راهنما: /help",
+    return (tr("🏠 <b>منوی اصلی</b>\n👤 {p0} · <code>{p1}</code>\n\nبرای پرداخت، لینک پرداختی را که دریافت‌کننده "
+               "فرستاده باز کنید. راهنما: /help",
                p0=e(user.display_name or user.tg_name), p1=user.telegram_id))
 
 
