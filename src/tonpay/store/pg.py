@@ -507,6 +507,8 @@ class PgStore(Store):
         if not q:
             return []
         if q.isdigit():
+            if len(q) > 18:  # not a Telegram ID; also keeps the value inside BIGINT
+                return []
             rows = await self.pool.fetch(
                 """SELECT * FROM payment_intents
                    WHERE (payer_user_id=$1 AND recipient_user_id=$2) OR (recipient_user_id=$1 AND payer_user_id=$2)

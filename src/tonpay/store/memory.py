@@ -371,7 +371,7 @@ class MemoryStore(Store):
 
     async def search_user_payments(self, user_id: int, query: str, limit: int = 60) -> list[Intent]:
         q = query.strip().lstrip("@").casefold()
-        if not q:
+        if not q or q.isdigit() and len(q) > 18:
             return []
         out = []
         for x in sorted(self.intents.values(), key=lambda i: -i.created_at):
