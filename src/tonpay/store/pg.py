@@ -459,10 +459,6 @@ class PgStore(Store):
             acc[r["a"]] = acc.get(r["a"], False) or bool(r["o"])
         return sorted(acc.items())
 
-    async def reset_all_data(self) -> None:
-        from .pg_reset import reset_all
-        await reset_all(self.pool)
-
     async def get_jetton_wallet(self, master_raw: str, owner_raw: str) -> str | None:
         return await self.pool.fetchval("SELECT wallet_raw FROM jetton_wallets WHERE master_raw=$1 AND owner_raw=$2",
                                         master_raw, owner_raw)

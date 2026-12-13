@@ -21,6 +21,11 @@ USDT_TRON_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 USDT_TRON_CONTRACT_HEX = "41a614f803b6fd780986a42c78ec9c7f77e6ded13c"
 
 
+# v1.3.2: no order below 0.1 of any asset. Smaller amounts are dominated by network fees and cannot be sent
+# reliably from every wallet, so the bot refuses them (links, free amounts and payments alike).
+MIN_ORDER_TON = 100_000_000  # 0.1 TON in nanoton
+
+
 @dataclass(frozen=True)
 class Asset:
     code: str  # stored in the database
@@ -38,12 +43,12 @@ class Asset:
         return 10 ** self.decimals
 
 
-TON = Asset("TON", "TON", "ton", 9, "native", min_units=10_000_000, max_units=10_000 * 10 ** 9)
-USDT_TON = Asset("USDT_TON", "USDT", "ton", 6, "jetton", USDT_TON_MASTER_RAW, min_units=10_000,
+TON = Asset("TON", "TON", "ton", 9, "native", min_units=MIN_ORDER_TON, max_units=10_000 * 10 ** 9)
+USDT_TON = Asset("USDT_TON", "USDT", "ton", 6, "jetton", USDT_TON_MASTER_RAW, min_units=100_000,
                  max_units=100_000 * 10 ** 6)
 # TRX: 1 TRX = 10^6 sun. USDT TRC-20 has 6 decimals.
-TRX = Asset("TRX", "TRX", "tron", 6, "native", min_units=1_000_000, max_units=1_000_000 * 10 ** 6)
-USDT_TRON = Asset("USDT_TRON", "USDT", "tron", 6, "trc20", min_units=10_000, max_units=100_000 * 10 ** 6,
+TRX = Asset("TRX", "TRX", "tron", 6, "native", min_units=100_000, max_units=1_000_000 * 10 ** 6)
+USDT_TRON = Asset("USDT_TRON", "USDT", "tron", 6, "trc20", min_units=100_000, max_units=100_000 * 10 ** 6,
                   contract=USDT_TRON_CONTRACT)
 ASSETS: dict[str, Asset] = {a.code: a for a in (TON, USDT_TON, TRX, USDT_TRON)}
 DEFAULT_ENABLED = ("TON", "USDT_TON", "TRX", "USDT_TRON")

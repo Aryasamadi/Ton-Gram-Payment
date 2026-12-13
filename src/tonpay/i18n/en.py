@@ -66,7 +66,7 @@ T: dict[str, str] = {
      "پرداخت‌های آن حفظ می‌شود. اگر فقط موقتاً نمی‌خواهید پول دریافت کنید، «غیرفعال‌سازی» را بزنید.</blockquote>"):
         ("🗑 <b>Delete link?</b>\n\n<blockquote>⚠️ A deleted link stops working and cannot be restored. Its payment "
          "history is kept. If you only want to pause receiving money, tap «Disable».</blockquote>"),
-    "🔐 <b>کیف پول تأییدشده لازم است</b>\n\nبرای ساخت لینک دریافت، اول یکی از کیف پول‌های خود را تأیید کنید.":
+    "🔐 <b>کیف پول تأییدشده لازم است</b>\n\nبرای ساخت لینک پرداخت، اول یکی از کیف پول‌های خود را تأیید کنید.":
         "🔐 <b>A verified wallet is required</b>\n\nTo create a payment link, first verify one of your wallets.",
     "<blockquote>ابزار پرداخت داخل چت (Widget) در اینجا در دسترس نیست؛ از دکمه‌های زیر استفاده کنید.</blockquote>":
         "<blockquote>The in-chat payment tool (widget) is not available here; use the buttons below.</blockquote>",
@@ -129,13 +129,13 @@ T: dict[str, str] = {
          "exactly; this unique amount is the proof. A round amount (such as 0.1) is not accepted.\n• If your wallet "
          "has a message (comment) field, also enter this code (optional): <code>{p2}</code>\n• Deadline: "
          "{p3}</blockquote>\n\nAfter sending, tap «Check test payment»."),
-    "🔗 <b>لینک‌های دریافت پول</b>":
+    "🔗 <b>لینک‌های پرداخت</b>":
         "🔗 <b>Payment links</b>",
-    ("🔗 <b>جزئیات لینک دریافت</b>\n\n<b>وضعیت:</b> {p0}\n<b>مبلغ:</b> {p1}\n<b>آدرس دریافت:</b>\n"
+    ("🔗 <b>جزئیات لینک پرداخت</b>\n\n<b>وضعیت:</b> {p0}\n<b>مبلغ:</b> {p1}\n<b>آدرس دریافت:</b>\n"
      "<code>{p2}</code>\n<b>پرداخت‌های موفق:</b> {p3}\n<b>ساخت:</b> {p4}\n\n<b>لینک:</b>\n<code>{p5}</code>"):
         ("🔗 <b>Payment link details</b>\n\n<b>Status:</b> {p0}\n<b>Amount:</b> {p1}\n<b>Receiving address:</b>\n"
          "<code>{p2}</code>\n<b>Successful payments:</b> {p3}\n<b>Created:</b> {p4}\n\n<b>Link:</b>\n<code>{p5}</code>"),
-    ("✅ <b>لینک دریافت ساخته شد</b>\n\n<b>مبلغ:</b> {p0}\n<b>لینک:</b>\n{p1}\n\n<blockquote>این لینک را منتشر "
+    ("✅ <b>لینک پرداخت ساخته شد</b>\n\n<b>مبلغ:</b> {p0}\n<b>لینک:</b>\n{p1}\n\n<blockquote>این لینک را منتشر "
      "کنید. آدرس دریافت آن ثابت است و تغییر نمی‌کند.</blockquote>"):
         ("✅ <b>Payment link created</b>\n\n<b>Amount:</b> {p0}\n<b>Link:</b>\n{p1}\n\n<blockquote>Share this link. "
          "Its receiving address is fixed and never changes.</blockquote>"),
@@ -155,7 +155,7 @@ T: dict[str, str] = {
         "\nTap a wallet to manage it.",
     "هنوز تأیید نشده":
         "Not verified yet",
-    ("\n\n<blockquote>تا تأیید نشود، نمی‌توانید با این آدرس لینک دریافت بسازید و پرداخت‌های شما از این کیف پول "
+    ("\n\n<blockquote>تا تأیید نشود، نمی‌توانید با این آدرس لینک پرداخت بسازید و پرداخت‌های شما از این کیف پول "
      "«اثبات‌نشده» ثبت می‌شوند.</blockquote>"):
         ("\n\n<blockquote>Until it is verified, you cannot create payment links with this address, and your payments "
          "from this wallet are recorded as «not proven».</blockquote>"),
@@ -215,7 +215,7 @@ T: dict[str, str] = {
      "کنید. فرق کیف پول‌ها در /help توضیح داده شده است.</blockquote>"):
         ("\n\nYou have not added a wallet yet.\n\n<blockquote>To receive money, add your TON wallet address and then "
          "verify it. The difference between wallets is explained in /help.</blockquote>"),
-    ("\n\nهنوز لینکی نساخته‌اید.\n\n<blockquote>لینک دریافت را در کانال یا برای پرداخت‌کننده بفرستید؛ او با باز "
+    ("\n\nهنوز لینکی نساخته‌اید.\n\n<blockquote>لینک پرداخت را در کانال یا برای پرداخت‌کننده بفرستید؛ او با باز "
      "کردن لینک، نام و آدرس تأییدشدهٔ شما را می‌بیند و پرداخت می‌کند.</blockquote>"):
         ("\n\nYou have not created a link yet.\n\n<blockquote>Send the payment link in a channel or to the payer; "
          "when they open it, they see your name and verified address and pay.</blockquote>"),
@@ -251,7 +251,7 @@ T: dict[str, str] = {
         "⏸ Disable",
     "▶️ فعال‌سازی دوباره":
         "▶️ Enable again",
-    "🔗 <b>ساخت لینک دریافت</b>\n\nپول به کدام آدرس واریز شود؟":
+    "🔗 <b>ساخت لینک پرداخت</b>\n\nپول به کدام آدرس واریز شود؟":
         "🔗 <b>Create a payment link</b>\n\nWhich address should receive the money?",
     "‹ تاریخچهٔ پرداخت‌ها":
         "‹ Payment history",
@@ -281,9 +281,9 @@ T: dict[str, str] = {
         "All your wallets are verified, or you have no wallets.",
     "⏳ کمی صبر کنید و دوباره بررسی کنید.":
         "⏳ Please wait a moment and check again.",
-    "✅ <b>{p0}</b>\n<code>{p1}</code>\n<b>تراکنش:</b> <code>{p2}</code>\n\nاکنون می‌توانید لینک دریافت بسازید.":
+    "✅ <b>{p0}</b>\n<code>{p1}</code>\n<b>تراکنش:</b> <code>{p2}</code>\n\nاکنون می‌توانید لینک پرداخت بسازید.":
         "✅ <b>{p0}</b>\n<code>{p1}</code>\n<b>Transaction:</b> <code>{p2}</code>\n\nYou can now create payment links.",
-    "➕ ساخت لینک دریافت":
+    "➕ ساخت لینک پرداخت":
         "➕ Create payment link",
     "لینک یافت نشد.":
         "Link not found.",
@@ -364,7 +364,7 @@ T: dict[str, str] = {
         "🔓 Any amount",
     "🔗 مدیریت این لینک":
         "🔗 Manage this link",
-    "🔗 لینک‌های دریافت":
+    "🔗 لینک‌های پرداخت":
         "🔗 Payment links",
     "📜 مرور دوبارهٔ قوانین":
         "📜 Review the terms again",
@@ -467,7 +467,7 @@ T: dict[str, str] = {
         "Main menu",
     "کیف پول‌های من":
         "My wallets",
-    "لینک‌های دریافت پول":
+    "لینک‌های پرداخت":
         "Payment links",
     "تاریخچهٔ پرداخت‌ها":
         "Payment history",
@@ -483,8 +483,6 @@ T: dict[str, str] = {
         "‹ Back",
     "✅ زبان ربات تغییر کرد.":
         "✅ Language changed.",
-    "🌐 زبان":
-        "🌐 Language",
     "تغییر زبان":
         "Change language",
     "ورود دستی":
@@ -573,11 +571,11 @@ T: dict[str, str] = {
      "ربات آدرس کیف پول Money را از پروفایل شما پیدا می‌کند یا آدرس را دستی بفرستید.\n۲. یک مبلغ کوچک و یکتا "
      "(حدود 0.1) را <b>از همان کیف پول به خودش</b> بفرستید؛ دکمهٔ پرداخت آماده است. پول به خودتان برمی‌گردد و فقط "
      "کارمزد شبکه کم می‌شود.\n۳. دکمهٔ «بررسی پرداخت آزمایشی» را بزنید.\n\n<b>⬇️ دریافت و ⬆️ پرداخت</b>\n"
-     "دریافت‌کننده بعد از تأیید کیف پول، لینک دریافت می‌سازد و منتشر می‌کند. پرداخت‌کننده لینک را باز می‌کند، نام "
+     "دریافت‌کننده بعد از تأیید کیف پول، لینک پرداخت می‌سازد و منتشر می‌کند. پرداخت‌کننده لینک را باز می‌کند، نام "
      "و آدرس را بررسی می‌کند و با دکمهٔ «پرداخت با Money تلگرام» پرداخت می‌کند.\n\n<b>⛔️ هرگز</b>\n• عبارت "
      "بازیابی (Seed) یا کلید خصوصی را برای هیچ‌کس نفرستید.\n• به آدرسی جز آدرس نمایش‌داده‌شده پول نفرستید.\n• با "
      "نام جعلی فعالیت نکنید؛ حساب‌های مشکوک برای همیشه مسدود می‌شوند.\n\n<b>📌 دستورها</b>\nمنوی اصلی: /start · "
-     "زبان: /lang\nکیف پول‌ها: /wallets · لینک‌های دریافت: /links\nتاریخچه: /payments · تغییر نام: /signin\nوضعیت "
+     "زبان: /lang\nکیف پول‌ها: /wallets · لینک‌های پرداخت: /links\nتاریخچه: /payments · تغییر نام: /signin\nوضعیت "
      "یک پرداخت: <code>/status کد</code> · لغو: /cancel"):
         ("📘 <b>CrypTon Manage guide</b>\n\n<b>🎯 Purpose</b>\nWhen two people trade crypto on Telegram, both should "
          "know <b>who the other side is</b> and <b>exactly who</b> received the money, and both should have a "

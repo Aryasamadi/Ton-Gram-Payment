@@ -508,7 +508,7 @@ class BotHandlers:
             await self.show(cid, mid, tr("✅ <b>{p0}</b>\n<code>{p1}</code>\n<b>تراکنش:</b> <code>{p2}</code>\n\nاکنون می‌توانید لینک "
                                          "دریافت بسازید.",
                                          p0=T.e(res.message), p1=T.e(res.wallet.address_friendly), p2=T.e(res.tx_hash)),
-                            kb([btn(tr("➕ ساخت لینک دریافت"), "l:new")], [btn(tr("👛 کیف پول‌های من"), "w:list")]))
+                            kb([btn(tr("➕ ساخت لینک پرداخت"), "l:new")], [btn(tr("👛 کیف پول‌های من"), "w:list")]))
         elif res.status in ("pending", "unavailable"):
             await self.show(cid, mid, tr("⏳ {p0}\n\n<blockquote>پس از ارسال، چند ثانیه صبر کنید؛ تراکنش باید روی بلاکچین نهایی "
                                          "شود.</blockquote>",
@@ -549,7 +549,7 @@ class BotHandlers:
         rows = [[btn(f"{'🟢' if x.status == 'active' else '⏸'} {T.link_amount(x)} · …{x.code[-6:]}", f"l:v:{x.id}")]
                 for x in part]
         rows.append(pager("l:list", page, pages))
-        rows.append([btn(tr("➕ ساخت لینک دریافت"), "l:new")])
+        rows.append([btn(tr("➕ ساخت لینک پرداخت"), "l:new")])
         rows.append(back())
         await self.show(cid, mid, T.links_text(part, page, pages), kb(*rows))
 
@@ -584,7 +584,7 @@ class BotHandlers:
             await self.store.audit(user.telegram_id, action, "link", str(x.id))
         if status == "deleted":
             await self.show(cid, mid, tr("🗑 لینک حذف شد. تاریخچهٔ پرداخت‌های آن حفظ شده است."),
-                            kb([btn(tr("🔗 لینک‌های دریافت"), "l:list")]))
+                            kb([btn(tr("🔗 لینک‌های پرداخت"), "l:list")]))
             return
         await self.link_view(user, cid, mid, x.id)
     async def new_link(self, user: User, cid: int, mid: int | None) -> None:
@@ -598,7 +598,7 @@ class BotHandlers:
             return
         rows = [[btn(f"{'✅' if w.status == 'verified' else '⚠️'} {T.short_addr(w.address_friendly)}", f"l:w:{w.id}")]
                 for w in ok[:8]]
-        await self.show(cid, mid, tr("🔗 <b>ساخت لینک دریافت</b>\n\nپول به کدام آدرس واریز شود؟"), kb(*rows, back("l:list")))
+        await self.show(cid, mid, tr("🔗 <b>ساخت لینک پرداخت</b>\n\nپول به کدام آدرس واریز شود؟"), kb(*rows, back("l:list")))
 
     async def ask_link_asset(self, user: User, cid: int, mid: int | None, wallet_id: int) -> None:
         """Step 2 of a new link: which currency to receive (only enabled assets of the wallet's network)."""

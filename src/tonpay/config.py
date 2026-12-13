@@ -67,7 +67,7 @@ class Settings:
     # Challenge amount = base + unique part (< 0.01 TON). Base must be >= the wallet's minimum send amount.
     micropay_base_nano: int = 100_000_000  # 0.1 TON (Telegram "Money"/Gram minimum)
     micropay_step_nano: int = 1_000  # 6 decimals; use 10000/100000/1000000 if a wallet accepts fewer decimals
-    min_amount_nano: int = 10_000_000  # 0.01 TON
+    min_amount_nano: int = 100_000_000  # 0.1 TON: the lowest order allowed (v1.3.2)
     max_amount_nano: int = 10_000 * 10 ** 9
     max_open_intents_per_user: int = 5
     require_verified_recipient: bool = True
@@ -170,7 +170,7 @@ class Settings:
             errors.append(f"ENABLED_ASSETS contains unknown assets: {', '.join(sorted(unknown))}")
         if "TON" not in enabled:
             errors.append("ENABLED_ASSETS must include TON")
-        min_nano = _int(env, "MIN_AMOUNT_NANO", 10_000_000, 1, 10 ** 18, errors)
+        min_nano = _int(env, "MIN_AMOUNT_NANO", 100_000_000, 100_000_000, 10 ** 18, errors)
         max_nano = _int(env, "MAX_AMOUNT_NANO", 10_000 * 10 ** 9, 1, 10 ** 18, errors)
         if min_nano > max_nano:
             errors.append("MIN_AMOUNT_NANO must not exceed MAX_AMOUNT_NANO")

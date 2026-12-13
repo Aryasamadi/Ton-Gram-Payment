@@ -43,7 +43,6 @@ def paginate(items: list[Any], page: int) -> tuple[list[Any], int, int]:
 
 def home_rows() -> list[list[dict[str, Any]]]:
     return [
-        [btn(tr("👛 کیف پول‌های من"), "w:list"), btn(tr("🔗 لینک‌های دریافت"), "l:list")],
+        [btn(tr("👛 کیف پول‌های من"), "w:list"), btn(tr("🔗 لینک‌های پرداخت"), "l:list")],
         [btn(tr("🧾 تاریخچهٔ پرداخت‌ها"), "pm:list"), btn(tr("👤 پروفایل من"), "u:me")],
-        [btn(tr("🌐 زبان"), "lg:menu")],
     ]

@@ -120,7 +120,7 @@ class ConfigTests(unittest.TestCase):
                      {"TRON_MICROPAY_STEP_UNITS": "7"},
                      {"BOT_MODE": "webhook"}, {"BOT_MODE": "webhook", "WEBHOOK_PUBLIC_URL": "http://x",
                                                "WEBHOOK_SECRET": "x" * 32},
-                     {"MIN_AMOUNT_NANO": "10", "MAX_AMOUNT_NANO": "5"},
+                     {"MIN_AMOUNT_NANO": "10", "MAX_AMOUNT_NANO": "5"}, {"MIN_AMOUNT_NANO": "10000000"},
                      {"REPORT_REVIEW_AFTER_SECONDS": "20000", "DEFERRED_MATCH_WAIT_SECONDS": "10000"},
                      {"REPORT_REVIEW_AFTER_SECONDS": "60"}, {"INCOMPLETE_DATA_REVIEW_SECONDS": "1"},
                      {"FINALITY_MC_MARGIN": "0"}, {"TONCENTER_FINALIZED_VALUE": "abc"},
