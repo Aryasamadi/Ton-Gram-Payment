@@ -15,6 +15,7 @@ from .config import Settings
 from .payments.engine import PaymentEngine
 from .security.crypto import SecretBox
 from .services.notifier import Notifier
+from .services.prices import PriceService
 from .store.base import Store
 from .telegram.client import BotApi
 from .ton.providers.base import ProviderPool
@@ -32,7 +33,8 @@ class Worker:
         self.box = box
         self.pool: ProviderPool | None = None
         self.engine: PaymentEngine | None = None
-        self.notifier = Notifier(api, store, settings)
+        self.prices = PriceService()
+        self.notifier = Notifier(api, store, settings, prices=self.prices)
         self.worker_id = f"{socket.gethostname()}:{os.getpid()}"
         self._providers_version: object = None
         self._stop = asyncio.Event()

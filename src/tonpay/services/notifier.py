@@ -13,6 +13,7 @@ from ..i18n import set_lang, tr
 from ..payments.engine import PaymentEngine
 from ..payments.states import label
 from ..store.base import Store
+from .prices import PriceService
 from ..store.models import Intent, Notification
 from ..telegram.client import BotApi, TelegramError
 
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 8
 # Outcomes a user is told about. Intermediate states (submitted, pending verification) are shown on the widget and
 # in «My payments», not as a separate chat message.
+USD_STATUSES = frozenset({"confirmed", "overpaid", "underpaid", "duplicate", "anonymous"})
 FINAL_MESSAGE_STATUSES = frozenset({"confirmed", "overpaid", "underpaid", "duplicate", "bounced", "failed", "expired",
                                     "manual_review", "anonymous"})
 
@@ -43,11 +45,13 @@ def refund_hint(it: Intent) -> str:
 
 
 class Notifier:
-    def __init__(self, api: BotApi, store: Store, settings: Settings, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, api: BotApi, store: Store, settings: Settings, clock: Callable[[], float] = time.time,
+                 prices: PriceService | None = None) -> None:
         self.api = api
         self.store = store
         self.s = settings
         self.clock = clock
+        self.prices = prices  # v1.7.0: USD rate captured at confirmation time (None: no USD value shown)
 
     async def run_once(self, limit: int = 30) -> int:
         sent = 0
@@ -111,6 +115,13 @@ class Notifier:
             log.info("notification skipped", extra={"ctx": {"intent": it.tracking_code, "user": n.user_id, "kind": n.kind,
                                                              "status": it.status, "why": "already told this outcome"}})
             return
+        if it.usd_rate is None and self.prices is not None and it.status in USD_STATUSES and it.received_nano:
+            # v1.7.0: the USD rate of the moment the payment was confirmed (seconds later), stored once on the payment,
+            # so this receipt, «Details» and every export show the value at payment time, never today's.
+            rate = await self.prices.usd_rate(it.asset)
+            if rate is not None:
+                await self.store.set_usd_rate(it.id, str(rate))
+                it = await self.store.get_intent(it.id) or it
         body = T.payment_message(it, for_recipient=for_recipient, payer=payer)
         # v1.6.0: one glass button; «Details» sends a new message with the full payment and explorer links.
         markup = kb([btn(tr("ℹ️ جزئیات"), f"pay:dt:{it.tracking_code}")]) if it.status != "anonymous" else None

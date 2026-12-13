@@ -77,6 +77,7 @@ class PaymentLink:
     status: str = "active"  # active | disabled | deleted
     created_at: float = 0.0
     asset: str = "TON"  # TON | USDT_TON (v1.3.0) | TRX | USDT_TRON (v1.3.1)
+    usd_price_cents: int | None = None  # v1.7.0: price in USD cents; the asset amount is set per order
 
 
 @dataclass
@@ -113,6 +114,8 @@ class Intent:
     chain_time: int | None = None
     provider: str | None = None
     version: int = 0
+    usd_rate: str | None = None  # v1.7.0: USD per whole unit at confirmation time (Decimal as text)
+    usd_price_cents: int | None = None  # v1.7.0: the USD price of a USD-priced link
 
 
 @dataclass

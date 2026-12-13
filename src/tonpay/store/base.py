@@ -302,6 +302,10 @@ class Store(ABC):
         """The remembered payment link code if it is younger than ``max_age`` seconds."""
 
     @abstractmethod
+    async def set_usd_rate(self, intent_id: str, rate: str) -> None:
+        """Store the USD rate of the confirmation moment (only if none is stored yet)."""
+
+    @abstractmethod
     async def told_payment_status(self, intent_id: str, user_id: int) -> str | None:
         """The last payment outcome this user was sent a message about, or None."""
 

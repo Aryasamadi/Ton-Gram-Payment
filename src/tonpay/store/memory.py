@@ -670,6 +670,12 @@ class MemoryStore(Store):
         v = self.__dict__.get("pending_links", {}).get(telegram_id)
         return v[0] if v and self.clock() - v[1] < max_age else None
 
+    async def set_usd_rate(self, intent_id: str, rate: str) -> None:
+        async with self.lock:
+            it = self.intents.get(intent_id)
+            if it is not None and it.usd_rate is None:
+                it.usd_rate = rate
+
     async def told_payment_status(self, intent_id: str, user_id: int) -> str | None:
         return self.__dict__.get("payment_messages", {}).get((intent_id, user_id))
 
