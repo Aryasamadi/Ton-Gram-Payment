@@ -311,3 +311,47 @@ class TronWalletVerifyTests(TronBase):
         await self.text(9, "T" + "1" * 33)
         self.assertEqual(await self.store.list_wallets(9), [])
         self.assertIn("❌", self.api.last_text())
+
+
+class TronGridKeyAdminTests(Base):
+    """v1.3.2: the TronGrid API key (TRX and USDT on TRON) is set from the admin panel, encrypted at rest."""
+
+    async def test_admin_sets_encrypted_key_message_deleted_and_never_shown(self):
+        from tonpay.tron.trongrid import TRONGRID_KEY_SETTING, make_tron_from_store, stored_trongrid_key
+        secret = "a1b2c3d4-0000-1111-2222-333344445555"
+        await self.text(999, "/admin")
+        await self.cb(999, "ad:pr")
+        self.assertIn("ad:tgk", json.dumps(self.api.sent[-1][2]))
+        await self.cb(999, "ad:tgk")
+        await self.cb(999, "ad:tgks")
+        await self.text(999, secret)
+        self.assertTrue(self.api.deleted, "the message with the key must be deleted")
+        raw = await self.store.get_setting(TRONGRID_KEY_SETTING)
+        self.assertNotIn(secret, json.dumps(raw))
+        key, hint = await stored_trongrid_key(self.store, self.box)
+        self.assertEqual((key, hint), (secret, "••••5555"))
+        self.assertFalse(any(secret in t for _, t, _ in self.api.sent))
+        self.assertFalse(any(secret in json.dumps(a, default=str) for a in self.store.audits))
+        client = await make_tron_from_store(self.s, self.store, self.box)
+        try:
+            self.assertTrue(client.has_key)
+        finally:
+            await client.aclose()
+
+    async def test_bad_key_rejected_and_removal_needs_confirmation(self):
+        from tonpay.tron.trongrid import save_trongrid_key, stored_trongrid_key
+        await self.cb(999, "ad:tgks")
+        await self.text(999, "not a key!")
+        self.assertEqual(await stored_trongrid_key(self.store, self.box), (None, None))
+        await save_trongrid_key(self.store, self.box, "k" * 32, 999)
+        await self.cb(999, "ad:tgkd")
+        self.assertIsNotNone((await stored_trongrid_key(self.store, self.box))[0], "nothing removed before confirming")
+        await self.cb(999, "ad:tgkdok")
+        self.assertEqual(await stored_trongrid_key(self.store, self.box), (None, None))
+
+    async def test_non_admin_cannot_touch_the_key(self):
+        from tonpay.tron.trongrid import stored_trongrid_key
+        await self.cb(1, "ad:tgks")
+        await self.text(1, "x" * 32)
+        self.assertEqual(await stored_trongrid_key(self.store, self.box), (None, None))
+

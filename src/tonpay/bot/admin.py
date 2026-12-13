@@ -20,6 +20,7 @@ from ..store.base import DuplicateError, Store
 from ..store.models import Intent, User
 from ..telegram.client import BotApi, TelegramError
 from ..ton.providers import registry
+from ..tron import trongrid
 from . import texts as T
 from .keyboards import btn, kb
 
@@ -30,7 +31,7 @@ PAGE = 6  # v1.3.2: lists are paginated six per page, like the user side
 # updates of different admins never mix.
 _SCREEN: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar("admin_screen", default=None)
 HOME = kb([btn("👥 کاربران", "ad:u"), btn("💳 پرداخت‌ها", "ad:p")],
-          [btn("🔌 سرویس‌های بلاکچین", "ad:pr"), btn("⚙️ وضعیت سیستم", "ad:sys")],
+          [btn("🔌 سرویس‌ها و کلیدهای API", "ad:pr"), btn("⚙️ وضعیت سیستم", "ad:sys")],
           [btn("📢 کانال اجباری", "ad:ch"), btn("📜 سابقهٔ عملیات", "ad:au")])
 
 
@@ -272,6 +273,30 @@ class AdminPanel:
             await self.store.audit(uid, "provider.delete", "provider", arg)
             await self.bump_providers()
             await self.say(cid, "🗑 سرویس حذف شد.", lambda: self.providers(cid))
+        # TronGrid API key (TRX and USDT on TRON), v1.3.2
+        elif a == "tgk":
+            _, hint = await trongrid.stored_trongrid_key(self.store, self.box)
+            rows = [[btn("✏️ ثبت یا تغییر کلید", "ad:tgks")]]
+            if hint:
+                rows.append([btn("🗑 حذف کلید ذخیره‌شده", "ad:tgkd")])
+            rows.append([btn("‹ سرویس‌ها", "ad:pr")])
+            await self.send(cid, "🔑 <b>کلید سرویس TronGrid</b>\n\n"
+                                 "<b>کلید فعلی:</b> "
+                                 f"{T.e(hint) if hint else ('از تنظیمات سرور' if self.s.trongrid_api_key else 'ندارد')}\n\n"
+                                 "<blockquote>کلید را از trongrid.io ← API Keys بسازید. بدون کلید، ترون‌گرید درخواست‌ها را محدود "
+                                 "می‌کند و پرداخت‌های ترون دیرتر تأیید می‌شوند (اشتباه ثبت نمی‌شوند).</blockquote>", kb(*rows))
+        elif a == "tgks":
+            await self.store.set_user_state(uid, "ad_tron_key", {}, ttl=300)
+            await self.send(cid, "🔑 کلید TronGrid را بفرستید؛ پیام شما بلافاصله حذف می‌شود.", kb([btn("✖️ انصراف", "ad:tgk")]))
+        elif a == "tgkd":
+            await self.send(cid, "🗑 <b>حذف کلید TronGrid ذخیره‌شده؟</b>\n\n<blockquote>بعد از حذف، اگر کلیدی در تنظیمات سرور باشد همان "
+                                 "استفاده می‌شود؛ وگرنه بدون کلید و با سرعت کمتر.</blockquote>",
+                            kb([btn("🗑 بله، حذف شود", "ad:tgkdok")], [btn("✖️ انصراف", "ad:tgk")]))
+        elif a == "tgkdok":
+            await trongrid.save_trongrid_key(self.store, self.box, None, uid)
+            await self.store.audit(uid, "trongrid.key_removed", "setting", "trongrid")
+            await self.bump_providers()
+            await self.say(cid, "🗑 کلید TronGrid حذف شد.", lambda: self.providers(cid))
         # system
         elif a == "sys":
             await self.system(cid)
@@ -315,6 +340,17 @@ class AdminPanel:
         await self.store.set_user_state(uid, None)
         if state == "ad_channel":
             await self.set_channel(uid, cid, text.strip())
+            return
+        if state == "ad_tron_key":
+            await self.api.delete_message(cid, int(m["message_id"]))  # the key never stays in the chat
+            key = text.strip()
+            if not re.fullmatch(r"[A-Za-z0-9-]{16,80}", key):
+                await self.send(cid, "❌ قالب کلید درست نیست؛ چیزی ذخیره نشد.", kb([btn("‹ کلید TronGrid", "ad:tgk")]))
+                return
+            await trongrid.save_trongrid_key(self.store, self.box, key, uid)
+            await self.store.audit(uid, "trongrid.key_set", "setting", "trongrid")  # never the key itself
+            await self.bump_providers()
+            await self.send(cid, "✅ کلید TronGrid رمزنگاری و ذخیره شد و پیام حاوی آن حذف شد.", kb([btn("‹ سرویس‌ها", "ad:pr")]))
             return
         if state == "ad_search_user":
             await self.user_list(cid, await self.store.admin_search_users(text), "نتیجهٔ جستجو")
@@ -507,16 +543,33 @@ class AdminPanel:
                        lambda: self.pay_view(cid, it.id))
 
     async def providers(self, cid: int) -> None:
+        """API keys per supported network. TON and USDT on TON use Toncenter/TonAPI services; TRX and USDT on
+        TRON use TronGrid. Keys are stored AES-GCM encrypted; only a masked hint is ever shown."""
         rows_db = await self.store.list_providers()
-        lines = ["🔌 <b>سرویس‌های بلاکچین (Provider)</b>"]
+        lines = ["🔌 <b>سرویس‌های بلاکچین و کلیدهای API</b>", "",
+                 "💎 <b>شبکهٔ TON</b> — ارز TON و تتر (USDT) روی TON"]
         rows = []
         for r in rows_db:
             health = "🟢" if r.consecutive_failures == 0 and r.last_success_at else ("🔴" if r.consecutive_failures >= 3 else "🟡")
             lines.append(f"{health} <b>{T.e(r.name)}</b> ({r.kind}) · {ROLE.get(r.role, r.role)} · "
                          f"{'فعال' if r.enabled else 'غیرفعال'} · کلید {T.e(r.api_key_hint or '—')}")
             rows.append([btn(f"{health} {r.name}", f"ad:prv:{r.id}")])
-        rows.append([btn("➕ افزودن سرویس", "ad:pra")])
-        await self.send(cid, "\n".join(lines) if rows_db else "هیچ سرویس بلاکچینی (Provider) تعریف نشده است.", kb(*rows))
+        if not rows_db:
+            lines.append("هیچ سرویسی تعریف نشده است.")
+        rows.append([btn("➕ افزودن سرویس TON", "ad:pra")])
+        tron_on = bool({"TRX", "USDT_TRON"} & set(self.s.enabled_assets))
+        lines += ["", "🔴 <b>شبکهٔ ترون (TRON)</b> — ارز TRX و تتر (USDT) روی TRC-20"]
+        if tron_on:
+            _, hint = await trongrid.stored_trongrid_key(self.store, self.box)
+            src = (f"ذخیره‌شده در پنل ({T.e(hint)})" if hint else
+                   "از تنظیمات سرور (TRONGRID_API_KEY)" if self.s.trongrid_api_key else "⚠️ بدون کلید (سرعت تأیید کم است)")
+            lines.append(f"سرویس TronGrid · کلید: {src}")
+            rows.append([btn("🔑 کلید TronGrid", "ad:tgk")])
+        else:
+            lines.append("ارزهای ترون در تنظیمات سرور غیرفعال است.")
+        lines += ["", "<blockquote>کلیدها رمزنگاری‌شده ذخیره می‌شوند و پیام حاوی کلید فوراً حذف می‌شود. پردازشگر و ربات "
+                      "ظرف حدود ۱۵ ثانیه کلید تازه را بارگذاری می‌کنند.</blockquote>"]
+        await self.send(cid, "\n".join(lines), kb(*rows))
 
     async def provider_view(self, cid: int, pid: int) -> None:
         r = await self.store.get_provider(pid)

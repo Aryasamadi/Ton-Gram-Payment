@@ -19,7 +19,7 @@ from .store.base import Store
 from .telegram.client import BotApi
 from .ton.providers.base import ProviderPool
 from .ton.providers.registry import bootstrap_from_env, build_pool
-from .tron.trongrid import make_tron
+from .tron.trongrid import make_tron, make_tron_from_store
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +45,10 @@ class Worker:
             return
         old = self.pool
         self.pool = await build_pool(self.store, self.box)
+        # v1.3.2: the TronGrid key can be changed from the admin panel; rebuild the client with the pool.
+        old_tron, self.tron = self.tron, await make_tron_from_store(self.s, self.store, self.box)
+        if old_tron is not None:
+            await old_tron.aclose()
         self.engine = PaymentEngine(self.store, self.pool, self.s, tron=self.tron)
         self._providers_version = version
         if old:
