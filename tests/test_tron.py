@@ -76,7 +76,7 @@ class TronBase(Base):
         self.bot.micropay.tron = self.tron
 
     async def tron_receiver(self, uid=2, asset="TRX", amount="5"):
-        await self.onboard(uid, "TronShop")
+        await self.onboard(uid, "TronShop" if uid == 2 else f"TronShop{uid}")
         addr = tron_addr(f"tron-recv{uid}")
         await self.store.add_wallet(uid, addr, addr, label=None, status="verified", method="micro_payment")
         ws = await self.store.list_wallets(uid)
@@ -267,7 +267,7 @@ class TronLanguageTests(unittest.TestCase):
 
 class TronWalletVerifyTests(TronBase):
     async def _setup(self, uid=8):
-        await self.onboard(uid, "TronUser")
+        await self.onboard(uid, f"TronUser{uid}")
         addr = tron_addr(f"tw{uid}")
         await self.cb(uid, "w:add")
         await self.text(uid, addr)

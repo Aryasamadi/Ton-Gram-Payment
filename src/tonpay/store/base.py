@@ -306,6 +306,10 @@ class Store(ABC):
         """v1.7.0 report: the user's top-level payments (received or sent) created in [since, until), oldest first."""
 
     @abstractmethod
+    async def name_taken(self, display_name: str, except_user: int) -> bool:
+        """v1.8.0: another user already has this display name (case and surrounding spaces ignored)."""
+
+    @abstractmethod
     async def hide_payments(self, user_id: int, intent_ids: list[str]) -> int:
         """v1.7.0: hide these payments (only ones this user is part of) from the user's own history. Returns count."""
 
