@@ -45,7 +45,8 @@ MIN_USD_CENTS, MAX_USD_CENTS = 100, 100_000_000
 _USD_RE = re.compile(r"^\s*(?:\$\s*([0-9]{1,7}(?:[.][0-9]{1,2})?)|([0-9]{1,7}(?:[.][0-9]{1,2})?)\s*(?:\$|usd|USD|دلار))\s*$")
 
 
-_DATE_RE = re.compile(r"^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*(?:تا|to|до|إلى|-|–|\s)\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$")
+_DATE_SEP = "(?:\u062a\u0627|to|до|\u0625\u0644\u0649|-|–|\\s)"  # Persian "ta", "to", Russian "do", Arabic "ila" (escaped)
+_DATE_RE = re.compile(r"^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*" + _DATE_SEP + r"\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$")
 
 
 def parse_date_range(text: str) -> tuple[float, float] | None:
