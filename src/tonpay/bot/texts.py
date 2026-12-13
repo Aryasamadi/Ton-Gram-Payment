@@ -14,7 +14,7 @@ import time
 
 from ..assets import format_amount, get_asset, is_tron_asset, label as asset_label
 from ..i18n import N_, tr
-from ..payments.states import PAID, label
+from ..payments.states import label
 from ..services.prices import fmt_usd, usd_value
 from ..store.models import Intent, PaymentLink, User, Wallet
 from ..ton.address import parse_address
@@ -85,11 +85,11 @@ def unit(asset: str | None) -> str:
 
 # ------------------------------------------------------------------ identity labels
 IDENTITY = {
-    "telegram_attested": N_("✅ اثبات‌شده توسط تلگرام (پرداخت از Widget و تطبیق با بلاکچین)"),
-    "wallet_verified": N_("✅ اثبات‌شده: از کیف پول تأییدشدهٔ همین کاربر پرداخت شد"),
-    "unproven": N_("⚠️ اثبات‌نشده: کاربر ربات است، ولی پرداخت با Widget یا کیف پول تأییدشده نبود"),
-    "anonymous": N_("❔ پرداخت‌کنندهٔ ناشناس"),
-    "pending": N_("⏳ هنوز مشخص نیست"),
+    "telegram_attested": N_("✅ تأییدشده (پرداخت از داخل تلگرام)"),
+    "wallet_verified": N_("✅ تأییدشده (از کیف پول تأییدشدهٔ خودش)"),
+    "unproven": N_("☑️ کاربر ربات (با کد پیگیری پرداخت کرد)"),
+    "anonymous": N_("❔ ناشناس"),
+    "pending": "—",
 }
 
 WALLET_STATUS = {"verified": N_("✅ تأییدشده"), "unverified": N_("⚠️ تأییدنشده"), "removed": N_("حذف‌شده")}
@@ -468,68 +468,94 @@ def payment_line(it: Intent, *, outgoing: bool, other: str) -> str:
 
 
 def receipt(it: Intent, *, for_recipient: bool, explorer_tx_url: str, payer: User | None) -> str:
-    paid = it.status in {s.value for s in PAID}
-    head = tr("🧾 <b>رسید پرداخت</b>") if paid else tr("ℹ️ <b>وضعیت پرداخت</b>")
-    payer_name = it.payer_name_snapshot or (payer.tg_name if payer else None)
-    lines = [
-        head,
-        tr("<b>کد پیگیری:</b> <code>{p0}</code>", p0=e(it.tracking_code)),
-        tr("<b>وضعیت:</b> {p0}", p0=e(label(it.status))),
-        "",
-        tr("<b>پرداخت‌کننده</b>"),
-        tr("نام در ربات: <b>{p0}</b>", p0=e(payer.display_name) if payer and payer.display_name else '—'),
-        tr("نام تلگرام: {p0}", p0=e(payer_name) if it.payer_user_id else '—'),
-        f"Telegram ID: <code>{it.payer_user_id or '—'}</code>",
-        tr("هویت: {p0}", p0=tr(IDENTITY.get(it.payer_identity, it.payer_identity))),
-        tr("کیف پول فرستنده (از بلاکچین): <code>{p0}</code>", p0=e(friendly(it.sender_address_raw, bounceable=False))),
-        "",
-        tr("<b>دریافت‌کننده</b>"),
-        tr("نام در ربات: <b>{p0}</b>", p0=e(it.recipient_name_snapshot or '—')),
-        tr("آدرس: <code>{p0}</code>", p0=e(friendly(it.recipient_address_raw))),
-        "",
-        tr("<b>مبلغ سفارش:</b> {p0} {p1}", p0=amt(it.amount_nano, it.asset), p1=unit(it.asset)),
-    ]
+    """v1.8.0: the full view of one payment («Details», history). Same plain layout for every outcome: the result
+    first, one plain sentence of what it means, then who paid whom, the amount and (if there is one) the transaction.
+    No internal reason codes, no "identity unknown" next to a known name."""
+    has_tx = bool(it.matched_tx_hash)
+    head = tr(_HEAD.get(it.status, _OPEN_HEAD.get(it.status, N_("ℹ️ <b>وضعیت پرداخت</b>"))))
+    lines = [head]
+    why = _WHY.get(it.status) or _OPEN_WHY.get(it.status)
+    if why:
+        lines.append(tr(why))
+    lines += ["", tr("<b>کد پیگیری:</b> <code>{p0}</code>", p0=e(it.tracking_code)), ""]
+    bot_name = (payer.display_name if payer and payer.display_name else None) or "—"
+    tg_name = it.payer_name_snapshot or (payer.tg_name if payer else None)
+    lines.append(tr("<b>پرداختکننده</b>"))
+    if it.payer_user_id:
+        lines.append(tr("نام در ربات: <b>{p0}</b>", p0=e(bot_name)))
+        if tg_name:
+            lines.append(tr("نام تلگرام: {p0}", p0=e(tg_name)))
+        lines.append(f"Telegram ID: <code>{it.payer_user_id}</code>")
+    else:
+        lines.append(tr("ناشناس (به هیچ کاربر ربات وصل نیست)"))
+    if has_tx:
+        lines.append(tr("هویت: {p0}", p0=_identity(it.payer_identity)))
+        if it.sender_address_raw:
+            lines.append(tr("از کیف پول: <code>{p0}</code>", p0=e(friendly(it.sender_address_raw, bounceable=False))))
+    lines += ["", tr("<b>دریافتکننده</b>"), tr("نام در ربات: <b>{p0}</b>", p0=e(it.recipient_name_snapshot or "—")),
+              tr("آدرس: <code>{p0}</code>", p0=e(friendly(it.recipient_address_raw))), ""]
+    lines.append(tr("<b>مبلغ سفارش:</b> {p0} {p1}", p0=amt(it.amount_nano, it.asset), p1=unit(it.asset))
+                 + (usd_suffix(it, it.amount_nano) if it.received_nano is None else ""))
     if it.received_nano is not None:
-        lines.append(tr("<b>مبلغ دریافتشده روی بلاکچین:</b> <b>{p0} {p1}</b>", p0=amt(it.received_nano, it.asset), p1=unit(it.asset))
+        lines.append(tr("<b>مبلغ رسیده:</b> {p0} {p1}", p0=amt(it.received_nano, it.asset), p1=unit(it.asset))
                      + usd_suffix(it, it.received_nano))
-    if it.usd_rate is not None:
+    if it.usd_rate is not None and has_tx:
         lines.append(tr("<b>نرخ دلار در زمان پرداخت:</b> 1 {p0} = {p1}", p0=unit(it.asset),
                         p1=fmt_usd(usd_value(get_asset(it.asset).unit, it.asset, it.usd_rate))))
-    lines.append(tr("<b>زمان ثبت روی بلاکچین:</b> {p0}", p0=ts(it.chain_time)))
-    if it.matched_tx_hash:
-        url = explorer_tx_url.replace("{hash}", it.matched_tx_hash)  # no str.format on config values
+    if has_tx:
+        lines.append(tr("<b>زمان پرداخت:</b> {p0}", p0=ts(it.chain_time)))
+        url = explorer_tx_url.replace("{hash}", it.matched_tx_hash or "")  # no str.format on config values
         lines.append(tr("<b>شناسهٔ تراکنش:</b> <code>{p0}</code>", p0=e(it.matched_tx_hash)))
         lines.append(tr("<a href=\"{p0}\">🔍 مشاهدهٔ تراکنش در اکسپلورر</a>", p0=e(url)))
         tk = tonkeeper_tx_url(it)
         if tk:
             lines.append(tr("<a href=\"{p0}\">💎 مشاهدهٔ تراکنش در Tonkeeper</a>", p0=e(tk)))
-    if it.status_reason and not paid:
-        lines.append(tr("<b>توضیح:</b> {p0}", p0=e(it.status_reason)))
-    if not paid:
-        lines.append(tr("\n<blockquote>⚠️ این پیام رسید پرداخت موفق نیست.</blockquote>"))
+    else:
+        lines.append(tr("<b>ساخته شده:</b> {p0}", p0=ts(it.created_at)))
     return "\n".join(lines)
 
+
+def _identity(key: str | None) -> str:
+    v = IDENTITY.get(key or "", key or "—")
+    return tr(v) if v != "—" else v
+
+
+# Orders that are still open (no outcome yet): shown in history and «Details».
+_OPEN_HEAD = {
+    "created": N_("🕐 <b>در انتظار پرداخت</b>"),
+    "awaiting_payment": N_("🕐 <b>در انتظار پرداخت</b>"),
+    "submitted": N_("🔄 <b>پرداخت ارسال شد؛ در حال بررسی</b>"),
+    "pending_verification": N_("🔄 <b>در حال بررسی روی بلاکچین</b>"),
+    "anonymous": N_("📥 <b>واریز بدون سفارش</b>"),
+}
+_OPEN_WHY = {
+    "created": N_("هنوز پولی نرسیده است."),
+    "awaiting_payment": N_("هنوز پولی نرسیده است."),
+    "submitted": N_("چند لحظه صبر کنید؛ نتیجه خودکار اعلام میشود."),
+    "pending_verification": N_("چند لحظه صبر کنید؛ نتیجه خودکار اعلام میشود."),
+    "anonymous": N_("پولی به این آدرس رسید که به هیچ سفارشی وصل نیست. این رسید پرداخت نیست."),
+}
 
 # ------------------------------------------------------------------ v1.5.0: one clear message per payment
 # Headline (first line) per outcome: the reader knows the result before reading anything else.
 _HEAD = {
     "confirmed": N_("✅ <b>پرداخت تأیید شد</b>"),
     "overpaid": N_("✅ <b>پرداخت تأیید شد</b> (بیشتر از مبلغ سفارش رسید)"),
-    "manual_review": N_("⏳ <b>در انتظار بررسی مدیر</b>"),
+    "manual_review": N_("⏳ <b>در حال بررسی</b>"),
     "underpaid": N_("⚠️ <b>پرداخت ناقص؛ تأیید نشد</b>"),
     "duplicate": N_("♻️ <b>پرداخت تکراری؛ دوباره تأیید نمیشود</b>"),
     "bounced": N_("❌ <b>پرداخت برگشت خورد؛ تأیید نشد</b>"),
     "failed": N_("❌ <b>پرداخت انجام نشد</b>"),
-    "expired": N_("⌛ <b>مهلت پرداخت تمام شد؛ پرداختی نرسید</b>"),
+    "expired": N_("⌛ <b>لغو شد: مهلت پرداخت تمام شد</b>"),
 }
 _WHY = {
     "overpaid": N_("مبلغ اضافه را ربات برنمیگرداند؛ دریافتکننده باید خودش برگرداند."),
-    "manual_review": N_("پول روی بلاکچین رسیده، ولی باید مدیر آن را با سفارش تطبیق دهد. نیازی به پرداخت دوباره نیست."),
+    "manual_review": N_("پول روی بلاکچین رسیده و در حال بررسی است. نیازی به پرداخت دوباره نیست."),
     "underpaid": N_("کمتر از مبلغ سفارش رسید. مابقی را با دریافتکننده هماهنگ کنید."),
     "duplicate": N_("این سفارش قبلاً پرداخت شده بود. مبلغ اضافه را دریافتکننده باید برگرداند."),
     "bounced": N_("کیف پول مقصد پول را پس فرستاد."),
     "failed": N_("تراکنش روی بلاکچین ناموفق بود."),
-    "expired": N_("اگر هنوز میخواهید پرداخت کنید، سفارش تازهای بسازید."),
+    "expired": N_("در مهلت تعیینشده پولی نرسید و سفارش خودکار لغو شد. اگر هنوز میخواهید پرداخت کنید، لینک را دوباره باز کنید."),
 }
 
 

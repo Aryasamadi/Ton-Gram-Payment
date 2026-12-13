@@ -695,7 +695,7 @@ class AdminPanel:
                     p0=it.id) + (tr("\nوالد: <code>{p0}</code>",
                                                                       p0=it.parent_id) if it.parent_id else ""),
                  tr("پرداخت‌کننده: <code>{p0}</code> {p1}", p0=it.payer_user_id or '—', p1=T.e(it.payer_name_snapshot or '')),
-                 tr("هویت: {p0}", p0=tr(T.IDENTITY.get(it.payer_identity, it.payer_identity))),
+                 tr("هویت: {p0}", p0=T._identity(it.payer_identity)),
                  tr("دریافت‌کننده: <code>{p0}</code>", p0=it.recipient_user_id or '—'),
                  tr("آدرس گیرنده: <code>{p0}</code>", p0=T.e(T.friendly(it.recipient_address_raw))),
                  tr("فرستندهٔ واقعی: <code>{p0}</code>", p0=T.e(T.friendly(it.sender_address_raw, False))),

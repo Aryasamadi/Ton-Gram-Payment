@@ -217,7 +217,7 @@ class PaymentFlowTests(Base):
         await self.cb(2, "pay:dt:" + it.tracking_code)                    # full details on demand
         det, det_mk = self.api.sent[-1][1], json.dumps(self.api.sent[-1][2])
         self.assertIn(payer_wallet.friendly(bounceable=False), det)
-        self.assertIn("اثبات‌شده توسط تلگرام", det)
+        self.assertIn("پرداخت از داخل تلگرام", det)
         self.assertIn("tonviewer.com/transaction/" + rtx.hash_hex, det_mk)
         self.assertTrue(any(e[2].find('"s":"confirmed"') >= 0 for e in self.api.edits))
 
@@ -1201,3 +1201,23 @@ class TonkeeperLinkTests(Base):
         self.assertIn(f"amount={it.amount_nano}", links["tonkeeper"])
         self.assertIn(f"text={it.comment}", links["tonkeeper"])
         self.assertNotIn(" ", links["tonkeeper"])
+
+
+class ClearStatusMessageTests(Base):
+    """v1.8.0: every status reads plainly: no internal reason codes, no "identity unknown" next to a known name."""
+
+    async def test_expired_order_is_plain_and_has_no_internal_text(self):
+        from tonpay.bot import texts as TT
+        _, link = await self.make_receiver()
+        await self.text(1, f"/start {link.code}")
+        await self.cb(1, f"pay:go:{link.id}")
+        it = [x for x in self.store.intents.values() if x.payer_user_id == 1][-1]
+        it.status, it.status_reason = "expired", "expired: no matching transfer found on-chain after deadline"
+        for body in (TT.receipt(it, for_recipient=True, explorer_tx_url="https://e/{hash}", payer=None),
+                     TT.payment_message(it, for_recipient=True, payer=None)):
+            self.assertIn("لغو شد", body)
+            self.assertNotIn("no matching transfer", body)
+            self.assertNotIn("هنوز مشخص نیست", body)
+            self.assertNotIn("رسید پرداخت موفق نیست", body)
+        await self.cb(2, f"pay:st:{it.tracking_code}")
+        self.assertTrue(self.api.last_text().startswith("⌛"))
