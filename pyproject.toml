@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crypton-manage"
-version = "1.4.2"
+version = "1.4.3"
 description = "CrypTon Manage: Telegram bot for identity-verified crypto payments (TON, TRON)"
 requires-python = ">=3.11"
 dependencies = [

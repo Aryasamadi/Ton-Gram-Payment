@@ -101,6 +101,11 @@ class TronPayments:
             await e.store.log_reconciliation(None, PROVIDER, "tron_scan", "failed_transfer_ignored",
                                              {"tx": t.txid, "account": account})
             return "done"
+        if t.sender is not None and t.sender == account and t.owner == account:
+            # v1.4.3: a transfer this address signed to itself (TRON wallet ownership proof, any self-send): never a
+            # third-party deposit, so no anonymous alert or record.
+            await e.store.log_reconciliation(None, PROVIDER, "tron_scan", "self_transfer", {"tx": t.txid, "account": account})
+            return "done"
         tx = t.chain_tx(PROVIDER)
         comment = normalize_comment(t.memo)
         tracking = bool(comment and TRACKING_RE.match(comment))

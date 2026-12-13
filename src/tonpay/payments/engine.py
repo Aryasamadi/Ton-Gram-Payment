@@ -511,6 +511,13 @@ class PaymentEngine:
             return "done"  # outgoing tx of the recipient, or a bounce: not a payment
         if await self.store.get_tx(tx.hash_hex):
             return "done"
+        if same_address(m.source_raw, account_raw):
+            # v1.4.3: a transfer from this address to itself (wallet ownership micro-payment, or any self-send).
+            # Only the key holder can send from the address, so it is never a third-party deposit: evidence for
+            # admins only, no "anonymous deposit" alert and no anonymous record in the history.
+            await self.store.log_reconciliation(None, tx.provider, "scan", "self_transfer",
+                                                {"tx": tx.hash_hex, "account": account_raw, "in_nano": m.value_nano})
+            return "done"
         if is_own_wallet_action(tx):
             # v1.4.2: the account's OWN outgoing transfer delivered by a relayer (Telegram Wallet gasless send,
             # W5 internal signed request): the small incoming value is gas/fees for that send, not a payment. Keep
