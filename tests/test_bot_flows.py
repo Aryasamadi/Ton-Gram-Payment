@@ -667,12 +667,12 @@ class UxRedesignTests(Base):
     async def test_history_search_by_code_name_username_and_id(self):
         """v1.3.2: history search covers tracking code, the other side's name, @username and numeric ID."""
         it = await self._paid_payment()
-        await self.store.upsert_user(1, "payerone", "Payer1", None)
         for q in (it.tracking_code, it.tracking_code.lower(), "Shop", "sho", "Payer1", "@payerone", "1"):
             who = 1 if q in ("Shop", "sho") else 2
+            await self.store.upsert_user(1, "payerone", "Payer1", None)  # each update refreshes the username
             await self.cb(who, "pm:find")
             self.assertEqual((await self.store.get_user_state(who))[0], "await_pm_search")
-            await self.text(who, q)
+            await self.text(who, q, username="payerone" if who == 1 else None)
             self.assertIn(f"pay:st:{it.tracking_code}", json.dumps(self.api.sent[-1][2]), q)
         await self.cb(2, "pm:find")
         await self.text(2, "nobody-like-this")
