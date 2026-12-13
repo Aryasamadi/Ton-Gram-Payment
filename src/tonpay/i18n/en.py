@@ -1359,7 +1359,8 @@ T: dict[str, str] = {
         "⚙️ Tools",
     ("💎 <b>CrypTon Manage</b>\n👋 سلام <b>{p0}</b>\n\n📊 <b>گزارش امروز</b>\n💰 دریافتی: {p1}\n⏳ پرداختهای باز: {p2}\n🔗 لینکهای فعال: "
      "{p3}\n\n<blockquote>برای پرداخت، لینکی را که دریافتکننده فرستاده باز کنید.</blockquote>"):
-        ("💎 <b>CrypTon Manage</b>\n👋 Hello <b>{p0}</b>\n\n📊 <b>Today</b>\n💰 Received: {p1}\n⏳ Open payments: {p2}\n🔗 Active links: {p3}"
+        ("💎 <b>CrypTon Manage</b>\n👋 Hello <b>{p0}</b>\n\n📊 <b>Today</b>\n"
+         "💰 Received: {p1}\n⏳ Open payments: {p2}\n🔗 Active links: {p3}"
          "\n\n<blockquote>To pay, open the link the recipient sent you.</blockquote>"),
     "⚙️ <b>ابزارهای تاریخچه</b>\n\nجستجو، گزارش Excel یا پاکسازی تاریخچه را انتخاب کنید.":
         "⚙️ <b>History tools</b>\n\nChoose search, Excel report or clear history.",
