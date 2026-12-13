@@ -302,6 +302,10 @@ class Store(ABC):
         """The remembered payment link code if it is younger than ``max_age`` seconds."""
 
     @abstractmethod
+    async def user_report_rows(self, user_id: int, since: float, until: float, limit: int = 20000) -> list[Intent]:
+        """v1.7.0 report: the user's top-level payments (received or sent) created in [since, until), oldest first."""
+
+    @abstractmethod
     async def set_usd_rate(self, intent_id: str, rate: str) -> None:
         """Store the USD rate of the confirmation moment (only if none is stored yet)."""
 

@@ -1217,4 +1217,86 @@ T: dict[str, str] = {
         "This link has no USD price.",
     "قیمت لحظهای دلار در دسترس نیست؛ چند دقیقه بعد دوباره تلاش کنید.":
         "The current USD rate is unavailable; try again in a few minutes.",
+    "در این بازه پرداختی نیست.":
+        "No payments in this period.",
+    "📊 گزارش Excel":
+        "📊 Excel report",
+    "۷ روز اخیر":
+        "Last 7 days",
+    "۳۰ روز اخیر":
+        "Last 30 days",
+    "۹۰ روز اخیر":
+        "Last 90 days",
+    "امسال":
+        "This year",
+    "همه":
+        "All",
+    "📅 بازهٔ دلخواه":
+        "📅 Custom range",
+    "تاریخ (UTC)":
+        "Date (UTC)",
+    "جهت":
+        "Direction",
+    "وضعیت":
+        "Status",
+    "طرف مقابل: نام تلگرام":
+        "Other side: Telegram name",
+    "طرف مقابل: نام در ربات":
+        "Other side: name in the bot",
+    "نام کاربری":
+        "Username",
+    "ارز":
+        "Currency",
+    "مبلغ سفارش":
+        "Order amount",
+    "مبلغ دریافتشده":
+        "Amount received",
+    "معادل دلاری (زمان پرداخت)":
+        "USD value (at payment time)",
+    "کد پیگیری":
+        "Tracking code",
+    "شناسهٔ تراکنش":
+        "Transaction ID",
+    "کیف پول فرستنده":
+        "Sender wallet",
+    "گزارش پرداختها":
+        "Payment report",
+    "از (UTC)":
+        "From (UTC)",
+    "تا (UTC)":
+        "To (UTC)",
+    "تعداد پرداختها":
+        "Number of payments",
+    "دریافتیهای تأییدشده":
+        "Confirmed income",
+    "تعداد":
+        "Count",
+    "مبلغ":
+        "Amount",
+    "معادل دلاری":
+        "USD value",
+    "جمع کل دلاری":
+        "Total in USD",
+    "پرداختهای تأییدشدهٔ من":
+        "My confirmed payments",
+    "برخی پرداختها نرخ دلار ذخیرهشده ندارند و در جمع دلاری حساب نشدهاند.":
+        "Some payments have no stored USD rate and are not in the USD total.",
+    "خلاصه":
+        "Summary",
+    "پرداختها":
+        "Payments",
+    "دریافت":
+        "Received",
+    "پرداخت":
+        "Paid",
+    ("📊 <b>گزارش Excel پرداختها</b>\n\nبازهٔ زمانی را انتخاب کنید. فایل شامل جمع درآمد هر ارز و معادل دلاری آن، و جزئیات هر پرداخت "
+     "(تاریخ، نام پرداختکننده، شناسهٔ تلگرام، مبلغ، کد پیگیری و تراکنش) است."):
+        ("📊 <b>Excel payment report</b>\n\nChoose a period. The file has the total income per currency with its USD value, and the "
+         "details of every payment (date, payer name, Telegram ID, amount, tracking code and transaction)."),
+    "📅 <b>بازهٔ دلخواه</b>\n\nتاریخ شروع و پایان را به میلادی بفرستید، مثلاً:\n<code>2026-01-01 2026-03-31</code>":
+        "📅 <b>Custom range</b>\n\nSend the start and end dates, for example:\n<code>2026-01-01 2026-03-31</code>",
+    "❌ تاریخ نامعتبر است. مثال: <code>2026-01-01 2026-03-31</code> — یا /cancel":
+        "❌ Invalid date. Example: <code>2026-01-01 2026-03-31</code> — or /cancel",
+    "📊 گزارش پرداختها: {p0} پرداخت\nدریافتی تأییدشده: {p1}":
+        "📊 Payment report: {p0} payments\nConfirmed income: {p1}",
 }

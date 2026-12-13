@@ -408,6 +408,19 @@ def payments_text(lines: list[str], page: int, pages: int, query: str | None = N
                      [tr("\nبرای رسید کامل، روی پرداخت بزنید.")])
 
 
+def REPORT_MENU() -> str:
+    return tr("📊 <b>گزارش Excel پرداختها</b>\n\nبازهٔ زمانی را انتخاب کنید. فایل شامل جمع درآمد هر ارز و معادل دلاری آن، و "
+              "جزئیات هر پرداخت (تاریخ، نام پرداختکننده، شناسهٔ تلگرام، مبلغ، کد پیگیری و تراکنش) است.")
+
+
+def REPORT_RANGE_PROMPT() -> str:
+    return tr("📅 <b>بازهٔ دلخواه</b>\n\nتاریخ شروع و پایان را به میلادی بفرستید، مثلاً:\n<code>2026-01-01 2026-03-31</code>")
+
+
+def REPORT_RANGE_INVALID() -> str:
+    return tr("❌ تاریخ نامعتبر است. مثال: <code>2026-01-01 2026-03-31</code> — یا /cancel")
+
+
 def PAYMENT_SEARCH_PROMPT() -> str:
     return tr("🔎 <b>جستجوی پرداخت</b>\n\nیکی از این‌ها را بفرستید:\n• کد رهگیری، مثل <code>TPABCDEFGHJK</code>\n"
               "• نام طرف مقابل در ربات\n• نام کاربری تلگرام او، مثل <code>@name</code>\n• شناسهٔ عددی تلگرام او\n\n"
