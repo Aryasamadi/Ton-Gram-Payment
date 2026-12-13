@@ -69,11 +69,11 @@ def assert_transition(src: PaymentStatus | str, dst: PaymentStatus | str) -> Non
 
 
 LABELS_FA = {
-    S.CREATED: N_("ایجادشده"), S.AWAITING_PAYMENT: N_("در انتظار پرداخت"), S.SUBMITTED: N_("ارسال‌شده از کیف پول"),
-    S.PENDING_VERIFICATION: N_("در حال تأیید روی بلاکچین"), S.CONFIRMED: N_("تأییدشده"), S.UNDERPAID: N_("پرداخت ناقص"),
-    S.OVERPAID: N_("پرداخت بیش از مبلغ"), S.DUPLICATE: N_("پرداخت تکراری"), S.FAILED: N_("ناموفق"),
-    S.BOUNCED: N_("برگشت‌خورده (Bounce)"), S.EXPIRED: N_("منقضی‌شده"), S.ANONYMOUS: N_("پرداخت‌کننده ناشناس"),
-    S.MANUAL_REVIEW: N_("نیازمند بررسی دستی"),
+    S.CREATED: N_("در انتظار پرداخت"), S.AWAITING_PAYMENT: N_("در انتظار پرداخت"), S.SUBMITTED: N_("در حال بررسی"),
+    S.PENDING_VERIFICATION: N_("در حال بررسی"), S.CONFIRMED: N_("تأیید شد"), S.UNDERPAID: N_("ناقص"),
+    S.OVERPAID: N_("تأیید شد (بیشتر از مبلغ)"), S.DUPLICATE: N_("تکراری"), S.FAILED: N_("انجام نشد"),
+    S.BOUNCED: N_("برگشت خورد"), S.EXPIRED: N_("لغو شد (مهلت تمام شد)"), S.ANONYMOUS: N_("بدون سفارش"),
+    S.MANUAL_REVIEW: N_("در حال بررسی"),
 }
 
 

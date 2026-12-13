@@ -37,14 +37,6 @@ T: dict[str, str] = {
         "⏳ Your channel membership is not visible yet. Join and try again.",
     "ℹ️ در پروفایل تلگرام شما کیف پولی دیده نشد.\nآدرس کیف پول را دستی بفرستید.":
         "ℹ️ No wallet was found on your Telegram profile.\nSend the wallet address manually.",
-    "✅ اثبات‌شده توسط تلگرام (پرداخت از Widget و تطبیق با بلاکچین)":
-        "✅ Proven by Telegram (paid from the widget and matched on the blockchain)",
-    "✅ اثبات‌شده: از کیف پول تأییدشدهٔ همین کاربر پرداخت شد":
-        "✅ Proven: paid from this user's verified wallet",
-    "❔ پرداخت‌کنندهٔ ناشناس":
-        "❔ Anonymous payer",
-    "⏳ هنوز مشخص نیست":
-        "⏳ Not known yet",
     "✅ تأییدشده":
         "✅ Verified",
     "⚠️ تأییدنشده":
@@ -142,14 +134,10 @@ T: dict[str, str] = {
         "⬆️ Paid to",
     "⬇️ دریافت از":
         "⬇️ Received from",
-    "🧾 <b>رسید پرداخت</b>":
-        "🧾 <b>Payment receipt</b>",
     "ℹ️ <b>وضعیت پرداخت</b>":
         "ℹ️ <b>Payment status</b>",
     "<b>کد پیگیری:</b> <code>{p0}</code>":
         "<b>Tracking code:</b> <code>{p0}</code>",
-    "<b>وضعیت:</b> {p0}":
-        "<b>Status:</b> {p0}",
     "<b>پرداخت‌کننده</b>":
         "<b>Payer</b>",
     "نام در ربات: <b>{p0}</b>":
@@ -158,14 +146,10 @@ T: dict[str, str] = {
         "Telegram name: {p0}",
     "هویت: {p0}":
         "Identity: {p0}",
-    "کیف پول فرستنده (از بلاکچین): <code>{p0}</code>":
-        "Sender wallet (from the blockchain): <code>{p0}</code>",
     "<b>دریافت‌کننده</b>":
         "<b>Receiver</b>",
     "آدرس: <code>{p0}</code>":
         "Address: <code>{p0}</code>",
-    "<b>زمان ثبت روی بلاکچین:</b> {p0}":
-        "<b>Blockchain time:</b> {p0}",
     ("\n\nهنوز کیف پولی ثبت نکرده‌اید.\n\n<blockquote>برای دریافت پول، آدرس کیف پول TON خود را اضافه و سپس تأیید "
      "کنید. فرق کیف پول‌ها در /help توضیح داده شده است.</blockquote>"):
         ("\n\nYou have not added a wallet yet.\n\n<blockquote>To receive money, add your TON wallet address and then "
@@ -178,10 +162,6 @@ T: dict[str, str] = {
         "<b>Address status:</b> ",
     "\n\nهنوز پرداختی ندارید.":
         "\n\nYou have no payments yet.",
-    "<b>توضیح:</b> {p0}":
-        "<b>Note:</b> {p0}",
-    "\n<blockquote>⚠️ این پیام رسید پرداخت موفق نیست.</blockquote>":
-        "\n<blockquote>⚠️ This message is not a receipt for a successful payment.</blockquote>",
     "✅ پذیرفته‌شده":
         "✅ Accepted",
     "⛔️ پذیرفته‌نشده":
@@ -383,32 +363,8 @@ T: dict[str, str] = {
         "The amount is out of the allowed range.",
     "تعداد پرداخت‌های باز شما زیاد است؛ ابتدا آن‌ها را تکمیل کنید یا منتظر انقضا بمانید.":
         "You have too many open payments; complete them first or wait for them to expire.",
-    "ایجادشده":
-        "Created",
     "در انتظار پرداخت":
         "Awaiting payment",
-    "ارسال‌شده از کیف پول":
-        "Sent from wallet",
-    "در حال تأیید روی بلاکچین":
-        "Verifying on the blockchain",
-    "تأییدشده":
-        "Confirmed",
-    "پرداخت ناقص":
-        "Underpaid",
-    "پرداخت بیش از مبلغ":
-        "Overpaid",
-    "پرداخت تکراری":
-        "Duplicate payment",
-    "ناموفق":
-        "Failed",
-    "برگشت‌خورده (Bounce)":
-        "Bounced",
-    "منقضی‌شده":
-        "Expired",
-    "پرداخت‌کننده ناشناس":
-        "Anonymous payer",
-    "نیازمند بررسی دستی":
-        "Needs manual review",
     "منوی اصلی":
         "Main menu",
     "کیف پول‌های من":
@@ -458,8 +414,6 @@ T: dict[str, str] = {
         "<b>Amount:</b> <code>{p0}</code> {p1}",
     "<b>مبلغ سفارش:</b> {p0} {p1}":
         "<b>Order amount:</b> {p0} {p1}",
-    "<b>مبلغ دریافت‌شده روی بلاکچین:</b> <b>{p0} {p1}</b>":
-        "<b>Amount received on the blockchain:</b> <b>{p0} {p1}</b>",
     ("\n💸 مبلغ اضافه: <b>{p0} {p1}</b>. سفارش دوباره تأیید نمی‌شود. ربات به کیف پول‌ها دسترسی ندارد؛ بازگرداندن "
      "این مبلغ (در صورت لزوم) باید توسط دریافت‌کننده و خارج از ربات انجام شود."):
         ("\n💸 Excess amount: <b>{p0} {p1}</b>. The order is not confirmed again. The bot has no access to wallets; "
@@ -1087,8 +1041,6 @@ T: dict[str, str] = {
         ("🔄 Service reload requested; the worker applies it within a few seconds."),
     ("📜 <b>سابقهٔ عملیات (۲۰ مورد آخر)</b>"):
         ("📜 <b>Audit log (last 20)</b>"),
-    "⚠️ اثبات‌نشده: کاربر ربات است، ولی پرداخت با Widget یا کیف پول تأییدشده نبود":
-        "⚠️ Not proven: a bot user, but the payment was not made with the widget or a verified wallet",
     ("⚠️ در خانهٔ «Comment» کیف پول <b>دقیقاً همین کد</b> را بنویسید: <code>{p0}</code> (روی آن بزنید تا کپی شود). نام، پیام یا هر "
      "متن دیگری <b>نیست</b>؛ بدون این کد پرداخت به نام شما شناخته نمی‌شود. برای پرداخت بدون Comment، اول کیف پول خود را در ربات "
      "تأیید کنید."):
@@ -1104,8 +1056,6 @@ T: dict[str, str] = {
         "✅ <b>Payment confirmed</b>",
     "✅ <b>پرداخت تأیید شد</b> (بیشتر از مبلغ سفارش رسید)":
         "✅ <b>Payment confirmed</b> (more than the order amount arrived)",
-    "⏳ <b>در انتظار بررسی مدیر</b>":
-        "⏳ <b>Waiting for admin review</b>",
     "⚠️ <b>پرداخت ناقص؛ تأیید نشد</b>":
         "⚠️ <b>Underpaid; not confirmed</b>",
     "♻️ <b>پرداخت تکراری؛ دوباره تأیید نمیشود</b>":
@@ -1114,20 +1064,14 @@ T: dict[str, str] = {
         "❌ <b>Payment bounced; not confirmed</b>",
     "❌ <b>پرداخت انجام نشد</b>":
         "❌ <b>Payment failed</b>",
-    "⌛ <b>مهلت پرداخت تمام شد؛ پرداختی نرسید</b>":
-        "⌛ <b>Payment time ran out; no payment arrived</b>",
     "مبلغ اضافه را ربات برنمیگرداند؛ دریافتکننده باید خودش برگرداند.":
         "The bot does not return the extra amount; the recipient has to return it.",
-    "پول روی بلاکچین رسیده، ولی باید مدیر آن را با سفارش تطبیق دهد. نیازی به پرداخت دوباره نیست.":
-        "The money arrived on the blockchain, but an admin has to match it to the order. No need to pay again.",
     "این سفارش قبلاً پرداخت شده بود. مبلغ اضافه را دریافتکننده باید برگرداند.":
         "This order was already paid. The recipient has to return the extra amount.",
     "کیف پول مقصد پول را پس فرستاد.":
         "The destination wallet sent the money back.",
     "تراکنش روی بلاکچین ناموفق بود.":
         "The transaction failed on the blockchain.",
-    "اگر هنوز میخواهید پرداخت کنید، سفارش تازهای بسازید.":
-        "If you still want to pay, create a new order.",
     ("📥 <b>پولی به آدرس شما رسید که به هیچ سفارشی وصل نیست.</b>\nفرستنده معلوم نیست و این رسید پرداخت نیست.\n\n<b>مبلغ:</b> {p0} "
      "{p1}\n<b>از کیف پول:</b> <code>{p2}</code>\n<b>زمان:</b> {p3}"):
         ("📥 <b>Money arrived at your address that is not linked to any order.</b>\nThe sender is unknown and this is not a payment "
@@ -1345,4 +1289,62 @@ T: dict[str, str] = {
      "دستنخورده میماند. این کار برگشت ندارد."):
         ("🧹 <b>{p0} payments in this range</b>\n<code>{p1}</code>\n\nAll are removed from your history, search and reports. The other "
          "side's receipt stays. This cannot be undone."),
+    "✅ تأییدشده (پرداخت از داخل تلگرام)":
+        "✅ Verified (paid inside Telegram)",
+    "✅ تأییدشده (از کیف پول تأییدشدهٔ خودش)":
+        "✅ Verified (from their own verified wallet)",
+    "☑️ کاربر ربات (با کد پیگیری پرداخت کرد)":
+        "☑️ Bot user (paid with the tracking code)",
+    "❔ ناشناس":
+        "❔ Unknown",
+    "🕐 <b>در انتظار پرداخت</b>":
+        "🕐 <b>Waiting for payment</b>",
+    "🔄 <b>پرداخت ارسال شد؛ در حال بررسی</b>":
+        "🔄 <b>Payment sent; being checked</b>",
+    "🔄 <b>در حال بررسی روی بلاکچین</b>":
+        "🔄 <b>Being checked on the blockchain</b>",
+    "📥 <b>واریز بدون سفارش</b>":
+        "📥 <b>Deposit without an order</b>",
+    "هنوز پولی نرسیده است.":
+        "No money has arrived yet.",
+    "چند لحظه صبر کنید؛ نتیجه خودکار اعلام میشود.":
+        "Please wait a moment; the result is announced automatically.",
+    "پولی به این آدرس رسید که به هیچ سفارشی وصل نیست. این رسید پرداخت نیست.":
+        "Money arrived at this address that is not linked to any order. This is not a payment receipt.",
+    "⏳ <b>در حال بررسی</b>":
+        "⏳ <b>Being checked</b>",
+    "⌛ <b>لغو شد: مهلت پرداخت تمام شد</b>":
+        "⌛ <b>Cancelled: payment time ran out</b>",
+    "پول روی بلاکچین رسیده و در حال بررسی است. نیازی به پرداخت دوباره نیست.":
+        "The money arrived on the blockchain and is being checked. No need to pay again.",
+    "در مهلت تعیینشده پولی نرسید و سفارش خودکار لغو شد. اگر هنوز میخواهید پرداخت کنید، لینک را دوباره باز کنید.":
+        "No money arrived in time and the order was cancelled automatically. If you still want to pay, open the link again.",
+    "ناشناس (به هیچ کاربر ربات وصل نیست)":
+        "Unknown (not linked to any bot user)",
+    "<b>زمان پرداخت:</b> {p0}":
+        "<b>Paid at:</b> {p0}",
+    "<b>ساخته شده:</b> {p0}":
+        "<b>Created:</b> {p0}",
+    "از کیف پول: <code>{p0}</code>":
+        "From wallet: <code>{p0}</code>",
+    "<b>مبلغ رسیده:</b> {p0} {p1}":
+        "<b>Received:</b> {p0} {p1}",
+    "در حال بررسی":
+        "Being checked",
+    "تأیید شد":
+        "Confirmed",
+    "ناقص":
+        "Underpaid",
+    "تأیید شد (بیشتر از مبلغ)":
+        "Confirmed (more than the amount)",
+    "تکراری":
+        "Duplicate",
+    "انجام نشد":
+        "Failed",
+    "برگشت خورد":
+        "Bounced",
+    "لغو شد (مهلت تمام شد)":
+        "Cancelled (time ran out)",
+    "بدون سفارش":
+        "No order",
 }
