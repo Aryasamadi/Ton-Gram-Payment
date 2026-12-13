@@ -324,6 +324,35 @@ class ScannerScenarios(EngineBase):
         stored = await self.store.get_tx(x.matched_tx_hash)
         self.assertEqual(stored.intent_id, x.id)
 
+    # ---- v1.4.2 field case: Telegram Wallet relayer delivers the recipient's OWN signed outgoing transfer
+    def _relayed_own_send(self, *, in_value=331153, out_value=166000000, opcode=0x53133357, comment=None, outs=True):
+        from dataclasses import replace as _r
+        m_in = _r(msg(src=rand_addr("relayer").raw, dst=self.recipient_addr, value=in_value, comment=comment),
+                  opcode=opcode)
+        out = (msg(src=self.recipient_addr, dst=rand_addr("elsewhere").raw, value=out_value, comment="TPYW1WKYBRYT"),)
+        return tx(account=self.recipient_addr, in_msg=m_in, out_msgs=out if outs else ())
+
+    async def test_relayed_own_wallet_send_is_not_an_anonymous_deposit(self):
+        self.chain.add(self._relayed_own_send())
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertFalse([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value])
+        self.assertFalse([n for n in await self.all_notifs() if n.user_id == 2])
+
+    async def test_real_small_deposit_with_unknown_opcode_but_no_outgoing_stays_anonymous(self):
+        self.chain.add(self._relayed_own_send(outs=False))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    async def test_plain_transfer_with_outgoing_is_still_a_deposit(self):
+        self.chain.add(self._relayed_own_send(opcode=0, in_value=TON, out_value=TON))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    async def test_incoming_larger_than_outgoing_is_still_a_deposit(self):
+        self.chain.add(self._relayed_own_send(in_value=2 * TON, out_value=TON // 10))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
     async def test_tracking_code_paid_to_other_recipient_not_attributed(self):
         it = await self.new_intent()
         other = rand_addr("other-recipient").raw
@@ -585,6 +614,7 @@ class IndexerLagAndFinalityScenarios(EngineBase):
 
 def load_tests(loader, tests, pattern):  # noqa: D103 - include PostgreSQL variant when configured
     suite = unittest.TestSuite()
+    suite.addTests(loader.loadTestsFromTestCase(OwnWalletActionUnitTests))
     for cls in (EngineScenarios, ScannerScenarios, TimeoutScenarios, DeferredMatchScenarios,
                 IndexerLagAndFinalityScenarios):
         suite.addTests(loader.loadTestsFromTestCase(cls))
@@ -594,3 +624,22 @@ def load_tests(loader, tests, pattern):  # noqa: D103 - include PostgreSQL varia
                 IndexerLagAndFinalityScenarios)):
             suite.addTests(loader.loadTestsFromTestCase(cls))
     return suite
+
+
+class OwnWalletActionUnitTests(unittest.TestCase):
+    def test_tonapi_op_code_is_parsed(self):
+        from tonpay.ton.providers.tonapi import _opcode
+        self.assertEqual(_opcode("0x53133357"), 0x53133357)
+        self.assertIsNone(_opcode(None))
+        self.assertIsNone(_opcode("zz"))
+
+    def test_comment_or_missing_opcode_is_never_an_own_action(self):
+        from dataclasses import replace as _r
+
+        from tonpay.payments.engine import is_own_wallet_action
+        a, b = rand_addr("a").raw, rand_addr("b").raw
+        out = (msg(src=a, dst=b, value=10),)
+        self.assertFalse(is_own_wallet_action(tx(account=a, in_msg=msg(src=b, dst=a, value=1), out_msgs=out)))
+        m = _r(msg(src=b, dst=a, value=1), opcode=0x53133357)
+        self.assertTrue(is_own_wallet_action(tx(account=a, in_msg=m, out_msgs=out)))
+        self.assertFalse(is_own_wallet_action(tx(account=a, in_msg=_r(m, comment="hi"), out_msgs=out)))

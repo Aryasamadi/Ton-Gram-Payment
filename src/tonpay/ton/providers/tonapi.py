@@ -40,8 +40,18 @@ def _msg(m: Any) -> ChainMsg | None:
         source_raw=_acct(m.get("source")), destination_raw=_acct(m.get("destination")),
         value_nano=_int(m.get("value")), bounce=m.get("bounce") if isinstance(m.get("bounce"), bool) else None,
         bounced=m.get("bounced") if isinstance(m.get("bounced"), bool) else None,
-        comment=comment if isinstance(comment, str) else None, opcode=None,
+        comment=comment if isinstance(comment, str) else None, opcode=_opcode(m.get("op_code")),
         is_external_in=m.get("msg_type") == "ext_in_msg")
+
+
+def _opcode(v: Any) -> int | None:
+    """TonAPI ``op_code`` is a hex string such as "0x53133357"."""
+    if not isinstance(v, str) or not v.startswith("0x"):
+        return None
+    try:
+        return int(v, 16)
+    except ValueError:
+        return None
 
 
 def parse_tonapi_tx(t: Any, provider: str) -> ChainTx | None:

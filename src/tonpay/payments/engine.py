@@ -51,6 +51,28 @@ class JobOutcome:
     note: str = ""
 
 
+
+# Opcodes that are plain value transfers (empty body / text comment) or jetton notifications: these are payments.
+_PAYMENT_OPCODES = frozenset({0, 0x7362D09C})
+
+
+def is_own_wallet_action(tx: ChainTx) -> bool:
+    """True when the incoming message only carries a signed request that makes THIS wallet send its own funds out.
+
+    Telegram Wallet (gasless) and W5 wallets let a relayer deliver the owner's signed transfer as an internal
+    message with a small amount for gas; in the same transaction the wallet then sends at least that much out.
+    A real deposit (empty body, text comment, jetton notification) never matches: its opcode is a payment opcode,
+    and an ordinary wallet does not send anything out when it receives money."""
+    m = tx.in_msg
+    if m is None or m.is_external_in or m.bounced or m.opcode is None or m.opcode in _PAYMENT_OPCODES:
+        return False
+    if m.comment:  # a text comment means a person wrote something: treat as a payment
+        return False
+    outs = [o for o in tx.out_msgs if not o.bounced]
+    if not outs:
+        return False
+    return sum(o.value_nano or 0 for o in outs) >= (m.value_nano or 0)
+
 class PaymentEngine:
     def __init__(self, store: Store, pool: ProviderPool, settings: Settings,
                  clock: Callable[[], float] = time.time, tron: Any = None) -> None:
@@ -488,6 +510,15 @@ class PaymentEngine:
         if m.is_external_in or m.source_raw is None or m.bounced:
             return "done"  # outgoing tx of the recipient, or a bounce: not a payment
         if await self.store.get_tx(tx.hash_hex):
+            return "done"
+        if is_own_wallet_action(tx):
+            # v1.4.2: the account's OWN outgoing transfer delivered by a relayer (Telegram Wallet gasless send,
+            # W5 internal signed request): the small incoming value is gas/fees for that send, not a payment. Keep
+            # it as evidence for admins, never alert the user as an "anonymous deposit".
+            await self.store.log_reconciliation(None, tx.provider, "scan", "own_wallet_action",
+                                                {"tx": tx.hash_hex, "account": account_raw, "relayer": m.source_raw,
+                                                 "in_nano": m.value_nano, "opcode": m.opcode,
+                                                 "out_nano": sum(o.value_nano or 0 for o in tx.out_msgs)})
             return "done"
         if looks_like_notification(m) and USDT_TON.code in self.s.enabled_assets:
             genuine = await self.recipient_jetton_wallet(account_raw)
