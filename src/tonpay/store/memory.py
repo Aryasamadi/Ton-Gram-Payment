@@ -79,6 +79,12 @@ class MemoryStore(Store):
     async def get_user(self, telegram_id: int) -> User | None:
         return _c(self.users.get(telegram_id))
 
+    async def set_link_amount(self, link_id: int, amount: int | None, usd_cents: int | None) -> None:
+        async with self.lock:
+            x = self.links.get(link_id)
+            if x is not None:
+                x.fixed_amount_nano, x.usd_price_cents = amount, usd_cents
+
     async def name_taken(self, display_name: str, except_user: int) -> bool:
         key = display_name.strip().lower()
         return any(u.display_name and u.display_name.strip().lower() == key and u.telegram_id != except_user

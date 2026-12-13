@@ -1179,7 +1179,7 @@ class StaleLinkTests(Base):
 
     async def test_plain_start_without_link_shows_menu(self):
         await self.text(1, "/start")
-        self.assertIn("منوی اصلی", self._last())
+        self.assertIn("گزارش امروز", self._last())  # v1.8.0: the main menu with its small report
 
     async def test_start_is_logged_with_what_arrived(self):
         with self.assertLogs("tonpay.bot.handlers", level="INFO") as logs:
@@ -1247,3 +1247,44 @@ class NameRulesTests(Base):
         await self.cb(92, "u:name")
         await self.text(92, "Nika3")
         self.assertEqual((await self.store.get_user(92)).display_name, "Nika3")
+
+
+class MenuHistoryLinkEditTests(Base):
+    """v1.8.0: main menu report, three history records per page with a tools submenu, link amount editing."""
+
+    async def test_main_menu_has_a_small_report(self):
+        _, link = await self.make_receiver()
+        await self.text(2, "/start")
+        body = self.api.last_text()
+        self.assertIn("گزارش امروز", body)
+        self.assertIn("فعال: 1", body)
+
+    async def test_history_three_per_page_and_tools_submenu(self):
+        _, link = await self.make_receiver()
+        for _ in range(4):
+            it, _c = await self.engine.create_intent(await self.store.get_user(1), link, TON)
+            await self.store.transition(it.id, S.EXPIRED.value, "test", "test")
+        await self.cb(2, "pm:list")
+        mk = json.dumps(self.api.sent[-1][2])
+        self.assertEqual(mk.count('"pay:st:'), 3)
+        self.assertIn("pm:list:1", mk)
+        self.assertIn("pm:tools", mk)
+        self.assertNotIn("pm:find", mk)  # tools live in one submenu, the list stays uncluttered
+        await self.cb(2, "pm:tools")
+        mk2 = json.dumps(self.api.sent[-1][2])
+        for d in ("pm:find", "rp:menu", "hc:menu"):
+            self.assertIn(d, mk2)
+
+    async def test_edit_link_amount(self):
+        _, link = await self.make_receiver()
+        await self.cb(2, f"l:v:{link.id}")
+        self.assertIn(f"l:ed:{link.id}", json.dumps(self.api.sent[-1][2]))
+        await self.cb(2, f"l:ed:{link.id}")
+        await self.text(2, "2.5")
+        self.assertEqual((await self.store.get_link(link.id)).fixed_amount_nano, 2_500_000_000)
+        await self.cb(2, f"l:ed:{link.id}")
+        await self.text(2, "$7")
+        x = await self.store.get_link(link.id)
+        self.assertEqual((x.fixed_amount_nano, x.usd_price_cents), (None, 700))
+        await self.cb(3, f"l:ed:{link.id}")  # someone else's link
+        self.assertEqual((await self.store.get_user_state(3))[0], None)

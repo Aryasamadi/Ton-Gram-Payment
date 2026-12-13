@@ -63,7 +63,7 @@ class ReportTests(Base):
 
     async def test_period_menu_and_file(self):
         await self._paid()
-        await self.cb(2, "pm:list")
+        await self.cb(2, "pm:tools")
         self.assertIn("rp:menu", json.dumps(self.api.sent[-1][2]))
         await self.cb(2, "rp:d:30")
         self.assertTrue(self.api.documents)

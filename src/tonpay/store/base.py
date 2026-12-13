@@ -306,6 +306,10 @@ class Store(ABC):
         """v1.7.0 report: the user's top-level payments (received or sent) created in [since, until), oldest first."""
 
     @abstractmethod
+    async def set_link_amount(self, link_id: int, amount: int | None, usd_cents: int | None) -> None:
+        """v1.8.0: new fixed amount (smallest units) or USD price for future orders of this link (one of them)."""
+
+    @abstractmethod
     async def name_taken(self, display_name: str, except_user: int) -> bool:
         """v1.8.0: another user already has this display name (case and surrounding spaces ignored)."""
 
