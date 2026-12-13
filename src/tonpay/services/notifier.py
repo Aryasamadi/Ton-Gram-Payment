@@ -10,7 +10,7 @@ from ..bot import texts as T
 from ..bot.keyboards import btn, kb
 from ..config import Settings
 from ..i18n import set_lang, tr
-from ..payments.engine import LINKED_FOR_REVIEW, PaymentEngine
+from ..payments.engine import PaymentEngine
 from ..payments.states import label
 from ..store.base import Store
 from ..store.models import Intent, Notification
@@ -19,6 +19,10 @@ from ..telegram.client import BotApi, TelegramError
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 8
+# Outcomes a user is told about. Intermediate states (submitted, pending verification) are shown on the widget and
+# in «My payments», not as a separate chat message.
+FINAL_MESSAGE_STATUSES = frozenset({"confirmed", "overpaid", "underpaid", "duplicate", "bounced", "failed", "expired",
+                                    "manual_review", "anonymous"})
 
 
 def refund_hint(it: Intent) -> str:
@@ -91,18 +95,27 @@ class Notifier:
                        p0=T.e(label(it.status)), p1=T.e(it.tracking_code), p2=T.e(it.status_reason or '—')))
             text += refund_hint(it)
             await self.api.send_message(n.user_id, text, reply_markup=kb([btn(tr("مشاهده در پنل"), f"ad:pv:{it.id}")]))
+            log.info("notification sent", extra={"ctx": {"intent": it.tracking_code, "user": n.user_id, "kind": n.kind,
+                                                         "status": it.status, "reason": (it.status_reason or "")[:200]}})
             return
         for_recipient = n.kind.startswith("recipient")
-        body = T.receipt(it, for_recipient=for_recipient, explorer_tx_url=T.explorer_for(it, self.s), payer=payer)
-        if it.status == "anonymous":
-            body = (tr("📥 <b>واریز با پرداخت‌کنندهٔ ناشناس</b> به آدرس شما ثبت شد (بدون ارتباط قابل‌اثبات با حساب "
-                    "تلگرام).\n") + body)
-        elif it.status == "duplicate":
-            body = tr("♻️ <b>پرداخت تکراری شناسایی شد</b> — سفارش دوباره تأیید نمی‌شود.\n") + body
-        elif it.status == "manual_review" and (it.status_reason or "").startswith(LINKED_FOR_REVIEW):
-            # v1.4.1: the transfer arrived for exactly this order but without the tracking code in the comment.
-            body = (tr("🔎 <b>پرداخت رسید و به این سفارش وصل شد، اما در Comment کد پیگیری نبود.</b> مدیریت آن را بررسی و "
-                       "تأیید می‌کند؛ نیازی به پرداخت دوباره نیست.\n") + body)
+        side = "recipient" if for_recipient else "payer"
+        # v1.5.0: one clear message per payment and side. A later outcome supersedes an earlier unsent one, and
+        # only the CURRENT state is ever shown (no stale "pending" after "confirmed"). The reason of every
+        # message is logged so the server log explains why the user got it.
+        if it.status not in FINAL_MESSAGE_STATUSES:
+            log.info("notification skipped", extra={"ctx": {"intent": it.tracking_code, "user": n.user_id, "kind": n.kind,
+                                                             "status": it.status, "why": "not an outcome"}})
+            return
+        if await self.store.told_payment_status(it.id, n.user_id) == it.status:
+            log.info("notification skipped", extra={"ctx": {"intent": it.tracking_code, "user": n.user_id, "kind": n.kind,
+                                                             "status": it.status, "why": "already told this outcome"}})
+            return
+        body = T.payment_message(it, for_recipient=for_recipient, payer=payer)
         url = T.explorer_url(it, self.s)
-        markup = kb([btn(tr("🔍 مشاهدهٔ تراکنش در اکسپلورر"), url=url)]) if url else None
+        markup = kb([btn(tr("🔍 مشاهدهٔ تراکنش"), url=url)]) if url else None
         await self.api.send_message(n.user_id, body, reply_markup=markup)
+        await self.store.claim_payment_message(it.id, n.user_id, it.status)  # recorded only after a successful send
+        log.info("notification sent", extra={"ctx": {"intent": it.tracking_code, "user": n.user_id, "side": side,
+                                                     "kind": n.kind, "status": it.status,
+                                                     "reason": (it.status_reason or "")[:200]}})

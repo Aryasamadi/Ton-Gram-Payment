@@ -294,6 +294,14 @@ class Store(ABC):
     async def add_notifications(self, intent_id: str, items: list[tuple[str, int]]) -> None: ...
 
     @abstractmethod
+    async def told_payment_status(self, intent_id: str, user_id: int) -> str | None:
+        """The last payment outcome this user was sent a message about, or None."""
+
+    @abstractmethod
+    async def claim_payment_message(self, intent_id: str, user_id: int, status: str) -> bool:
+        """True if ``user_id`` has not yet been told outcome ``status`` of this payment (and records it)."""
+
+    @abstractmethod
     async def due_notifications(self, now: float, limit: int, lease: float = 60.0) -> list[Notification]: ...
 
     @abstractmethod

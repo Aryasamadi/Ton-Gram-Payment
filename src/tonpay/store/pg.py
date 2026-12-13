@@ -820,6 +820,18 @@ class PgStore(Store):
         async with self.pool.acquire() as c:
             await self._notify_c(c, U(intent_id), items)
 
+    async def told_payment_status(self, intent_id: str, user_id: int) -> str | None:
+        return await self.pool.fetchval("SELECT status FROM payment_messages WHERE intent_id=$1 AND user_id=$2",
+                                        U(intent_id), user_id)
+
+    async def claim_payment_message(self, intent_id: str, user_id: int, status: str) -> bool:
+        r = await self.pool.fetchval(
+            """INSERT INTO payment_messages(intent_id, user_id, status) VALUES ($1,$2,$3)
+               ON CONFLICT (intent_id, user_id) DO UPDATE SET status=EXCLUDED.status, sent_at=now()
+               WHERE payment_messages.status IS DISTINCT FROM EXCLUDED.status
+               RETURNING 1""", U(intent_id), user_id, status)
+        return r is not None
+
     async def due_notifications(self, now: float, limit: int, lease: float = 60.0) -> list[Notification]:
         # v1.4.0 fix: claim with a lease (FOR UPDATE SKIP LOCKED), like jobs. Before, two workers read the same
         # pending rows and both sent the receipt. A claimed row is pushed ``lease`` seconds ahead; if the worker

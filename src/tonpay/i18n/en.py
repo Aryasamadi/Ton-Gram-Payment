@@ -382,11 +382,6 @@ T: dict[str, str] = {
         "Next ›",
     "🚨 <b>نیازمند توجه</b>: {p0}\nکد: <code>{p1}</code>\nعلت: {p2}":
         "🚨 <b>Needs attention</b>: {p0}\nCode: <code>{p1}</code>\nReason: {p2}",
-    "📥 <b>واریز با پرداخت‌کنندهٔ ناشناس</b> به آدرس شما ثبت شد (بدون ارتباط قابل‌اثبات با حساب تلگرام).\n":
-        ("📥 <b>A payment from an anonymous payer</b> was recorded to your address (with no provable link to a "
-         "Telegram account).\n"),
-    "♻️ <b>پرداخت تکراری شناسایی شد</b> — سفارش دوباره تأیید نمی‌شود.\n":
-        "♻️ <b>Duplicate payment detected</b> — the order is not confirmed again.\n",
     "مشاهده در پنل":
         "View in panel",
     "کیف پول با پرداخت آزمایشی تأیید شد":
@@ -1210,8 +1205,52 @@ T: dict[str, str] = {
         ("<b>Pay with Telegram Money:</b> the \"💎 Pay with Telegram Money\" button opens the send form with the address and amount "
          "filled in; that form does not fill in the Comment, so paste the code <code>{p0}</code> into it. The \"📋 Manual payment\" "
          "Tonkeeper link adds the code automatically."),
-    ("🔎 <b>پرداخت رسید و به این سفارش وصل شد، اما در Comment کد پیگیری نبود.</b> مدیریت آن را بررسی و تأیید می‌کند؛ نیازی به پرداخت "
-     "دوباره نیست.\n"):
-        ("🔎 <b>The payment arrived and was linked to this order, but the Comment did not contain the tracking code.</b> The admins will "
-         "review and approve it; there is no need to pay again.\n"),
+    "✅ <b>پرداخت تأیید شد</b>":
+        "✅ <b>Payment confirmed</b>",
+    "✅ <b>پرداخت تأیید شد</b> (بیشتر از مبلغ سفارش رسید)":
+        "✅ <b>Payment confirmed</b> (more than the order amount arrived)",
+    "⏳ <b>در انتظار بررسی مدیر</b>":
+        "⏳ <b>Waiting for admin review</b>",
+    "⚠️ <b>پرداخت ناقص؛ تأیید نشد</b>":
+        "⚠️ <b>Underpaid; not confirmed</b>",
+    "♻️ <b>پرداخت تکراری؛ دوباره تأیید نمیشود</b>":
+        "♻️ <b>Duplicate payment; not confirmed again</b>",
+    "❌ <b>پرداخت برگشت خورد؛ تأیید نشد</b>":
+        "❌ <b>Payment bounced; not confirmed</b>",
+    "❌ <b>پرداخت انجام نشد</b>":
+        "❌ <b>Payment failed</b>",
+    "⌛ <b>مهلت پرداخت تمام شد؛ پرداختی نرسید</b>":
+        "⌛ <b>Payment time ran out; no payment arrived</b>",
+    "مبلغ اضافه را ربات برنمیگرداند؛ دریافتکننده باید خودش برگرداند.":
+        "The bot does not return the extra amount; the recipient has to return it.",
+    "پول روی بلاکچین رسیده، ولی باید مدیر آن را با سفارش تطبیق دهد. نیازی به پرداخت دوباره نیست.":
+        "The money arrived on the blockchain, but an admin has to match it to the order. No need to pay again.",
+    "کمتر از مبلغ سفارش رسید. مدیر بررسی میکند.":
+        "Less than the order amount arrived. An admin will review it.",
+    "این سفارش قبلاً پرداخت شده بود. مبلغ اضافه را دریافتکننده باید برگرداند.":
+        "This order was already paid. The recipient has to return the extra amount.",
+    "کیف پول مقصد پول را پس فرستاد.":
+        "The destination wallet sent the money back.",
+    "تراکنش روی بلاکچین ناموفق بود.":
+        "The transaction failed on the blockchain.",
+    "اگر هنوز میخواهید پرداخت کنید، سفارش تازهای بسازید.":
+        "If you still want to pay, create a new order.",
+    ("📥 <b>پولی به آدرس شما رسید که به هیچ سفارشی وصل نیست.</b>\nفرستنده معلوم نیست و این رسید پرداخت نیست.\n\n<b>مبلغ:</b> {p0} "
+     "{p1}\n<b>از کیف پول:</b> <code>{p2}</code>\n<b>زمان:</b> {p3}"):
+        ("📥 <b>Money arrived at your address that is not linked to any order.</b>\nThe sender is unknown and this is not a payment "
+         "receipt.\n\n<b>Amount:</b> {p0} {p1}\n<b>From wallet:</b> <code>{p2}</code>\n<b>Time:</b> {p3}"),
+    "<b>مبلغ رسیده:</b> {p0} {p1}":
+        "<b>Amount received:</b> {p0} {p1}",
+    "<b>از:</b> {p0}{p1} · <code>{p2}</code>":
+        "<b>From:</b> {p0}{p1} · <code>{p2}</code>",
+    "<b>هویت:</b> {p0}":
+        "<b>Identity:</b> {p0}",
+    "<b>به:</b> {p0}":
+        "<b>To:</b> {p0}",
+    "<b>از کیف پول:</b> <code>{p0}</code>":
+        "<b>From wallet:</b> <code>{p0}</code>",
+    "ℹ️ <b>وضعیت پرداخت تغییر کرد</b>":
+        "ℹ️ <b>Payment status changed</b>",
+    "🔍 مشاهدهٔ تراکنش":
+        "🔍 View transaction",
 }
