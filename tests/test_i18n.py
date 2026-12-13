@@ -72,7 +72,8 @@ class LanguageFlowTests(Base):
         self.assertEqual(u.language, "en")
         texts = " ".join(x[1] for x in self.api.sent[-3:]) + " ".join(x[2] for x in self.api.edited[-3:])
         self.assertIn("Welcome to CrypTon Manage", texts)
-        self.assertIn("Your name in the bot", texts)
+        self.assertIn("What does this bot do?", texts)
+        self.assertNotIn("Your name in the bot", texts)  # v1.3.2: the name is asked at payment time only
 
     async def test_nothing_works_before_language_is_chosen(self):
         await self.text(61, "/wallets")
@@ -126,6 +127,6 @@ class LanguageFlowTests(Base):
         await self.text(65, f"/start {link.code}")
         await self.text(65, "/help")  # a command in between must not lose the remembered link
         await self.cb(65, "lg:set:ar")
-        await self.text(65, "Omar")
         await self.cb(65, "t:ok")
+        await self.text(65, "Omar")
         self.assertIn("pay:go:", json.dumps(self.api.sent[-1][2]))

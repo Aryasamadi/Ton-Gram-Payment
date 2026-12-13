@@ -3,14 +3,18 @@
 T: dict[str, str] = {
     "🔒 ربات هرگز عبارت بازیابی (Seed) یا کلید خصوصی نمی‌خواهد. آن را برای هیچ‌کس نفرستید.":
         "🔒 The bot never asks for your recovery phrase (seed) or private key. Never send it to anyone.",
-    ("👋 <b>به CrypTon Manage خوش آمدید</b>\n\nپرداخت TON با <b>هویت قابل‌اثبات</b> برای هر دو طرف:\n• "
-     "دریافت‌کننده با آدرس تأییدشده لینک پرداخت می‌سازد.\n• پرداخت‌کننده با نام خودش پرداخت می‌کند و هر دو رسید "
-     "قابل رهگیری می‌گیرند.\n\n<blockquote>ربات پولی نگه نمی‌دارد و کارمزدی نمی‌گیرد.</blockquote>\nراهنمای کامل: "
-     "/help"):
-        ("👋 <b>Welcome to CrypTon Manage</b>\n\nTON payments with <b>provable identity</b> for both sides:\n• The "
-         "receiver creates a payment link with a verified address.\n• The payer pays under their own name, and both "
-         "get a traceable receipt.\n\n<blockquote>The bot holds no money and charges no fee.</blockquote>\nFull "
-         "guide: /help"),
+    ("👋 <b>به CrypTon Manage خوش آمدید</b>\n\n<b>این ربات چه میکند؟</b>\nپرداخت ارز دیجیتال بین دو نفر در تلگرام را <b>قابلاثبات</b> "
+     "میکند: دریافتکننده با کیف پول تأییدشدهٔ خودش لینک پرداخت میسازد، پرداختکننده با نام خودش پول را مستقیم به همان "
+     "آدرس میفرستد و ربات پرداخت را روی بلاکچین بررسی میکند و برای هر دو طرف رسید با کد رهگیری صادر میکند.\n"
+     "\n<b>ارزها:</b> TON، USDT روی شبکهٔ TON، TRX و USDT روی شبکهٔ ترون.\n"
+     "<blockquote>ربات پولی نگه نمیدارد، به کیف پول شما دسترسی ندارد و کارمزدی نمیگیرد؛ فقط شبکه کارمزد میگیرد.</blockquote>\n"
+     "راهنمای کامل: /help"):
+        ("👋 <b>Welcome to CrypTon Manage</b>\n\n<b>What does this bot do?</b>\nIt makes crypto payments between two people "
+         "on Telegram <b>provable</b>: the receiver creates a payment link with their own verified wallet, the payer sends "
+         "the money under their own name straight to that address, and the bot checks the payment on the blockchain and "
+         "issues a receipt with a tracking code to both sides.\n\n<b>Currencies:</b> TON, USDT on TON, TRX and USDT on TRON.\n"
+         "<blockquote>The bot holds no money, has no access to your wallet and charges no fee; only the network charges "
+         "a fee.</blockquote>\nFull guide: /help"),
     ("✍️ <b>نام شما در ربات</b>\n\nنامی را بفرستید که طرف مقابل در رسیدها ببیند (۱ تا ۳۲ نویسه).\n<blockquote>این "
      "نام انتخابی شماست و در همهٔ رسیدها کنار Telegram ID شما نمایش داده می‌شود. استفاده از نام گمراه‌کننده یا "
      "جعل هویت دیگران باعث مسدودشدن حساب می‌شود.</blockquote>"):
