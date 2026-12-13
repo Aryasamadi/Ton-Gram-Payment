@@ -167,14 +167,24 @@ class UsdtFlowTests(Base):
         it2 = await self.store.get_intent(it.id)
         self.assertEqual((it2.status, it2.payer_identity), ("confirmed", "wallet_verified"))
 
-    async def test_no_comment_usdt_from_unknown_wallet_stays_anonymous(self):
+    async def test_no_comment_usdt_exact_amount_single_order_is_linked_for_review(self):
+        """v1.4.1: the only open order, exact amount, genuine USDT -> linked to the known payer for review."""
         addr, link, it = await self._usdt_order()
         usdt_payment(self.chain, recipient=addr.raw, recipient_jetton_wallet=self.genuine,
                      payer=rand_addr("stranger").raw, amount=5 * USDT, comment=None)
         await self.engine.scan_account(addr.raw)
+        x = await self.store.get_intent(it.id)
+        self.assertEqual((x.status, x.payer_user_id, x.received_nano), ("manual_review", 1, 5 * USDT))
+        self.assertFalse([a for a in self.store.intents.values() if a.status == "anonymous"])
+
+    async def test_no_comment_usdt_other_amount_stays_anonymous(self):
+        addr, link, it = await self._usdt_order()
+        usdt_payment(self.chain, recipient=addr.raw, recipient_jetton_wallet=self.genuine,
+                     payer=rand_addr("stranger").raw, amount=4 * USDT, comment=None)
+        await self.engine.scan_account(addr.raw)
         self.assertNotEqual((await self.store.get_intent(it.id)).status, "confirmed")
         anon = [x for x in self.store.intents.values() if x.status == "anonymous"]
-        self.assertEqual([(a.asset, a.received_nano) for a in anon], [("USDT_TON", 5 * USDT)])
+        self.assertEqual([(a.asset, a.received_nano) for a in anon], [("USDT_TON", 4 * USDT)])
 
     async def test_master_unreachable_defers_instead_of_guessing(self):
         addr, link, it = await self._usdt_order()
