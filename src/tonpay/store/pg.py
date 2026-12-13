@@ -138,11 +138,20 @@ class PgStore(Store):
     # ---- users
     async def upsert_user(self, telegram_id: int, username: str | None, first_name: str | None,
                           last_name: str | None) -> User:
+        # v1.4.0: an update rewrites the row only when the Telegram profile changed. Before, every button press
+        # rewrote it (a write, WAL and index churn per update); now the common case is one cheap read.
+        # INSERT ... ON CONFLICT DO UPDATE ... WHERE returns no row when nothing changed (or a parallel insert won
+        # the race); then the current row is read. Both paths are race-free.
         r = await self.pool.fetchrow(
             """INSERT INTO users(telegram_id, username, first_name, last_name) VALUES ($1,$2,$3,$4)
                ON CONFLICT (telegram_id) DO UPDATE SET username=EXCLUDED.username, first_name=EXCLUDED.first_name,
-                 last_name=EXCLUDED.last_name, updated_at=now() RETURNING *""",
+                 last_name=EXCLUDED.last_name, updated_at=now()
+               WHERE (users.username, users.first_name, users.last_name)
+                     IS DISTINCT FROM (EXCLUDED.username, EXCLUDED.first_name, EXCLUDED.last_name)
+               RETURNING *""",
             telegram_id, username, first_name, last_name)
+        if r is None:
+            r = await self.pool.fetchrow("SELECT * FROM users WHERE telegram_id=$1", telegram_id)
         return _user(r)
 
     async def get_user(self, telegram_id: int) -> User | None:
@@ -505,6 +514,34 @@ class PgStore(Store):
                ORDER BY created_at DESC LIMIT $2""", user_id, limit)
         return [_intent(r) for r in rows]
 
+    async def page_user_payments(self, user_id: int, offset: int, limit: int) -> tuple[list[Intent], int]:
+        # v1.4.0: the history page reads 6 rows instead of 300. Payer and recipient branches each use their own
+        # (user, created_at DESC) index; the total is capped so the count never scans a huge history.
+        offset = max(0, min(offset, 994))
+        rows = await self.pool.fetch(
+            """(SELECT * FROM payment_intents WHERE payer_user_id=$1 ORDER BY created_at DESC, id LIMIT $4::int)
+               UNION ALL
+               (SELECT * FROM payment_intents WHERE recipient_user_id=$1 AND payer_user_id IS DISTINCT FROM $1
+                ORDER BY created_at DESC, id LIMIT $4::int)
+               ORDER BY created_at DESC, id OFFSET $2::int LIMIT $3::int""", user_id, offset, limit, offset + limit)
+        total = min(1000, int(await self.pool.fetchval(
+            """SELECT count(*) FROM (
+                   (SELECT 1 FROM payment_intents WHERE payer_user_id=$1 LIMIT 1000)
+                   UNION ALL
+                   (SELECT 1 FROM payment_intents WHERE recipient_user_id=$1 AND payer_user_id IS DISTINCT FROM $1 LIMIT 1000)
+               ) t""",
+            user_id)))
+        return [_intent(r) for r in rows], total
+
+    async def settled_orders_to(self, payer_user_id: int, recipient_address_raw: str, asset: str,
+                                statuses: frozenset[str], limit: int = 2) -> list[Intent]:
+        rows = await self.pool.fetch(
+            """SELECT * FROM payment_intents WHERE payer_user_id=$1 AND recipient_address_raw=$2 AND asset=$3
+                 AND parent_id IS NULL AND matched_tx_hash IS NOT NULL AND status = ANY($4::text[])
+               ORDER BY created_at DESC LIMIT $5""",
+            payer_user_id, recipient_address_raw, asset, sorted(statuses), limit)
+        return [_intent(r) for r in rows]
+
     async def purge_operational(self, keep_days: int) -> None:
         async with self.pool.acquire() as c, c.transaction():
             # one purge at a time across all workers; a second caller simply skips
@@ -774,10 +811,16 @@ class PgStore(Store):
         async with self.pool.acquire() as c:
             await self._notify_c(c, U(intent_id), items)
 
-    async def due_notifications(self, now: float, limit: int) -> list[Notification]:
+    async def due_notifications(self, now: float, limit: int, lease: float = 60.0) -> list[Notification]:
+        # v1.4.0 fix: claim with a lease (FOR UPDATE SKIP LOCKED), like jobs. Before, two workers read the same
+        # pending rows and both sent the receipt. A claimed row is pushed ``lease`` seconds ahead; if the worker
+        # dies before marking it, it becomes due again (at-least-once, never parallel duplicates).
         rows = await self.pool.fetch(
-            "SELECT * FROM notifications WHERE status='pending' AND next_at <= $1 ORDER BY id LIMIT $2", dt(now), limit)
-        return [_notif(r) for r in rows]
+            """UPDATE notifications SET next_at = $3
+               WHERE id IN (SELECT id FROM notifications WHERE status='pending' AND next_at <= $1
+                            ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED)
+               RETURNING *""", dt(now), limit, dt(now + lease))
+        return sorted((_notif(r) for r in rows), key=lambda n: n.id)
 
     async def mark_notification(self, notif_id: int, status: str, error: str | None, next_at: float | None) -> None:
         await self.pool.execute(

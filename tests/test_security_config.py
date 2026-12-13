@@ -124,6 +124,7 @@ class ConfigTests(unittest.TestCase):
                      # v1.3.2: these were range-checked only after the error check and slipped through
                      {"TX_VALID_SECONDS": "5"}, {"PAYMENT_INTENT_TTL_SECONDS": "10"}, {"LISTEN_PORT": "0"},
                      {"MAX_OPEN_INTENTS_PER_USER": "0"}, {"TRON_LAG_MARGIN_SECONDS": "-1"}, {"RETENTION_DAYS": "1"},
+                     {"DB_POOL_MAX": "1"}, {"DB_POOL_MAX": "1000"},
                      {"REPORT_REVIEW_AFTER_SECONDS": "20000", "DEFERRED_MATCH_WAIT_SECONDS": "10000"},
                      {"REPORT_REVIEW_AFTER_SECONDS": "60"}, {"INCOMPLETE_DATA_REVIEW_SECONDS": "1"},
                      {"FINALITY_MC_MARGIN": "0"}, {"TONCENTER_FINALIZED_VALUE": "abc"},

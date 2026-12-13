@@ -70,7 +70,7 @@ class MemoryStore(Store):
             if u is None:
                 u = User(telegram_id, username, first_name, last_name, created_at=now, updated_at=now)
                 self.users[telegram_id] = u
-            else:
+            elif (u.username, u.first_name, u.last_name) != (username, first_name, last_name):
                 u.username, u.first_name, u.last_name, u.updated_at = username, first_name, last_name, now
             return _c(u)
 
@@ -414,6 +414,18 @@ class MemoryStore(Store):
             t.status = "closed"
             return True
 
+    async def page_user_payments(self, user_id: int, offset: int, limit: int) -> tuple[list[Intent], int]:
+        out = sorted((x for x in self.intents.values() if user_id in (x.payer_user_id, x.recipient_user_id)),
+                     key=lambda i: -i.created_at)
+        return [_c(x) for x in out[offset:offset + limit]], min(len(out), 1000)
+
+    async def settled_orders_to(self, payer_user_id: int, recipient_address_raw: str, asset: str,
+                                statuses: frozenset[str], limit: int = 2) -> list[Intent]:
+        out = [x for x in sorted(self.intents.values(), key=lambda i: -i.created_at)
+               if x.payer_user_id == payer_user_id and x.parent_id is None and x.recipient_address_raw == recipient_address_raw
+               and x.asset == asset and x.matched_tx_hash is not None and x.status in statuses]
+        return [_c(x) for x in out[:limit]]
+
     async def search_user_payments(self, user_id: int, query: str, limit: int = 60) -> list[Intent]:
         q = query.strip().lstrip("@").casefold()
         if not q or q.isdigit() and len(q) > 18:
@@ -639,9 +651,13 @@ class MemoryStore(Store):
         async with self.lock:
             self._notify_locked(intent_id, items)
 
-    async def due_notifications(self, now: float, limit: int) -> list[Notification]:
-        return [_c(n) for n in sorted(self.notifs.values(), key=lambda n: n.id)
-                if n.status == "pending" and n.next_at <= now][:limit]
+    async def due_notifications(self, now: float, limit: int, lease: float = 60.0) -> list[Notification]:
+        async with self.lock:
+            out = [n for n in sorted(self.notifs.values(), key=lambda n: n.id)
+                   if n.status == "pending" and n.next_at <= now][:limit]
+            for n in out:  # claimed: another caller does not see it until the lease ends
+                n.next_at = now + lease
+            return [_c(n) for n in out]
 
     async def mark_notification(self, notif_id: int, status: str, error: str | None, next_at: float | None) -> None:
         async with self.lock:

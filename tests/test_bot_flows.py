@@ -742,6 +742,7 @@ class UxRedesignTests(Base):
     async def test_required_channel_blocks_until_member(self):
         await self.store.set_setting("required_channel", {"chat": "@chan", "title": "News", "enabled": True,
                                                            "url": "https://t.me/chan"})
+        self.bot.invalidate_settings()  # the setting was written directly, not through the panel
         await self.onboard(44, "کاربر44")
         await self.text(44, "/wallets")
         self.assertIn("عضویت در کانال لازم است", self.api.last_text())
@@ -749,8 +750,28 @@ class UxRedesignTests(Base):
         await self.cb(44, "c:chk")
         self.assertNotIn("عضویت در کانال لازم است", self.api.last_text())
 
+    async def test_required_channel_setting_is_cached_and_cleared_by_the_panel(self):
+        """v1.4.0: the setting is not read on every update; a change made in the panel applies at once."""
+        await self.onboard(52, "Cache")
+        reads = []
+        real = self.store.get_setting
+
+        async def counting(key):
+            if key == "required_channel":
+                reads.append(key)
+            return await real(key)
+        self.store.get_setting = counting
+        for _ in range(5):
+            await self.cb(52, "w:list")
+        self.assertLessEqual(len(reads), 1)
+        await self.store.set_setting("required_channel", {"chat": "@chan", "enabled": True})
+        self.bot.invalidate_settings()
+        await self.text(52, "/wallets")
+        self.assertIn("عضویت در کانال لازم است", self.api.last_text())
+
     async def test_required_channel_admin_exempt_and_disabled(self):
         await self.store.set_setting("required_channel", {"chat": "@chan", "enabled": False})
+        self.bot.invalidate_settings()
         await self.onboard(45, "کاربر45")
         await self.text(45, "/wallets")
         self.assertNotIn("عضویت در کانال لازم است", self.api.last_text())

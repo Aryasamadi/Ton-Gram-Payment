@@ -68,6 +68,9 @@ class AdminPanel:
         self.box = box
         self.started_at = started_at or time.time()
         self.backup_runner = backup_runner
+        # called after a setting the bot caches is changed here (same process: takes effect at once; other bot
+        # processes pick it up when their short cache expires)
+        self.on_settings_changed: Callable[[], None] | None = None
         self.clock = clock
 
     def is_admin(self, user_id: int) -> bool:
@@ -159,6 +162,8 @@ class AdminPanel:
                 return
             cfg["enabled"] = a == "chon"
             await self.store.set_setting("required_channel", cfg, uid)
+            if self.on_settings_changed:
+                self.on_settings_changed()
             await self.store.audit(uid, f"channel.{'enable' if a == 'chon' else 'disable'}", "setting",
                                    "required_channel", {"chat": cfg.get("chat")})
             await self.channel_menu(cid)
@@ -548,6 +553,8 @@ class AdminPanel:
         cfg = {"chat": chat, "title": (info or {}).get("title"), "enabled": True,
                "url": f"https://t.me/{username}" if username else (info or {}).get("invite_link")}
         await self.store.set_setting("required_channel", cfg, uid)
+        if self.on_settings_changed:
+            self.on_settings_changed()
         await self.store.audit(uid, "channel.set", "setting", "required_channel", {"chat": chat})
         await self.channel_menu(cid)
 

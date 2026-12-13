@@ -164,6 +164,16 @@ class Store(ABC):
     async def list_user_payments(self, user_id: int, limit: int = 10) -> list[Intent]: ...
 
     @abstractmethod
+    async def page_user_payments(self, user_id: int, offset: int, limit: int) -> tuple[list[Intent], int]:
+        """One page of the user's payments (payer or recipient), newest first, and the total (capped at 1000)."""
+
+    @abstractmethod
+    async def settled_orders_to(self, payer_user_id: int, recipient_address_raw: str, asset: str,
+                                statuses: frozenset[str], limit: int = 2) -> list[Intent]:
+        """Top-level orders of this payer to this address in this asset that already have a matched transfer and
+        one of ``statuses``. ``limit`` 2 is enough to tell "exactly one" from "ambiguous"."""
+
+    @abstractmethod
     async def purge_operational(self, keep_days: int) -> None:
         """Delete old operational rows (update dedup, events, expired states, finished jobs). Never financial data."""
 
@@ -278,7 +288,7 @@ class Store(ABC):
     async def add_notifications(self, intent_id: str, items: list[tuple[str, int]]) -> None: ...
 
     @abstractmethod
-    async def due_notifications(self, now: float, limit: int) -> list[Notification]: ...
+    async def due_notifications(self, now: float, limit: int, lease: float = 60.0) -> list[Notification]: ...
 
     @abstractmethod
     async def mark_notification(self, notif_id: int, status: str, error: str | None, next_at: float | None) -> None: ...
