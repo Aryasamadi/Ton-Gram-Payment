@@ -109,7 +109,7 @@ T: dict[str, str] = {
     ("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری "
      "تلگرام:</b> {p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)\n<b>قوانین:</b> {p6}\n\n"
      "<blockquote>نام شما در رسید طرف مقابل نمایش داده می‌شود.</blockquote>"):
-        ("👤 <b>My profile</b>\n\n<b>Name in the bot:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>Telegram "
+        ("👤 <b>My profile</b>\n\n<b>Name in the bot:</b> {p0}\n<b>Telegram ID:</b> <code>{p1}</code>\n<b>Telegram "
          "username:</b> {p2}\n<b>Member since:</b> {p3}\n<b>Wallets:</b> {p4} ({p5} verified)\n<b>Terms:</b> {p6}\n\n"
          "<blockquote>Your name is shown on the other side's receipt.</blockquote>"),
     "👛 <b>کیف پول‌های من</b>":
@@ -489,7 +489,7 @@ T: dict[str, str] = {
      "<b>متن پیام (Comment):</b> <code>{p2}</code>\n<b>کد پیگیری:</b> <code>{p3}</code>\n<b>مهلت:</b> تا {p4}\n\n{p7}\n\n"
      "<blockquote>{p5}\nکارمزد را شبکهٔ TON می‌گیرد، نه ربات. پس از پرداخت، «بررسی وضعیت» را بزنید.</blockquote>"):
         ("🧾 <b>Ready to pay</b>\n\n<b>Amount:</b> <code>{p0}</code> {p6}\n<b>To address:</b>\n<code>{p1}</code>\n"
-         "<b>متن پیام (Comment):</b> <code>{p2}</code>\n<b>Tracking code:</b> <code>{p3}</code>\n<b>Deadline:</b> {p4}\n\n{p7}\n"
+         "<b>Comment:</b> <code>{p2}</code>\n<b>Tracking code:</b> <code>{p3}</code>\n<b>Deadline:</b> {p4}\n\n{p7}\n"
          "\n<blockquote>{p5}\nThe fee is taken by the TON network, not the bot. After paying, tap «Check "
          "status».</blockquote>"),
     ("<b>پرداخت با Money تلگرام:</b> دکمهٔ «💎 پرداخت با Money تلگرام» فرم ارسال را با آدرس و مبلغ آماده باز "
@@ -511,7 +511,7 @@ T: dict[str, str] = {
      "<blockquote>روی هر مقدار بزنید تا کپی شود. بدون Comment، پرداخت فقط وقتی به نام شما ثبت می‌شود که از کیف "
      "پول تأییدشدهٔ خودتان باشد.</blockquote>"):
         ("📋 <b>Manual payment with any TON wallet</b>\n\n<b>Address:</b>\n<code>{p0}</code>\n<b>Exact amount:</b> "
-         "<code>{p1}</code> {p4}\n<b>متن پیام (Comment):</b> <code>{p2}</code>\n\n<b>Transfer link:</b>\n<code>{p3}</code>\n\n"
+         "<code>{p1}</code> {p4}\n<b>Comment:</b> <code>{p2}</code>\n\n<b>Transfer link:</b>\n<code>{p3}</code>\n\n"
          "<blockquote>Tap any value to copy it. Without the comment, the payment is recorded under your name only if "
          "it comes from your own verified wallet.</blockquote>"),
     "<b>مبلغ:</b> <code>{p0}</code> {p1}":
