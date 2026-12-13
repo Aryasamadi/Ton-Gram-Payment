@@ -126,11 +126,13 @@ class Base(unittest.IsolatedAsyncioTestCase):
         await self.store.set_language(999, "fa")
 
     async def onboard(self, uid, name, lang="fa"):
-        """New user: /start, pick the language, choose a display name, accept the rules."""
+        """New user: /start, pick the language, accept the rules; the display name (v1.3.2: asked only when
+        paying or creating a link) is set from the profile page so later steps run without the name prompt."""
         await self.text(uid, "/start")
         await self.cb(uid, f"lg:set:{lang}")
-        await self.text(uid, name)
         await self.cb(uid, "t:ok")
+        await self.cb(uid, "u:name")
+        await self.text(uid, name)
 
     def upd(self, kind, body):
         self.uid += 1
@@ -496,23 +498,36 @@ class MicroPayVerifyTests(Base):
 class UxRedesignTests(Base):
     """v1.0.8 UX: onboarding gate, editable screens, pagination, confirmations, identity in history."""
 
-    async def test_link_visitor_must_name_and_accept_rules_then_payment_resumes(self):
+    async def test_link_visitor_accepts_rules_then_names_at_payment_and_resumes(self):
+        """v1.3.2: language, then rules; the name is asked only when the payment link is opened."""
         _, link = await self.make_receiver()
         await self.text(40, f"/start {link.code}")
         self.assertIn("Choose your language", self.api.last_text())  # step 0: language, link remembered
         await self.cb(40, "lg:set:fa")
-        self.assertIn("نام شما در ربات", self.api.last_text())
-        await self.text(40, "Reza")
         self.assertIn("قوانین استفاده", self.api.last_text())
+        self.assertNotIn("نام شما در ربات", self.api.last_text())
         await self.cb(40, "t:no")
         self.assertIn("پذیرفته نشد", self.api.last_text())
         await self.cb(40, "w:list")  # nothing works before accepting
         self.assertIn("قوانین استفاده", self.api.last_text())
         await self.cb(40, "t:ok")
+        self.assertIn("نام شما در ربات", self.api.last_text())  # the link needs a name: asked now
+        await self.text(40, "Reza")
         self.assertIn("Shop", self.api.last_text())  # the recipient card of the link opened at the start
         self.assertIn("pay:go:", json.dumps(self.api.sent[-1][2]))
         u = await self.store.get_user(40)
         self.assertEqual((u.display_name, bool(u.terms_accepted_at)), ("Reza", True))
+
+    async def test_no_name_needed_to_browse(self):
+        await self.text(51, "/start")
+        await self.cb(51, "lg:set:fa")
+        self.assertIn("این ربات چه می‌کند", " ".join(x[1] for x in self.api.sent[-3:]))
+        await self.cb(51, "t:ok")
+        await self.cb(51, "w:list")
+        self.assertIn("کیف پول", self.api.last_text())
+        self.assertIsNone((await self.store.get_user(51)).display_name)
+        await self.cb(51, "l:new")
+        self.assertIn("نام شما در ربات", self.api.last_text())
 
     async def test_buttons_edit_the_same_message(self):
         await self.onboard(41, "Mina")

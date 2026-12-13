@@ -86,12 +86,13 @@ def NEVER_SEED() -> str:
 
 # ------------------------------------------------------------------ onboarding
 def WELCOME() -> str:
-    return tr("👋 <b>به CrypTon Manage خوش آمدید</b>\n\n"
-               "پرداخت TON با <b>هویت قابل‌اثبات</b> برای هر دو طرف:\n"
-               "• دریافت‌کننده با آدرس تأییدشده لینک پرداخت می‌سازد.\n"
-               "• پرداخت‌کننده با نام خودش پرداخت می‌کند و هر دو رسید قابل رهگیری می‌گیرند.\n\n"
-               "<blockquote>ربات پولی نگه نمی‌دارد و کارمزدی نمی‌گیرد.</blockquote>\n"
-               "راهنمای کامل: /help")
+    return tr("👋 <b>به CrypTon Manage خوش آمدید</b>\n\n<b>این ربات چه می‌کند؟</b>\n"
+              "پرداخت ارز دیجیتال بین دو نفر در تلگرام را <b>قابل‌اثبات</b> می‌کند: دریافت‌کننده با کیف پول تأییدشدهٔ "
+              "خودش لینک پرداخت می‌سازد، پرداخت‌کننده با نام خودش پول را مستقیم به همان آدرس می‌فرستد و ربات پرداخت "
+              "را روی بلاکچین بررسی می‌کند و برای هر دو طرف رسید با کد رهگیری صادر می‌کند.\n"
+              "\n<b>ارزها:</b> TON، USDT روی شبکهٔ TON، TRX و USDT روی شبکهٔ ترون.\n"
+              "<blockquote>ربات پولی نگه نمی‌دارد، به کیف پول شما دسترسی ندارد و کارمزدی نمی‌گیرد؛ فقط شبکه کارمزد "
+              "می‌گیرد.</blockquote>\nراهنمای کامل: /help")
 
 def ASK_NAME() -> str:
     return tr("✍️ <b>نام شما در ربات</b>\n\n"
@@ -124,7 +125,7 @@ def TERMS_REJECTED() -> str:
 def ready_text(user: User) -> str:
     return (tr("✅ حساب شما آماده است، <b>{p0}</b>.\n\n• برای <b>دریافت پول</b>: اول کیف پول خود را تأیید کنید، سپس لینک پرداخت "
                "بسازید.\n• برای <b>پرداخت</b>: لینکی را که دریافت‌کننده داده باز کنید.",
-               p0=e(user.display_name)))
+               p0=e(user.display_name or user.tg_name)))
 
 
 def home_text(user: User) -> str:
@@ -138,7 +139,7 @@ def profile_text(user: User, wallets: list[Wallet]) -> str:
     return (tr("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>Telegram ID:</b> <code>{p1}</code>\n<b>نام کاربری تلگرام:</b> "
                "{p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)\n<b>قوانین:</b> {p6}\n\n<blockquote>نام شما در "
                "رسید طرف مقابل نمایش داده می‌شود.</blockquote>",
-               p0=e(user.display_name), p1=user.telegram_id, p2=uname, p3=day(user.registered_at), p4=len(wallets), p5=verified,
+               p0=e(user.display_name or "—"), p1=user.telegram_id, p2=uname, p3=day(user.registered_at), p4=len(wallets), p5=verified,
                p6=tr('✅ پذیرفته‌شده') if user.terms_accepted_at else tr('⛔️ پذیرفته‌نشده')))
 
 

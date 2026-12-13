@@ -162,21 +162,23 @@ class BotHandlers:
                                             ttl=3600)
             await self.show(cid, mid, LANG_PROMPT, self.lang_keyboard("lg:set"))
             return False
-        if user.registered and user.display_name and user.terms_accepted_at:
-            if not await self.channel_ok(user, cid, mid, resume):
-                return False
-            return True
-        data = {"resume": resume} if resume else {}
-        if not (user.registered and user.display_name):
-            _, old = await self.store.get_user_state(user.telegram_id)
-            if not resume and old.get("resume"):
-                data = {"resume": old["resume"]}
-            await self.store.set_user_state(user.telegram_id, "await_display_name", data, ttl=3600)
-            await self.show(cid, mid, T.ASK_NAME())
-            return False
-        if resume:
-            await self.store.set_user_state(user.telegram_id, "await_terms", data, ttl=3600)
+        # v1.3.2: no name is asked up front. Language and rules are enough to use the bot; the display name
+        # is asked only when it is needed (opening a payment link or creating one).
+        if user.terms_accepted_at:
+            return await self.channel_ok(user, cid, mid, resume)
+        _, old = await self.store.get_user_state(user.telegram_id)
+        keep = resume or old.get("resume")
+        await self.store.set_user_state(user.telegram_id, "await_terms", {"resume": keep} if keep else {}, ttl=3600)
         await self.show(cid, mid, T.TERMS(), kb([btn(tr("✅ قوانین را می‌پذیرم"), "t:ok")], [btn(tr("✖️ نمی‌پذیرم"), "t:no")]))
+        return False
+
+    async def need_name(self, user: User, cid: int, mid: int | None, resume: str) -> bool:
+        """True when the user already has a display name. Otherwise asks for it (once, at payment time)
+        and resumes ``resume`` (a payment link code or "newlink") after the name is saved."""
+        if user.display_name:
+            return True
+        await self.store.set_user_state(user.telegram_id, "await_display_name", {"resume": resume}, ttl=3600)
+        await self.show(cid, mid, T.ASK_NAME(), kb([btn(tr("✖️ انصراف"), "m:home")]))
         return False
 
     async def required_channel(self) -> dict[str, Any] | None:
@@ -224,14 +226,14 @@ class BotHandlers:
         await self.store.set_language(user.telegram_id, code)
         set_lang(code)
         user.language = code
-        if parts[1] == "chg" and user.registered and user.terms_accepted_at:
+        if parts[1] == "chg" and user.terms_accepted_at:
             await self.show(cid, mid, tr("✅ زبان ربات تغییر کرد."), kb(*home_rows()))
             return
         state, st = await self.store.get_user_state(user.telegram_id)
         resume = st.get("resume") if state == "await_language" else None
         if state == "await_language":
             await self.store.set_user_state(user.telegram_id, None)
-        if not user.registered:
+        if not user.terms_accepted_at:
             await self.show(cid, mid, T.WELCOME())
             mid = None
         if await self.gate(user, cid, mid, resume=resume):
@@ -246,12 +248,14 @@ class BotHandlers:
             return
         user = await self.store.register_user(user.telegram_id, text)
         await self.store.audit(user.telegram_id, "user.signin", "user", str(user.telegram_id), {"display_name": text})
-        if not user.terms_accepted_at:
-            await self.store.set_user_state(user.telegram_id, "await_terms", data, ttl=3600)
-            await self.send(cid, tr("✅ نام شما ثبت شد: <b>{p0}</b>", p0=T.e(text)))
-            await self.gate(user, cid)
-            return
         await self.store.set_user_state(user.telegram_id, None)
+        resume = data.get("resume")
+        if isinstance(resume, str) and LINK_RE.match(resume):
+            await self.open_link(user, cid, resume)
+            return
+        if resume == "newlink":
+            await self.new_link(user, cid, None)
+            return
         await self.send(cid, tr("✅ نام شما به <b>{p0}</b> تغییر کرد.", p0=T.e(text)), kb(back("m:home", tr("🏠 منوی اصلی"))))
 
     async def accept_terms(self, user: User, cid: int, mid: int | None) -> None:
@@ -289,7 +293,7 @@ class BotHandlers:
             state, data = await self.store.get_user_state(user.telegram_id)
             keep = {"resume": data["resume"]} if data.get("resume") and cmd != "/cancel" else None
             await self.store.set_user_state(user.telegram_id, None)
-            if keep and state in ("await_language", "await_display_name", "await_terms"):
+            if keep and state in ("await_language", "await_terms"):
                 await self.store.set_user_state(user.telegram_id, state, keep, ttl=3600)
             await self.command(cmd, arg.strip(), user, cid)
             return
@@ -297,10 +301,10 @@ class BotHandlers:
         if state and state.startswith("ad_") and self.admin:
             await self.admin.on_text(user, cid, text, state, data, m)
             return
+        if not await self.gate(user, cid):
+            return
         if state == "await_display_name":
             await self.set_display_name(user, cid, text, data)
-            return
-        if not await self.gate(user, cid):
             return
         if state == "await_amount":
             await self.amount_entered(user, cid, text, int(data["link_id"]))
@@ -320,7 +324,7 @@ class BotHandlers:
             return
         if cmd == "/cancel":
             # Telegram shows toasts only for button presses; a typed /cancel gets the main menu with a one-line note.
-            if user.registered and user.terms_accepted_at:
+            if user.terms_accepted_at:
                 await self.send(cid, tr("✖️ عملیات لغو شد.") + "\n\n" + T.home_text(user), kb(*home_rows()))
             else:
                 await self.send(cid, tr("✖️ عملیات لغو شد."))
@@ -328,8 +332,8 @@ class BotHandlers:
         if cmd == "/admin" and self.admin:
             await self.admin.open(user, cid)
             return
-        if cmd == "/start" and not (user.registered and user.terms_accepted_at):
-            if not user.registered and user.language:
+        if cmd == "/start" and not user.terms_accepted_at:
+            if user.language:
                 await self.send(cid, T.WELCOME())
             await self.gate(user, cid, resume=arg if LINK_RE.match(arg) else None)
             return
@@ -591,6 +595,8 @@ class BotHandlers:
             return
         await self.link_view(user, cid, mid, x.id)
     async def new_link(self, user: User, cid: int, mid: int | None) -> None:
+        if not await self.need_name(user, cid, mid, "newlink"):
+            return
         ws = await self.store.list_wallets(user.telegram_id)
         ok = [w for w in ws if w.status == "verified" or not self.s.require_verified_recipient]
         if not ok:
@@ -680,6 +686,8 @@ class BotHandlers:
         link = await self.store.get_link_by_code(code)
         if link is None or link.status != "active":
             await self.send(cid, tr("⛔️ این لینک پرداخت معتبر یا فعال نیست."), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        if link.owner_user_id != user.telegram_id and not await self.need_name(user, cid, None, code):
             return
         owner = await self.store.get_user(link.owner_user_id)
         w = await self.store.get_wallet(link.wallet_id)
@@ -840,10 +848,7 @@ class BotHandlers:
             await self.on_language(user, cid, mid, data)
             return
         if data == "t:ok":
-            if user.registered and user.display_name:
-                await self.accept_terms(user, cid, mid)
-            else:
-                await self.gate(user, cid, mid)
+            await self.accept_terms(user, cid, mid)
             return
         if data == "t:no":
             await self.store.audit(user.telegram_id, "user.terms_rejected", "user", str(user.telegram_id))
