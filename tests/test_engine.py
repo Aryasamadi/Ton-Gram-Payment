@@ -353,6 +353,21 @@ class ScannerScenarios(EngineBase):
         await self.eng.scan_account(self.recipient_addr)
         self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
 
+    # ---- v1.4.3 field case: wallet ownership micro-payment (sender == recipient)
+    async def test_self_transfer_is_not_an_anonymous_deposit(self):
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=self.recipient_addr, dst=self.recipient_addr, value=106_943_000, comment=None)))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertFalse([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value])
+        self.assertFalse([n for n in await self.all_notifs() if n.user_id == 2])
+
+    async def test_third_party_deposit_still_alerts(self):
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("third").raw, dst=self.recipient_addr, value=106_943_000)))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+        self.assertTrue([n for n in await self.all_notifs() if n.user_id == 2])
+
     async def test_tracking_code_paid_to_other_recipient_not_attributed(self):
         it = await self.new_intent()
         other = rand_addr("other-recipient").raw

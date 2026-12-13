@@ -158,6 +158,13 @@ class TronPaymentTests(TronBase):
         await self.cb(1, f"pay:st:{it.tracking_code}")
         self.assertIn("tronscan.org/#/transaction/" + tid, self.api.last_text())
 
+    async def test_trx_self_transfer_is_not_anonymous(self):
+        """v1.4.3: a transfer an address signs to itself (ownership proof) is never an anonymous deposit."""
+        addr, link = await self.tron_receiver()
+        self.tron.trx(addr, addr, 5 * TRX)
+        await self.engine.scan_account(addr)
+        self.assertFalse(any(x.status == "anonymous" for x in self.store.intents.values()))
+
     async def test_trx_without_memo_attributed_only_by_verified_identity(self):
         addr, link = await self.tron_receiver()
         it = await self.order(link)
