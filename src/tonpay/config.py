@@ -73,7 +73,7 @@ class Settings:
     max_amount_nano: int = 10_000 * 10 ** 9
     max_open_intents_per_user: int = 5
     require_verified_recipient: bool = True
-    allow_comment_only_confirmation: bool = False
+    allow_comment_only_confirmation: bool = True
     confirmation_quorum: int = 1
     # Unresolved widget verification is handed to an admin after this long (nothing is credited).
     report_review_after_seconds: int = 10800
@@ -254,7 +254,7 @@ class Settings:
             max_amount_nano=max_nano,
             max_open_intents_per_user=max_open_intents_per_user,
             require_verified_recipient=_bool(env.get("REQUIRE_VERIFIED_RECIPIENT"), True),
-            allow_comment_only_confirmation=_bool(env.get("ALLOW_COMMENT_ONLY_CONFIRMATION"), False),
+            allow_comment_only_confirmation=_bool(env.get("ALLOW_COMMENT_ONLY_CONFIRMATION"), True),
             confirmation_quorum=quorum,
             report_review_after_seconds=review_after,
             deferred_wait_seconds=deferred_wait,

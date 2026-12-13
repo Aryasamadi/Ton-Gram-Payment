@@ -835,6 +835,26 @@ class BotHandlers:
                            [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")],
                            back("pm:list", tr("‹ تاریخچهٔ پرداخت‌ها"))))
 
+    async def show_details(self, user: User, cid: int, code: str) -> None:
+        """v1.6.0: «Details» under a payment message: a NEW message with the full payment and the transaction on the
+        explorer and in Tonkeeper. Only the payer or the recipient of that payment can open it."""
+        it = await self.store.get_intent_by_tracking(code) if TRACKING_RE.match(code) else None
+        if it is None or user.telegram_id not in (it.payer_user_id, it.recipient_user_id):
+            await self.notice(cid, tr("پرداختی با این کد برای شما یافت نشد."))
+            return
+        payer = await self.store.get_user(it.payer_user_id) if it.payer_user_id else None
+        rows = []
+        url = T.explorer_url(it, self.s)
+        if url:
+            rows.append([btn(tr("🔍 مشاهده در اکسپلورر"), url=url)])
+        tk = T.tonkeeper_tx_url(it)
+        if tk:
+            rows.append([btn(tr("💎 مشاهده در Tonkeeper"), url=tk)])
+        body = T.receipt(it, for_recipient=user.telegram_id == it.recipient_user_id,
+                         explorer_tx_url=T.explorer_for(it, self.s), payer=payer)
+        await self.send(cid, body, kb(*rows) if rows else None)
+        await self.notice(cid, tr("جزئیات فرستاده شد."), alert=False)
+
     async def show_status(self, user: User, cid: int, mid: int | None, code: str, back_to: str | None = None) -> None:
         it = await self.store.get_intent_by_tracking(code) if TRACKING_RE.match(code) else None
         if it is None or user.telegram_id not in (it.payer_user_id, it.recipient_user_id):
@@ -1088,6 +1108,8 @@ class BotHandlers:
             await self.show_external(user, cid, mid, parts[2])
         elif parts[:2] == ["pay", "st"]:
             await self.show_status(user, cid, mid, parts[2])
+        elif parts[:2] == ["pay", "dt"]:
+            await self.show_details(user, cid, parts[2])
         elif parts[:2] == ["pm", "list"]:
             await self.payments(user, cid, mid, page)
         elif data == "pm:find":

@@ -32,7 +32,10 @@ def h64(seed: str | None = None) -> str:
 def settings(**over: Any) -> Settings:
     base = dict(bot_token="123456789:" + "A" * 35, bot_id=123456789, database_url="postgresql://x",
                 master_key=base64.b64encode(b"k" * 32).decode(), master_key_id="k1",
-                admin_ids=frozenset({999}), mode="polling")
+                admin_ids=frozenset({999}), mode="polling",
+                # Scenario tests check the review path explicitly; the production default (v1.6.0) is True and is
+                # covered by the "automatic confirmation" tests, which opt in.
+                allow_comment_only_confirmation=False)
     base.update(over)
     return Settings(**base)  # type: ignore[arg-type]
 

@@ -211,10 +211,14 @@ class PaymentFlowTests(Base):
         self.assertEqual(len(recv_msgs), 1)
         for body in (payer_msgs[0], recv_msgs[0]):
             self.assertIn(it.tracking_code, body)
-            self.assertIn(payer_wallet.friendly(bounceable=False), body)
+            self.assertIn("Payer1", body)                            # v1.6.0: short message: who, code, amount
             self.assertNotIn(mh, body, "msg_hash must not be shown as tx_hash")
-        self.assertIn("اثبات‌شده توسط تلگرام", recv_msgs[0])
-        self.assertIn("tonviewer.com/transaction/" + rtx.hash_hex, buttons)
+        self.assertIn("pay:dt:" + it.tracking_code, buttons)            # «Details» glass button
+        await self.cb(2, "pay:dt:" + it.tracking_code)                    # full details on demand
+        det, det_mk = self.api.sent[-1][1], json.dumps(self.api.sent[-1][2])
+        self.assertIn(payer_wallet.friendly(bounceable=False), det)
+        self.assertIn("اثبات‌شده توسط تلگرام", det)
+        self.assertIn("tonviewer.com/transaction/" + rtx.hash_hex, det_mk)
         self.assertTrue(any(e[2].find('"s":"confirmed"') >= 0 for e in self.api.edits))
 
     async def test_recipient_blocked_bot_is_recorded(self):
@@ -897,7 +901,11 @@ class UxRedesignTests(Base):
         notifier = Notifier(self.api, self.store, self.s, clock=self.clock)
         n0 = len(self.api.sent)
         await notifier.deliver(Notification(1, it.id, 1, "payer_receipt"))
-        self.assertIn("tonviewer.com/transaction/", json.dumps(self.api.sent[n0][2]))
+        self.assertIn("pay:dt:" + it.tracking_code, json.dumps(self.api.sent[n0][2]))  # v1.6.0: «Details»
+        await self.cb(1, "pay:dt:" + it.tracking_code)
+        mk2 = json.dumps(self.api.sent[-1][2])
+        self.assertIn("tonviewer.com/transaction/" + "ab" * 32, mk2)
+        self.assertIn("tonkeeper.com/transaction/" + "ab" * 32, mk2)
 
     async def test_amounts_below_point_one_are_refused(self):
         """v1.3.2: no link or payment below 0.1 of its currency (0.01 and smaller are not possible)."""
@@ -958,8 +966,9 @@ class UxRedesignTests(Base):
         await self.cb(2, "pm:list")
         self.assertIn("Payer1", self.api.last_text())  # recipient sees the payer's chosen name
 
-    async def test_no_comment_from_unverified_wallet_is_linked_for_review_never_confirmed(self):
+    async def test_no_comment_exact_amount_from_unknown_wallet_is_confirmed_automatically(self):
         addr, link = await self.make_receiver()
+        self.engine.s = replace(self.engine.s, allow_comment_only_confirmation=True)  # v1.6.0 default
         await self.text(1, f"/start {link.code}")
         await self.cb(1, f"pay:go:{link.id}")
         await self.store.save_cursor(Cursor(addr.raw, 0, None, min_utime=0))
@@ -967,15 +976,16 @@ class UxRedesignTests(Base):
                           in_msg=msg(src=rand_addr("stranger").raw, dst=addr.raw, value=TON, comment=None)))
         await self.engine.scan_account(addr.raw)
         it = [x for x in self.store.intents.values() if x.payer_user_id == 1][0]
-        # v1.4.1: the only open order, exact amount -> linked to the known payer for review, never auto-confirmed
+        # v1.6.0: the only open order, exact amount -> confirmed automatically for the known payer
         x = await self.store.get_intent(it.id)
-        self.assertEqual(x.status, S.MANUAL_REVIEW.value)
+        self.assertEqual(x.status, S.CONFIRMED.value)
         self.assertIsNotNone(x.matched_tx_hash)
         self.assertFalse(any(y.status == S.ANONYMOUS.value for y in self.store.intents.values()))
 
     async def test_recipient_sees_known_payer_when_comment_is_a_name(self):
         """v1.4.1 field case: Comment held the payer's name; the recipient must see who paid, not 'anonymous'."""
         addr, link = await self.make_receiver()
+        self.engine.s = replace(self.engine.s, allow_comment_only_confirmation=True)  # v1.6.0 default
         await self.text(1, f"/start {link.code}")
         await self.cb(1, f"pay:go:{link.id}")
         await self.store.save_cursor(Cursor(addr.raw, 0, None, min_utime=0))
@@ -988,11 +998,33 @@ class UxRedesignTests(Base):
         self.assertEqual(len(to_recv), 1)
         msg2 = to_recv[0]
         self.assertNotIn("ناشناس", msg2)
-        self.assertTrue(msg2.startswith("⏳"))
-        self.assertIn("در انتظار بررسی مدیر", msg2)
+        self.assertTrue(msg2.startswith("✅"))               # v1.6.0: confirmed automatically
         self.assertIn("<code>1</code>", msg2)            # Telegram ID of the payer
-        self.assertIn("Payer1", msg2)                    # name in the bot / Telegram name
+        self.assertIn("Payer1", msg2)                    # name in the bot
+        self.assertIn("pay:dt:", json.dumps([m for c, _, m in self.api.sent[n0:] if c == 2]))  # «Details» button
         self.assertTrue(any(c == 1 for c, _, _ in self.api.sent[n0:]))  # payer is told too
+
+    async def test_details_button_sends_full_payment_with_explorer_and_tonkeeper(self):
+        """v1.6.0: «Details» under the short message opens a NEW message with everything and both links."""
+        addr, link = await self.make_receiver()
+        self.engine.s = replace(self.engine.s, allow_comment_only_confirmation=True)  # v1.6.0 default
+        await self.text(1, f"/start {link.code}")
+        await self.cb(1, f"pay:go:{link.id}")
+        await self.store.save_cursor(Cursor(addr.raw, 0, None, min_utime=0))
+        it = [x for x in self.store.intents.values() if x.payer_user_id == 1][-1]
+        t = tx(account=addr.raw, utime=int(self.clock()), in_msg=msg(src=rand_addr("dt").raw, dst=addr.raw, value=TON,
+                                                                        comment=it.comment))
+        self.chain.add(t)
+        await self.engine.scan_account(addr.raw)
+        n0 = len(self.api.sent)
+        await self.cb(2, f"pay:dt:{it.tracking_code}")
+        self.assertEqual(len(self.api.sent), n0 + 1)                 # a new message, not an edit
+        body, mk = self.api.sent[-1][1], json.dumps(self.api.sent[-1][2])
+        self.assertIn(t.hash_hex, body)
+        self.assertIn("tonviewer.com/transaction/" + t.hash_hex, mk)
+        self.assertIn("tonkeeper.com/transaction/" + t.hash_hex, mk)
+        await self.cb(3, f"pay:dt:{it.tracking_code}")               # a stranger cannot read it
+        self.assertEqual(len(self.api.sent), n0 + 1)
 
 
 class WebhookTests(unittest.IsolatedAsyncioTestCase):
