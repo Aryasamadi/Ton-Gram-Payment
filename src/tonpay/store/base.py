@@ -163,6 +163,10 @@ class Store(ABC):
     @abstractmethod
     async def list_user_payments(self, user_id: int, limit: int = 10) -> list[Intent]: ...
 
+    @abstractmethod
+    async def purge_operational(self, keep_days: int) -> None:
+        """Delete old operational rows (update dedup, events, expired states, finished jobs). Never financial data."""
+
     # ---- support tickets (/man, v1.3.2)
     @abstractmethod
     async def open_ticket(self, user_id: int, body: str) -> Ticket | None:

@@ -370,6 +370,13 @@ class MemoryStore(Store):
         out = [x for x in self.intents.values() if user_id in (x.payer_user_id, x.recipient_user_id)]
         return [_c(x) for x in sorted(out, key=lambda i: -i.created_at)[:limit]]
 
+    async def purge_operational(self, keep_days: int) -> None:
+        async with self.lock:
+            now = self.clock()
+            self.states = {k: v for k, v in self.states.items() if v[2] >= now}
+            cut = now - keep_days * 86400
+            self.sys_events = [e for e in self.sys_events if float(e.get("at", now)) >= cut]
+
     # ---- support tickets (/man)
     async def open_ticket(self, user_id: int, body: str) -> Ticket | None:
         async with self.lock:

@@ -24,6 +24,20 @@ class PgConstraintTests(unittest.IsolatedAsyncioTestCase):
         return await self.store.create_intent(Intent("", code, code, 2, "0:" + "1" * 64, 10 ** 9, status,
                                                      payer_user_id=1, expires_at=2e9), actor="test")
 
+    async def test_retention_purges_only_operational_rows(self):
+        """v1.3.2: the daily purge removes old update-dedup rows and expired states, never payments."""
+        it = await self._intent()
+        await self.store.pool.execute(
+            "INSERT INTO webhook_events(update_id, kind, status, received_at) VALUES (1, 'message', 'done', now() - interval '30 days')")
+        await self.store.pool.execute(
+            "INSERT INTO webhook_events(update_id, kind, status, received_at) VALUES (2, 'message', 'done', now())")
+        await self.store.set_user_state(1, "await_amount", {}, ttl=-10)
+        await asyncio.gather(self.store.purge_operational(90), self.store.purge_operational(90))  # concurrent: safe
+        ids = [r["update_id"] for r in await self.store.pool.fetch("SELECT update_id FROM webhook_events")]
+        self.assertEqual(ids, [2])
+        self.assertEqual(await self.store.pool.fetchval("SELECT count(*) FROM user_states"), 0)
+        self.assertIsNotNone(await self.store.get_intent(it.id))
+
     async def test_one_open_ticket_per_user_under_race(self):
         """v1.3.2: the partial unique index keeps one open /man ticket per user, even for parallel inserts."""
         res = await asyncio.gather(*(self.store.open_ticket(1, f"question {i}") for i in range(8)))

@@ -505,6 +505,13 @@ class PgStore(Store):
                ORDER BY created_at DESC LIMIT $2""", user_id, limit)
         return [_intent(r) for r in rows]
 
+    async def purge_operational(self, keep_days: int) -> None:
+        async with self.pool.acquire() as c, c.transaction():
+            # one purge at a time across all workers; a second caller simply skips
+            if not await c.fetchval("SELECT pg_try_advisory_xact_lock(727002)"):
+                return
+            await c.execute("SELECT tonpay_purge_operational($1)", keep_days)
+
     # ---- support tickets (/man)
     async def open_ticket(self, user_id: int, body: str) -> Ticket | None:
         # The partial unique index allows one open ticket per user; a race loses cleanly (no row returned).
