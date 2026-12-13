@@ -685,7 +685,9 @@ class UxRedesignTests(Base):
         for q in (it.tracking_code, "Shop", "Payer1", "2", "1"):
             await self.cb(70, "pm:find")
             await self.text(70, q)
-            self.assertNotIn(it.tracking_code, json.dumps(self.api.sent[-1][2]) + self.api.last_text(), q)
+            # the query itself is echoed in the header; no result button and no "found" line may appear
+            self.assertNotIn("pay:st:", json.dumps(self.api.sent[-1][2]), q)
+            self.assertIn("پیدا نشد", self.api.last_text(), q)
         self.assertEqual(await self.store.search_user_payments(70, "%"), [])
 
     async def test_paid_receipt_has_explorer_button(self):
