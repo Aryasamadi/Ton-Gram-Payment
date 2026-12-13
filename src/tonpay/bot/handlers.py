@@ -11,6 +11,7 @@ import asyncio
 import contextvars
 import json
 import logging
+import calendar
 import re
 from decimal import Decimal
 import time
@@ -28,6 +29,7 @@ from ..services.micropay import MicroPayVerifier
 from ..services.wallet_verify import WalletVerifier
 from ..store.base import DuplicateError, Store
 from ..services.prices import fmt_usd
+from ..services.report import build_report, income_caption
 from ..store.models import Cursor, Intent, PaymentLink, User
 from ..telegram.client import BotApi, TelegramError
 from ..telegram.widgets import CHECKOUT_HTML, SIGN_HTML
@@ -41,6 +43,23 @@ log = logging.getLogger(__name__)
 # v1.7.0: USD prices of links, in cents ($1 .. $1,000,000).
 MIN_USD_CENTS, MAX_USD_CENTS = 100, 100_000_000
 _USD_RE = re.compile(r"^\s*(?:\$\s*([0-9]{1,7}(?:[.][0-9]{1,2})?)|([0-9]{1,7}(?:[.][0-9]{1,2})?)\s*(?:\$|usd|USD|دلار))\s*$")
+
+
+_DATE_RE = re.compile(r"^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*(?:تا|to|до|إلى|-|–|\s)\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$")
+
+
+def parse_date_range(text: str) -> tuple[float, float] | None:
+    """«2026-01-01 2026-03-31» (or with «تا» / «to» between) -> [start of first day, end of last day) in UTC."""
+    t = text.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    m = _DATE_RE.match(t)
+    if not m:
+        return None
+    try:
+        a = calendar.timegm(time.strptime("-".join(m.group(1, 2, 3)), "%Y-%m-%d"))
+        b = calendar.timegm(time.strptime("-".join(m.group(4, 5, 6)), "%Y-%m-%d")) + 86400
+    except ValueError:
+        return None
+    return (a, b) if a < b and b - a <= 3660 * 86400 else None
 
 
 def parse_usd_cents(text: str) -> int | None:
@@ -85,6 +104,7 @@ class BotHandlers:
         self.micropay = MicroPayVerifier(store, verifier.pool, settings, clock=clock, tron=engine.tron)
         self.check_limiter = RateLimiter(capacity=6, refill_per_second=1 / 10)
         self.search_limiter = RateLimiter(capacity=10, refill_per_second=1 / 6)
+        self.report_limiter = RateLimiter(capacity=3, refill_per_second=1 / 60)
         self.ticket_limiter = RateLimiter(capacity=3, refill_per_second=1 / 600)  # at most ~6 messages per hour
 
     # ------------------------------------------------------------------ entry
@@ -340,6 +360,8 @@ class BotHandlers:
             await self.amount_entered(user, cid, text, int(data["link_id"]))
         elif state == "await_ticket":
             await self.ticket_text(user, cid, text)
+        elif state == "await_report_range":
+            await self.report_range_entered(user, cid, text)
         elif state == "await_pm_search":
             await self.payment_search(user, cid, text)
         elif state == "await_wallet_address":
@@ -939,9 +961,53 @@ class BotHandlers:
         if query:
             rows.append([btn(tr("🔎 جستجوی دیگر"), "pm:find"), btn(tr("✖️ پاک کردن جستجو"), "pm:list")])
         elif items:
-            rows.append([btn(tr("🔎 جستجوی پرداخت"), "pm:find")])
+            rows.append([btn(tr("🔎 جستجوی پرداخت"), "pm:find"), btn(tr("📊 گزارش Excel"), "rp:menu")])
         rows.append(back())
         await self.show(cid, mid, T.payments_text(lines, page, pages, query), kb(*rows))
+
+    # ------------------------------------------------------------------ v1.7.0: Excel report
+    async def report_menu(self, user: User, cid: int, mid: int | None) -> None:
+        await self.show(cid, mid, T.REPORT_MENU(), kb(
+            [btn(tr("۷ روز اخیر"), "rp:d:7"), btn(tr("۳۰ روز اخیر"), "rp:d:30")],
+            [btn(tr("۹۰ روز اخیر"), "rp:d:90"), btn(tr("امسال"), "rp:y")],
+            [btn(tr("همه"), "rp:all"), btn(tr("📅 بازهٔ دلخواه"), "rp:range")],
+            back("pm:list", tr("‹ تاریخچهٔ پرداختها"))))
+
+    async def send_report(self, user: User, cid: int, since: float, until: float) -> None:
+        if not self.report_limiter.allow(user.telegram_id):
+            await self.notice(cid, tr("⏳ تعداد درخواستها زیاد است؛ کمی بعد تلاش کنید."))
+            return
+        data, n, income = await build_report(self.store, user.telegram_id, since, until)
+        if n == 0:
+            await self.notice(cid, tr("در این بازه پرداختی نیست."))
+            return
+        name = f"payments-{time.strftime('%Y%m%d', time.gmtime(since))}-{time.strftime('%Y%m%d', time.gmtime(until))}.xlsx"
+        await self.api.send_document(cid, name, data, caption=income_caption(n, income))
+        await self.store.audit(user.telegram_id, "report.export", "user", str(user.telegram_id), {"rows": n})
+        log.info("report sent", extra={"ctx": {"user": user.telegram_id, "rows": n}})
+
+    async def report_route(self, user: User, cid: int, mid: int | None, parts: list[str]) -> None:
+        now = self.clock()
+        if parts[1] == "menu":
+            await self.report_menu(user, cid, mid)
+        elif parts[1] == "d" and len(parts) > 2 and parts[2] in ("7", "30", "90"):
+            await self.send_report(user, cid, now - int(parts[2]) * 86400, now + 1)
+        elif parts[1] == "y":
+            y = time.gmtime(now).tm_year
+            await self.send_report(user, cid, calendar.timegm((y, 1, 1, 0, 0, 0)), now + 1)
+        elif parts[1] == "all":
+            await self.send_report(user, cid, 0, now + 1)
+        elif parts[1] == "range":
+            await self.store.set_user_state(user.telegram_id, "await_report_range", {}, ttl=900)
+            await self.show(cid, mid, T.REPORT_RANGE_PROMPT(), kb(back("rp:menu", tr("✖️ انصراف"))))
+
+    async def report_range_entered(self, user: User, cid: int, text: str) -> None:
+        rng = parse_date_range(text)
+        if rng is None:
+            await self.send(cid, T.REPORT_RANGE_INVALID())
+            return
+        await self.store.set_user_state(user.telegram_id, None)
+        await self.send_report(user, cid, rng[0], rng[1])
 
     # ------------------------------------------------------------------ /man (contact the admins), v1.3.2
     async def contact_admin(self, user: User, cid: int, mid: int | None) -> None:
@@ -1144,6 +1210,8 @@ class BotHandlers:
             await self.show_details(user, cid, parts[2])
         elif parts[:2] == ["pm", "list"]:
             await self.payments(user, cid, mid, page)
+        elif parts[0] == "rp" and len(parts) > 1:
+            await self.report_route(user, cid, mid, parts)
         elif data == "pm:find":
             await self.ask_payment_search(user, cid, mid)
         elif parts[:2] == ["pm", "q"]:

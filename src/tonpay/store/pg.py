@@ -835,6 +835,13 @@ class PgStore(Store):
             "SELECT code FROM pending_links WHERE telegram_id=$1 AND created_at > now() - make_interval(secs => $2)",
             telegram_id, float(max_age))
 
+    async def user_report_rows(self, user_id: int, since: float, until: float, limit: int = 20000) -> list[Intent]:
+        rows = await self.pool.fetch(
+            """SELECT * FROM payment_intents WHERE (recipient_user_id=$1 OR payer_user_id=$1) AND parent_id IS NULL
+               AND created_at >= $2 AND created_at < $3 ORDER BY created_at LIMIT $4""",
+            user_id, dt(since), dt(until), limit)
+        return [_intent(r) for r in rows]
+
     async def set_usd_rate(self, intent_id: str, rate: str) -> None:
         """Store the USD rate of the confirmation moment once; it never changes afterwards."""
         await self.pool.execute("UPDATE payment_intents SET usd_rate=$2 WHERE id=$1 AND usd_rate IS NULL",

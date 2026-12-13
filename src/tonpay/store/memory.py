@@ -670,6 +670,11 @@ class MemoryStore(Store):
         v = self.__dict__.get("pending_links", {}).get(telegram_id)
         return v[0] if v and self.clock() - v[1] < max_age else None
 
+    async def user_report_rows(self, user_id: int, since: float, until: float, limit: int = 20000) -> list[Intent]:
+        out = sorted((x for x in self.intents.values() if user_id in (x.recipient_user_id, x.payer_user_id)
+                      and x.parent_id is None and since <= x.created_at < until), key=lambda i: i.created_at)
+        return [_c(x) for x in out[:limit]]
+
     async def set_usd_rate(self, intent_id: str, rate: str) -> None:
         async with self.lock:
             it = self.intents.get(intent_id)
