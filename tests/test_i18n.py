@@ -89,7 +89,7 @@ class LanguageFlowTests(Base):
         await self.text(62, "/wallets")
         self.assertIn("Мои кошельки", self.api.last_text())
         await self.text(62, "/help")
-        self.assertIn("Руководство CrypTon Manage", self.api.last_text())
+        self.assertIn("Справка CrypTon Manage", self.api.last_text())
         await self.cb(62, "lg:chg:ar")
         await self.text(62, "/payments")
         self.assertIn("سجل المدفوعات", self.api.last_text())

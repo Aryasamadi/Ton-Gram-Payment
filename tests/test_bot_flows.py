@@ -702,7 +702,7 @@ class UxRedesignTests(Base):
     async def test_no_name_needed_to_browse(self):
         await self.text(51, "/start")
         await self.cb(51, "lg:set:fa")
-        self.assertIn("این ربات چه می‌کند", " ".join(x[1] for x in self.api.sent[-3:]))
+        self.assertIn("مدیریت دارایی و پرداخت", " ".join(x[1] for x in self.api.sent[-3:]))
         await self.cb(51, "t:ok")
         await self.cb(51, "w:list")
         self.assertIn("کیف پول", self.api.last_text())
@@ -763,7 +763,7 @@ class UxRedesignTests(Base):
     async def test_help_is_command_only_and_within_limit(self):
         await self.text(43, "/help")
         body = self.api.last_text()
-        self.assertIn("هدف ربات", body)
+        self.assertIn("امکانات", body)
         self.assertIn("CrypTon Manage", body)
         self.assertLess(len(body.encode("utf-16-le")) // 2, 4096)
         self.assertNotIn("m:help", json.dumps([m for _, _, m in self.api.sent]))
