@@ -32,6 +32,8 @@ from .tron_engine import TronPayments
 from .verifier import Expected, Outcome, Verdict, consistent, evaluate_incoming, evaluate_sender
 
 log = logging.getLogger(__name__)
+# status_reason prefix of a transfer linked to its single open order for review (no tracking code in the comment)
+LINKED_FOR_REVIEW = "linked_for_review"
 MSG_HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 # Durable job that re-reads one recipient transaction the scanner could not settle on first sight.
 # ref = "<intent_id or ->|<account_raw>|<tx_hash>"; both stores deduplicate open jobs by (kind, ref).
@@ -521,6 +523,30 @@ class PaymentEngine:
                 candidates += [x for x in await self.store.open_intents_for(owner, account_raw) if x.asset == tx.asset]
             if len(candidates) == 1:
                 it, by_wallet = candidates[0], True
+        if it is None and not (comment and TRACKING_RE.match(comment)):
+            # v1.4.1: a payment that clearly belongs to a known order must not be lost as "anonymous" just because
+            # the payer typed something else in the comment (field case: the payer wrote their own name instead
+            # of the tracking code). If exactly ONE open order to this address in this asset exists for exactly
+            # this amount, the transfer is linked to that order for MANUAL REVIEW: it is never auto-confirmed by
+            # amount or time (an admin approves it), but the payer's bot identity is kept on the record and both
+            # sides see who it was. Ambiguous cases stay anonymous.
+            linked = await self._link_for_review(tx, account_raw, m.value_nano)
+            if linked is not None:
+                # Full on-chain checks (finality, destination, asset, execution, exact amount) WITHOUT the comment:
+                # only a transfer that would have confirmed the order with the right comment is linked.
+                full = evaluate_incoming(tx, Expected(linked.recipient_address_raw, linked.amount_nano, None,
+                                                      asset=linked.asset))
+                if full.outcome == Outcome.CONFIRMED:
+                    note = (f"{LINKED_FOR_REVIEW}: comment {comment!r} is not the tracking code {linked.tracking_code}"
+                            if comment else f"{LINKED_FOR_REVIEW}: no comment (expected {linked.tracking_code})")
+                    await self.store.apply_verdict(
+                        linked.id, tx,
+                        Verdict(Outcome.COMMENT_MISMATCH,
+                                f"{note}; exact amount, the only open order to this address: linked for admin review",
+                                full.received_nano, full.sender_raw),
+                        attested=False, allow_comment_only=False, actor="scanner", admin_ids=self.s.admin_ids, now=now,
+                        bind_review_tx=True)
+                    return "done"
         if it is None:
             reason = "no comment" if not comment else ("unknown tracking code" if comment and TRACKING_RE.match(comment)
                                                        else "comment is not a tracking code")
@@ -562,6 +588,20 @@ class PaymentEngine:
                                        actor="scanner", admin_ids=self.s.admin_ids, now=now,
                                        wallet_verified=wallet_verified)
         return "done"
+
+    async def _link_for_review(self, tx: ChainTx, account_raw: str, value: int | None) -> Intent | None:
+        """The single open order this transfer obviously belongs to, or None. Exact amount, same asset, same
+        recipient address, and no other open order to that address in that asset (so nothing is guessed)."""
+        if not value or value <= 0:
+            return None
+        open_ = await self.store.open_intents_to_account(account_raw, tx.asset, limit=3)
+        if len(open_) != 1:
+            return None
+        it = open_[0]
+        # the transfer must come after the order was created (a little clock skew allowed) and match the amount exactly
+        if it.amount_nano != value or tx.utime < int(it.created_at) - 60:
+            return None
+        return it
 
     async def match_deferred_tx(self, ref: str, since: float) -> JobOutcome:
         """Job: re-read one deferred recipient transaction and settle it (record, attribute or review)."""

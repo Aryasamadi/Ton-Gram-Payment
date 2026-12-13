@@ -32,7 +32,8 @@ def audience(items: list[tuple[str, str]], intent: Intent, admin_ids: frozenset[
 
 
 def plan_apply(intent: Intent, existing: StoredTx | None, tx: ChainTx | None, verdict: Verdict, *,
-               attested: bool, allow_comment_only: bool, wallet_verified: bool = False) -> Plan:
+               attested: bool, allow_comment_only: bool, wallet_verified: bool = False,
+               bind_review_tx: bool = False) -> Plan:
     if tx is not None and existing is not None:
         if existing.intent_id is not None and existing.intent_id != intent.id:
             return Plan("conflict", None, f"tx already attributed to payment {existing.intent_id}")
@@ -47,7 +48,8 @@ def plan_apply(intent: Intent, existing: StoredTx | None, tx: ChainTx | None, ve
                 return Plan("upgrade", None, "identity upgraded to telegram_attested", upgrade_to=target)
             return Plan("noop", None, "evidence already recorded")
     d = decide(intent.status, intent.matched_tx_hash is not None, verdict, attested=attested,
-               allow_comment_only=allow_comment_only, tx_present=tx is not None, wallet_verified=wallet_verified)
+               allow_comment_only=allow_comment_only, tx_present=tx is not None, wallet_verified=wallet_verified,
+               bind_review_tx=bind_review_tx)
     if d.child_duplicate:
         return Plan("child", d, d.reason)
     return Plan("apply", d, d.reason)

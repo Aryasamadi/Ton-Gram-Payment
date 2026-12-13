@@ -10,13 +10,14 @@ from ..bot import texts as T
 from ..bot.keyboards import btn, kb
 from ..config import Settings
 from ..i18n import set_lang, tr
-from ..payments.engine import PaymentEngine
+from ..payments.engine import LINKED_FOR_REVIEW, PaymentEngine
 from ..payments.states import label
 from ..store.base import Store
 from ..store.models import Intent, Notification
 from ..telegram.client import BotApi, TelegramError
 
 log = logging.getLogger(__name__)
+
 MAX_ATTEMPTS = 8
 
 
@@ -98,6 +99,10 @@ class Notifier:
                     "تلگرام).\n") + body)
         elif it.status == "duplicate":
             body = tr("♻️ <b>پرداخت تکراری شناسایی شد</b> — سفارش دوباره تأیید نمی‌شود.\n") + body
+        elif it.status == "manual_review" and (it.status_reason or "").startswith(LINKED_FOR_REVIEW):
+            # v1.4.1: the transfer arrived for exactly this order but without the tracking code in the comment.
+            body = (tr("🔎 <b>پرداخت رسید و به این سفارش وصل شد، اما در Comment کد پیگیری نبود.</b> مدیریت آن را بررسی و "
+                       "تأیید می‌کند؛ نیازی به پرداخت دوباره نیست.\n") + body)
         url = T.explorer_url(it, self.s)
         markup = kb([btn(tr("🔍 مشاهدهٔ تراکنش در اکسپلورر"), url=url)]) if url else None
         await self.api.send_message(n.user_id, body, reply_markup=markup)

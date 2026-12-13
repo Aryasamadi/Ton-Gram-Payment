@@ -954,7 +954,7 @@ class UxRedesignTests(Base):
         await self.cb(2, "pm:list")
         self.assertIn("Payer1", self.api.last_text())  # recipient sees the payer's chosen name
 
-    async def test_no_comment_from_unverified_wallet_stays_anonymous(self):
+    async def test_no_comment_from_unverified_wallet_is_linked_for_review_never_confirmed(self):
         addr, link = await self.make_receiver()
         await self.text(1, f"/start {link.code}")
         await self.cb(1, f"pay:go:{link.id}")
@@ -963,8 +963,31 @@ class UxRedesignTests(Base):
                           in_msg=msg(src=rand_addr("stranger").raw, dst=addr.raw, value=TON, comment=None)))
         await self.engine.scan_account(addr.raw)
         it = [x for x in self.store.intents.values() if x.payer_user_id == 1][0]
-        self.assertNotEqual((await self.store.get_intent(it.id)).status, S.CONFIRMED.value)
-        self.assertTrue(any(x.status == S.ANONYMOUS.value for x in self.store.intents.values()))
+        # v1.4.1: the only open order, exact amount -> linked to the known payer for review, never auto-confirmed
+        x = await self.store.get_intent(it.id)
+        self.assertEqual(x.status, S.MANUAL_REVIEW.value)
+        self.assertIsNotNone(x.matched_tx_hash)
+        self.assertFalse(any(y.status == S.ANONYMOUS.value for y in self.store.intents.values()))
+
+    async def test_recipient_sees_known_payer_when_comment_is_a_name(self):
+        """v1.4.1 field case: Comment held the payer's name; the recipient must see who paid, not 'anonymous'."""
+        addr, link = await self.make_receiver()
+        await self.text(1, f"/start {link.code}")
+        await self.cb(1, f"pay:go:{link.id}")
+        await self.store.save_cursor(Cursor(addr.raw, 0, None, min_utime=0))
+        self.chain.add(tx(account=addr.raw, utime=int(self.clock()),
+                          in_msg=msg(src=rand_addr("tgw").raw, dst=addr.raw, value=TON, comment="AriaSamadi")))
+        await self.engine.scan_account(addr.raw)
+        n0 = len(self.api.sent)
+        await Notifier(self.api, self.store, self.s, clock=self.clock).run_once()
+        to_recv = [t for c, t, _ in self.api.sent[n0:] if c == 2]
+        self.assertEqual(len(to_recv), 1)
+        msg2 = to_recv[0]
+        self.assertNotIn("ناشناس", msg2)
+        self.assertIn("به این سفارش وصل شد", msg2)
+        self.assertIn("<code>1</code>", msg2)            # Telegram ID of the payer
+        self.assertIn("Payer1", msg2)                    # name in the bot / Telegram name
+        self.assertTrue(any(c == 1 for c, _, _ in self.api.sent[n0:]))  # payer is told too
 
 
 class WebhookTests(unittest.IsolatedAsyncioTestCase):

@@ -416,6 +416,12 @@ class MemoryStore(Store):
             t.status = "closed"
             return True
 
+    async def open_intents_to_account(self, recipient_address_raw: str, asset: str, limit: int = 3) -> list[Intent]:
+        out = sorted((x for x in self.intents.values() if x.parent_id is None and x.asset == asset
+                      and x.recipient_address_raw == recipient_address_raw and S(x.status) in OPEN),
+                     key=lambda i: -i.created_at)
+        return [_c(x) for x in out[:limit]]
+
     async def page_user_payments(self, user_id: int, offset: int, limit: int) -> tuple[list[Intent], int]:
         out = sorted((x for x in self.intents.values() if user_id in (x.payer_user_id, x.recipient_user_id)),
                      key=lambda i: -i.created_at)
@@ -491,12 +497,12 @@ class MemoryStore(Store):
     async def apply_verdict(self, intent_id: str, tx: ChainTx | None, verdict: Verdict, *, attested: bool,
                             allow_comment_only: bool, actor: str, admin_ids: frozenset[int],
                             report_id: int | None = None, ext_msg_hash: str | None = None,
-                            now: float, wallet_verified: bool = False) -> ApplyResult:
+                            now: float, wallet_verified: bool = False, bind_review_tx: bool = False) -> ApplyResult:
         async with self.lock:
             it = self.intents[intent_id]
             existing = self.txs.get(tx.hash_hex) if tx else None
             plan = plan_apply(it, existing, tx, verdict, attested=attested, allow_comment_only=allow_comment_only,
-                              wallet_verified=wallet_verified)
+                              wallet_verified=wallet_verified, bind_review_tx=bind_review_tx)
             rep = self.reports.get(report_id) if report_id else None
             if plan.action == "conflict":
                 self.recon.append({"intent_id": intent_id, "action": "conflict", "result": plan.note})

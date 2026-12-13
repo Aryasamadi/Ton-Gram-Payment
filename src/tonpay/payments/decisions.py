@@ -31,7 +31,8 @@ def _notice() -> list[tuple[str, str]]:
 
 
 def decide(current_status: str, has_matched_tx: bool, verdict: Verdict, *, attested: bool,
-           allow_comment_only: bool, tx_present: bool, wallet_verified: bool = False) -> Decision:
+           allow_comment_only: bool, tx_present: bool, wallet_verified: bool = False,
+           bind_review_tx: bool = False) -> Decision:
     cur = S(current_status)
     o = verdict.outcome
     if verdict.retry:
@@ -84,6 +85,12 @@ def decide(current_status: str, has_matched_tx: bool, verdict: Verdict, *, attes
                Outcome.NOT_INCOMING, Outcome.WRONG_ASSET):
         target, match = S.MANUAL_REVIEW, "mismatch"
         notify = [(ADMIN, "admin_alert")]
+        if bind_review_tx and o == Outcome.COMMENT_MISMATCH and tx_present:
+            # v1.4.1: a verified transfer (right amount, address, asset, final) that only lacks the tracking code is
+            # linked to its single open order, so the admin can approve it from the panel and both sides see who
+            # paid. Still review, never automatic: the comment did not prove which order it was.
+            bind, identity = True, "unproven"
+            notify = [(ADMIN, "admin_alert"), (PAYER, "payer_notice"), (RECIPIENT, "recipient_notice")]
     else:  # pragma: no cover - all outcomes handled above
         return Decision(None, f"unhandled outcome {o.value}")
 

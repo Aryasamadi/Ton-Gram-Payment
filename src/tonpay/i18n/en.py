@@ -84,8 +84,6 @@ T: dict[str, str] = {
         "✅ Proven by Telegram (paid from the widget and matched on the blockchain)",
     "✅ اثبات‌شده: از کیف پول تأییدشدهٔ همین کاربر پرداخت شد":
         "✅ Proven: paid from this user's verified wallet",
-    "⚠️ اثبات‌نشده (فقط کد پیگیری تطبیق یافت)":
-        "⚠️ Not proven (only the tracking code matched)",
     "❔ پرداخت‌کنندهٔ ناشناس":
         "❔ Anonymous payer",
     "⏳ هنوز مشخص نیست":
@@ -183,10 +181,6 @@ T: dict[str, str] = {
          "pay.</blockquote>"),
     "اگر از <b>کیف پول تأییدشدهٔ خودتان</b> پرداخت کنید، Comment لازم نیست.":
         "If you pay from <b>your own verified wallet</b>, no comment is needed.",
-    ("⚠️ متن «Comment» را حتماً وارد کنید؛ بدون آن پرداخت شما «ناشناس» ثبت می‌شود. برای پرداخت بدون Comment، اول "
-     "کیف پول خود را در ربات تأیید کنید."):
-        ("⚠️ Be sure to enter the «Comment»; without it your payment is recorded as «anonymous». To pay without a "
-         "comment, verify your wallet in the bot first."),
     "⬆️ پرداخت به":
         "⬆️ Paid to",
     "⬇️ دریافت از":
@@ -492,10 +486,6 @@ T: dict[str, str] = {
          "<b>Comment:</b> <code>{p2}</code>\n<b>Tracking code:</b> <code>{p3}</code>\n<b>Deadline:</b> {p4}\n\n{p7}\n"
          "\n<blockquote>{p5}\nThe fee is taken by the TON network, not the bot. After paying, tap «Check "
          "status».</blockquote>"),
-    ("<b>پرداخت با Money تلگرام:</b> دکمهٔ «💎 پرداخت با Money تلگرام» فرم ارسال را با آدرس و مبلغ آماده باز "
-     "می‌کند؛ Comment را دستی بنویسید."):
-        ("<b>Paying with Telegram Money:</b> the «💎 Pay with Telegram Money» button opens the send form with the "
-         "address and amount filled in; type the comment yourself."),
     ("<b>پرداخت USDT:</b> با دکمهٔ «💵 پرداخت USDT با Tonkeeper» یا هر کیف پولی که USDT روی شبکهٔ TON دارد، دقیقاً "
      "همین مبلغ USDT را به همین آدرس بفرستید و Comment را بنویسید. برای کارمزد شبکه کمی TON هم در کیف پول لازم "
      "است."):
@@ -1207,4 +1197,21 @@ T: dict[str, str] = {
         ("🔄 Service reload requested; the worker applies it within a few seconds."),
     ("📜 <b>سابقهٔ عملیات (۲۰ مورد آخر)</b>"):
         ("📜 <b>Audit log (last 20)</b>"),
+    "⚠️ اثبات‌نشده: کاربر ربات است، ولی پرداخت با Widget یا کیف پول تأییدشده نبود":
+        "⚠️ Not proven: a bot user, but the payment was not made with the widget or a verified wallet",
+    ("⚠️ در خانهٔ «Comment» کیف پول <b>دقیقاً همین کد</b> را بنویسید: <code>{p0}</code> (روی آن بزنید تا کپی شود). نام، پیام یا هر "
+     "متن دیگری <b>نیست</b>؛ بدون این کد پرداخت به نام شما شناخته نمی‌شود. برای پرداخت بدون Comment، اول کیف پول خود را در ربات "
+     "تأیید کنید."):
+        ("⚠️ In the wallet's \"Comment\" field write <b>exactly this code</b>: <code>{p0}</code> (tap it to copy). It is <b>not</b> your"
+         " name, a message or any other text; without this code the payment is not recognised as yours. To pay without a Comment, first "
+         "verify your wallet in the bot."),
+    ("<b>پرداخت با Money تلگرام:</b> دکمهٔ «💎 پرداخت با Money تلگرام» فرم ارسال را با آدرس و مبلغ آماده باز میکند؛ این فرم Comment "
+     "را خودش پر نمیکند، پس کد <code>{p0}</code> را در آن بچسبانید. با «📋 پرداخت دستی» لینک Tonkeeper کد را خودکار میگذارد."):
+        ("<b>Pay with Telegram Money:</b> the \"💎 Pay with Telegram Money\" button opens the send form with the address and amount "
+         "filled in; that form does not fill in the Comment, so paste the code <code>{p0}</code> into it. The \"📋 Manual payment\" "
+         "Tonkeeper link adds the code automatically."),
+    ("🔎 <b>پرداخت رسید و به این سفارش وصل شد، اما در Comment کد پیگیری نبود.</b> مدیریت آن را بررسی و تأیید می‌کند؛ نیازی به پرداخت "
+     "دوباره نیست.\n"):
+        ("🔎 <b>The payment arrived and was linked to this order, but the Comment did not contain the tracking code.</b> The admins will "
+         "review and approve it; there is no need to pay again.\n"),
 }

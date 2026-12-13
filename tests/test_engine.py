@@ -267,6 +267,63 @@ class ScannerScenarios(EngineBase):
         await self.eng.scan_account(self.recipient_addr)
         self.assertNotEqual((await self.store.get_intent(it.id)).status, S.CONFIRMED.value)
 
+    # ---- v1.4.1 field case: payer typed their name in the Comment instead of the tracking code
+    async def test_name_in_comment_links_known_payer_for_review_not_anonymous(self):
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("tg-wallet").raw, dst=self.recipient_addr, value=TON,
+                                     comment="AriaSamadi")))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        self.assertEqual(x.status, S.MANUAL_REVIEW.value)            # linked, never auto-confirmed
+        self.assertEqual(x.payer_user_id, 1)                         # bot identity kept on the record
+        self.assertEqual(x.payer_identity, "unproven")
+        self.assertIsNotNone(x.matched_tx_hash)                      # admin can approve it from the panel
+        self.assertEqual(x.received_nano, TON)
+        self.assertTrue(x.status_reason.startswith("linked_for_review"))
+        self.assertFalse([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value])
+        kinds = {(n.kind, n.user_id) for n in await self.all_notifs()}
+        self.assertIn(("recipient_notice", 2), kinds)
+        self.assertIn(("payer_notice", 1), kinds)
+
+    async def test_no_comment_exact_amount_single_order_links_for_review(self):
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("w2").raw, dst=self.recipient_addr, value=TON, comment=None)))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        self.assertEqual(x.status, S.MANUAL_REVIEW.value)
+        self.assertEqual(x.payer_user_id, 1)
+
+    async def test_wrong_amount_without_code_stays_anonymous(self):
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("w3").raw, dst=self.recipient_addr, value=TON + 1, comment="Aria")))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual((await self.store.get_intent(it.id)).status, S.CREATED.value)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    async def test_two_open_orders_without_code_stay_anonymous(self):
+        a = await self.new_intent()
+        await self.store.upsert_user(3, "other", "Other", None)
+        other = await self.store.get_user(3)
+        b, _ = await self.eng.create_intent(other, self.link, TON)
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("w4").raw, dst=self.recipient_addr, value=TON, comment="hi")))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual((await self.store.get_intent(a.id)).status, S.CREATED.value)
+        self.assertEqual((await self.store.get_intent(b.id)).status, S.CREATED.value)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    async def test_linked_review_can_be_approved_by_admin(self):
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("w5").raw, dst=self.recipient_addr, value=TON, comment="Aria")))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        stored = await self.store.get_tx(x.matched_tx_hash)
+        self.assertEqual(stored.intent_id, x.id)
+
     async def test_tracking_code_paid_to_other_recipient_not_attributed(self):
         it = await self.new_intent()
         other = rand_addr("other-recipient").raw
