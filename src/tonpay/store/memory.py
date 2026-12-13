@@ -14,7 +14,7 @@ from ..ton.models import ChainTx
 from .base import DuplicateError, Store
 from .common import audience, plan_apply
 from .models import (ApplyResult, ProviderRow, Challenge, Cursor, Intent, Job, Notification, PaymentEvent, PaymentLink,
-                     SentReport, StoredTx, User, Wallet)
+                     SentReport, StoredTx, Ticket, User, Wallet)
 
 
 def _c(x: Any) -> Any:
@@ -46,6 +46,7 @@ class MemoryStore(Store):
         self.providers: dict[int, ProviderRow] = {}
         self.sys_events: list[dict[str, Any]] = []
         self.jetton_wallets: dict[tuple[str, str], str] = {}
+        self.tickets: dict[int, Ticket] = {}
 
     # ---- updates
     async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> bool:
@@ -368,6 +369,43 @@ class MemoryStore(Store):
     async def list_user_payments(self, user_id: int, limit: int = 10) -> list[Intent]:
         out = [x for x in self.intents.values() if user_id in (x.payer_user_id, x.recipient_user_id)]
         return [_c(x) for x in sorted(out, key=lambda i: -i.created_at)[:limit]]
+
+    # ---- support tickets (/man)
+    async def open_ticket(self, user_id: int, body: str) -> Ticket | None:
+        async with self.lock:
+            if any(t.user_id == user_id and t.status == "open" for t in self.tickets.values()):
+                return None
+            t = Ticket(next(self.ids), user_id, body, created_at=self.clock())
+            self.tickets[t.id] = t
+            return _c(t)
+
+    async def get_ticket(self, ticket_id: int) -> Ticket | None:
+        t = self.tickets.get(ticket_id)
+        return _c(t) if t else None
+
+    async def list_user_tickets(self, user_id: int, limit: int = 5) -> list[Ticket]:
+        out = sorted((t for t in self.tickets.values() if t.user_id == user_id), key=lambda t: -t.created_at)
+        return [_c(t) for t in out[:limit]]
+
+    async def list_tickets(self, status: str, offset: int, limit: int) -> list[Ticket]:
+        out = sorted((t for t in self.tickets.values() if t.status == status), key=lambda t: -t.created_at)
+        return [_c(t) for t in out[offset:offset + limit]]
+
+    async def answer_ticket(self, ticket_id: int, admin_id: int, answer: str) -> Ticket | None:
+        async with self.lock:
+            t = self.tickets.get(ticket_id)
+            if t is None or t.status != "open":
+                return None
+            t.status, t.answer, t.answered_by, t.answered_at = "answered", answer, admin_id, self.clock()
+            return _c(t)
+
+    async def close_ticket(self, ticket_id: int) -> bool:
+        async with self.lock:
+            t = self.tickets.get(ticket_id)
+            if t is None or t.status != "open":
+                return False
+            t.status = "closed"
+            return True
 
     async def search_user_payments(self, user_id: int, query: str, limit: int = 60) -> list[Intent]:
         q = query.strip().lstrip("@").casefold()

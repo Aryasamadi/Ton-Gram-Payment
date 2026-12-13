@@ -17,7 +17,8 @@ from ..payments.engine import PaymentEngine
 from ..payments.states import PaymentStatus as S, label
 from ..security.crypto import SecretBox
 from ..store.base import DuplicateError, Store
-from ..store.models import Intent, User
+from ..i18n import set_lang
+from ..store.models import Intent, Ticket, User
 from ..telegram.client import BotApi, TelegramError
 from ..ton.providers import registry
 from ..tron import trongrid
@@ -32,7 +33,8 @@ PAGE = 6  # v1.3.2: lists are paginated six per page, like the user side
 _SCREEN: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar("admin_screen", default=None)
 HOME = kb([btn("👥 کاربران", "ad:u"), btn("💳 پرداخت‌ها", "ad:p")],
           [btn("🔌 سرویس‌ها و کلیدهای API", "ad:pr"), btn("⚙️ وضعیت سیستم", "ad:sys")],
-          [btn("📢 کانال اجباری", "ad:ch"), btn("📜 سابقهٔ عملیات", "ad:au")])
+          [btn("✉️ پیام‌های کاربران", "ad:tk:0"), btn("📢 کانال اجباری", "ad:ch")],
+          [btn("📜 سابقهٔ عملیات", "ad:au")])
 
 
 USER_STATUS = {"active": "✅ فعال", "suspicious": "⚠️ مشکوک", "blocked": "⛔ مسدود"}
@@ -297,6 +299,35 @@ class AdminPanel:
             await self.store.audit(uid, "trongrid.key_removed", "setting", "trongrid")
             await self.bump_providers()
             await self.say(cid, "🗑 کلید TronGrid حذف شد.", lambda: self.providers(cid))
+        # support tickets (/man), v1.3.2
+        elif a == "tk":
+            await self.ticket_list(cid, int(arg) if arg.isdigit() else 0)
+        elif a == "tkv":
+            await self.ticket_view(cid, int(arg))
+        elif a == "tkr":
+            t = await self.store.get_ticket(int(arg))
+            if t is None or t.status != "open":
+                await self.say(cid, "این پیام دیگر باز نیست.", lambda: self.ticket_list(cid, 0))
+                return
+            await self.store.set_user_state(uid, "ad_ticket_answer", {"id": t.id}, ttl=1800)
+            await self.send(cid, f"✍️ پاسخ پیام <code>#{t.id}</code> را بفرستید (حداکثر ۲۰۰۰ نویسه).",
+                            kb([btn("✖️ انصراف", f"ad:tkv:{t.id}")]))
+        elif a == "tkok":
+            _, st = await self.store.get_user_state(uid)
+            if st.get("ticket") != int(arg) or not isinstance(st.get("answer"), str):
+                await self.say(cid, "پیش‌نویس پاسخ پیدا نشد؛ دوباره بنویسید.", lambda: self.ticket_view(cid, int(arg)))
+                return
+            await self.store.set_user_state(uid, None)
+            await self.send_ticket_answer(uid, cid, int(arg), st["answer"])
+        elif a == "tkc":
+            await self.send(cid, f"🗂 <b>بستن پیام <code>#{arg}</code> بدون پاسخ؟</b>\n\n<blockquote>به کاربر چیزی فرستاده نمی‌شود و "
+                                 "او می‌تواند پیام تازه بفرستد.</blockquote>",
+                            kb([btn("🗂 بله، بسته شود", f"ad:tkcok:{arg}")], [btn("✖️ انصراف", f"ad:tkv:{arg}")]))
+        elif a == "tkcok":
+            ok = await self.store.close_ticket(int(arg))
+            if ok:
+                await self.store.audit(uid, "ticket.close", "ticket", arg)
+            await self.say(cid, "🗂 پیام بسته شد." if ok else "این پیام دیگر باز نیست.", lambda: self.ticket_list(cid, 0))
         # system
         elif a == "sys":
             await self.system(cid)
@@ -340,6 +371,18 @@ class AdminPanel:
         await self.store.set_user_state(uid, None)
         if state == "ad_channel":
             await self.set_channel(uid, cid, text.strip())
+            return
+        if state in ("ad_ticket_answer", "ad_ticket_confirm"):
+            # typed text while confirming = a corrected draft
+            answer = text.strip()
+            tid = int(data.get("id") or data.get("ticket") or 0)
+            if not 1 <= len(answer) <= 2000:
+                await self.send(cid, "❌ پاسخ باید ۱ تا ۲۰۰۰ نویسه باشد.", kb([btn("‹ پیام", f"ad:tkv:{tid}")]))
+                return
+            await self.store.set_user_state(uid, "ad_ticket_confirm", {"ticket": tid, "answer": answer}, ttl=900)
+            await self.send(cid, f"📤 <b>ارسال این پاسخ به کاربر؟</b>\n\n<blockquote>{T.e(answer)}</blockquote>",
+                            kb([btn("📤 بله، ارسال شود", f"ad:tkok:{tid}")], [btn("✏️ ویرایش", f"ad:tkr:{tid}")],
+                               [btn("✖️ انصراف", f"ad:tkv:{tid}")]))
             return
         if state == "ad_tron_key":
             await self.api.delete_message(cid, int(m["message_id"]))  # the key never stays in the chat
@@ -386,6 +429,68 @@ class AdminPanel:
             await self.store.audit(uid, "provider.set_token", "provider", str(row.id), {"removed": key is None})
             await self.bump_providers()
             await self.send(cid, "✅ کلید (Token) رمزنگاری و ذخیره شد و پیام حاوی آن حذف شد.")
+
+    # ---------------------------------------------------------------- support tickets (/man)
+    async def notify_new_ticket(self, t: Ticket, user: User) -> None:
+        """Tell every admin, once, that a new message arrived. Admins who blocked the bot are skipped."""
+        text = (f"✉️ <b>پیام تازهٔ کاربر</b> · <code>#{t.id}</code>\n<b>از:</b> {T.e(user.display_name or user.tg_name)} · "
+                f"<code>{user.telegram_id}</code>\n\n<blockquote>{T.e(t.body[:600])}</blockquote>")
+        for aid in sorted(self.s.admin_ids):
+            try:
+                await self.api.send_message(aid, text, reply_markup=kb([btn("✍️ پاسخ", f"ad:tkr:{t.id}"),
+                                                                        btn("🔎 جزئیات", f"ad:tkv:{t.id}")]))
+            except TelegramError as exc:
+                log.info("admin %s not notified about ticket: %s", aid, exc.description)
+
+    async def ticket_list(self, cid: int, off: int) -> None:
+        items = await self.store.list_tickets("open", off, PAGE + 1)
+        rows = [[btn(f"#{t.id} · {T.ts(t.created_at)[5:16]} · {t.body[:24]}", f"ad:tkv:{t.id}")] for t in items[:PAGE]]
+        nav = []
+        if off > 0:
+            nav.append(btn("‹ قبلی", f"ad:tk:{max(0, off - PAGE)}"))
+        if len(items) > PAGE:
+            nav.append(btn("بعدی ›", f"ad:tk:{off + PAGE}"))
+        if nav:
+            rows.append(nav)
+        text = "✉️ <b>پیام‌های باز کاربران</b>" + ("" if items else "\n\nپیام بازی نیست.")
+        await self.send(cid, text, kb(*rows))
+
+    async def ticket_view(self, cid: int, tid: int) -> None:
+        t = await self.store.get_ticket(tid)
+        if t is None:
+            await self.send(cid, "پیام یافت نشد.", kb([btn("‹ پیام‌ها", "ad:tk:0")]))
+            return
+        u = await self.store.get_user(t.user_id)
+        status = {"open": "⏳ در انتظار پاسخ", "answered": "✅ پاسخ داده شد", "closed": "🗂 بسته"}.get(t.status, t.status)
+        lines = [f"✉️ <b>پیام <code>#{t.id}</code></b> · {status}",
+                 f"<b>از:</b> {T.e((u.display_name or u.tg_name) if u else '—')} · <code>{t.user_id}</code>",
+                 f"<b>زمان:</b> {T.ts(t.created_at)}", "", f"<blockquote>{T.e(t.body)}</blockquote>"]
+        if t.answer:
+            lines += ["", f"<b>پاسخ ({T.ts(t.answered_at)}):</b>", f"<blockquote>{T.e(t.answer)}</blockquote>"]
+        rows = []
+        if t.status == "open":
+            rows.append([btn("✍️ پاسخ", f"ad:tkr:{t.id}"), btn("🗂 بستن", f"ad:tkc:{t.id}")])
+        rows.append([btn("👤 کاربر", f"ad:uv:{t.user_id}"), btn("‹ پیام‌ها", "ad:tk:0")])
+        await self.send(cid, "\n".join(lines), kb(*rows))
+
+    async def send_ticket_answer(self, uid: int, cid: int, tid: int, answer: str) -> None:
+        t = await self.store.answer_ticket(tid, uid, answer)
+        if t is None:  # already answered by another admin, or closed
+            await self.say(cid, "این پیام قبلاً پاسخ داده یا بسته شده است.", lambda: self.ticket_view(cid, tid))
+            return
+        await self.store.audit(uid, "ticket.answer", "ticket", str(tid))
+        target = await self.store.get_user(t.user_id)
+        set_lang(target.language if target else None)  # the user reads it in their own language
+        try:
+            await self.api.send_message(t.user_id, T.ticket_answer(t))
+            result = "📤 پاسخ برای کاربر فرستاده شد."
+        except TelegramError as exc:
+            if exc.blocked:
+                await self.store.set_bot_blocked(t.user_id, True)
+            result = "⚠️ پاسخ ثبت شد، اما کاربر ربات را بسته است و پیام به او نرسید."
+        finally:
+            set_lang(None)
+        await self.say(cid, result, lambda: self.ticket_view(cid, tid))
 
     # ---------------------------------------------------------------- views
     async def channel_menu(self, cid: int) -> None:

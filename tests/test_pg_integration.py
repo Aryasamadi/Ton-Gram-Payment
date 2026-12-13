@@ -24,6 +24,29 @@ class PgConstraintTests(unittest.IsolatedAsyncioTestCase):
         return await self.store.create_intent(Intent("", code, code, 2, "0:" + "1" * 64, 10 ** 9, status,
                                                      payer_user_id=1, expires_at=2e9), actor="test")
 
+    async def test_one_open_ticket_per_user_under_race(self):
+        """v1.3.2: the partial unique index keeps one open /man ticket per user, even for parallel inserts."""
+        res = await asyncio.gather(*(self.store.open_ticket(1, f"question {i}") for i in range(8)))
+        self.assertEqual(sum(1 for r in res if r is not None), 1)
+        t = next(r for r in res if r is not None)
+        self.assertIsNotNone(await self.store.answer_ticket(t.id, 2, "answer"))
+        self.assertIsNone(await self.store.answer_ticket(t.id, 2, "again"))  # answered exactly once
+        self.assertIsNotNone(await self.store.open_ticket(1, "a new question"))
+
+    async def test_payment_search_is_scoped_and_escaped(self):
+        it = await self._intent()
+        await self.store.register_user(2, "Shop_100%")
+        self.assertEqual([x.id for x in await self.store.search_user_payments(1, it.tracking_code)], [it.id])
+        self.assertEqual([x.id for x in await self.store.search_user_payments(1, "2")], [it.id])
+        self.assertEqual([x.id for x in await self.store.search_user_payments(1, "p_100%")], [it.id])
+        await self.store.register_user(2, "Shop_one")
+        self.assertEqual(await self.store.search_user_payments(1, "%"), [])  # "%" is a literal, not a wildcard
+        self.assertEqual([x.id for x in await self.store.search_user_payments(1, "p_o")], [it.id])
+        self.assertEqual(await self.store.search_user_payments(1, "pXo"), [])  # "_" is a literal, not any character
+        await self.store.upsert_user(3, "c", "C", None)
+        self.assertEqual(await self.store.search_user_payments(3, it.tracking_code), [])
+        self.assertEqual(await self.store.search_user_payments(1, "9" * 40), [])
+
     async def test_confirmed_without_tx_violates_check(self):
         import asyncpg
         it = await self._intent()

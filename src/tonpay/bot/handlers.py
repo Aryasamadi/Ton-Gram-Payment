@@ -66,6 +66,7 @@ class BotHandlers:
         self.micropay = MicroPayVerifier(store, verifier.pool, settings, clock=clock, tron=engine.tron)
         self.check_limiter = RateLimiter(capacity=6, refill_per_second=1 / 10)
         self.search_limiter = RateLimiter(capacity=10, refill_per_second=1 / 6)
+        self.ticket_limiter = RateLimiter(capacity=3, refill_per_second=1 / 600)  # at most ~6 messages per hour
 
     # ------------------------------------------------------------------ entry
     async def handle_update(self, update: dict[str, Any]) -> None:
@@ -309,6 +310,8 @@ class BotHandlers:
             return
         if state == "await_amount":
             await self.amount_entered(user, cid, text, int(data["link_id"]))
+        elif state == "await_ticket":
+            await self.ticket_text(user, cid, text)
         elif state == "await_pm_search":
             await self.payment_search(user, cid, text)
         elif state == "await_wallet_address":
@@ -331,6 +334,9 @@ class BotHandlers:
                 await self.send(cid, tr("✖️ عملیات لغو شد.") + "\n\n" + T.home_text(user), kb(*home_rows()))
             else:
                 await self.send(cid, tr("✖️ عملیات لغو شد."))
+            return
+        if cmd == "/man":
+            await self.contact_admin(user, cid, None)
             return
         if cmd == "/admin" and self.admin:
             await self.admin.open(user, cid)
@@ -829,6 +835,38 @@ class BotHandlers:
             rows.append([btn(tr("🔎 جستجوی پرداخت"), "pm:find")])
         rows.append(back())
         await self.show(cid, mid, T.payments_text(lines, page, pages, query), kb(*rows))
+
+    # ------------------------------------------------------------------ /man (contact the admins), v1.3.2
+    async def contact_admin(self, user: User, cid: int, mid: int | None) -> None:
+        """One open message per user; the admins answer it in the bot and the answer arrives here."""
+        if not await self.gate(user, cid, mid):
+            return
+        open_t = [t for t in await self.store.list_user_tickets(user.telegram_id) if t.status == "open"]
+        if open_t:
+            await self.show(cid, mid, T.ticket_pending(open_t[0]), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        await self.store.set_user_state(user.telegram_id, "await_ticket", {}, ttl=1800)
+        await self.show(cid, mid, T.TICKET_PROMPT(), kb([btn(tr("✖️ انصراف"), "m:home")]))
+
+    async def ticket_text(self, user: User, cid: int, text: str) -> None:
+        body = text.strip()
+        if not 5 <= len(body) <= 1000:
+            await self.send(cid, T.TICKET_LENGTH(), kb([btn(tr("✖️ انصراف"), "m:home")]))
+            return
+        if not self.ticket_limiter.allow(user.telegram_id):
+            await self.send(cid, tr("⏳ کمی صبر کنید و دوباره بفرستید."), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        await self.store.set_user_state(user.telegram_id, None)
+        t = await self.store.open_ticket(user.telegram_id, body)
+        if t is None:  # already has an open one (double tap or race)
+            open_t = [x for x in await self.store.list_user_tickets(user.telegram_id) if x.status == "open"]
+            await self.send(cid, T.ticket_pending(open_t[0]) if open_t else T.TICKET_LENGTH(),
+                            kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        await self.store.audit(user.telegram_id, "ticket.open", "ticket", str(t.id))
+        await self.send(cid, T.ticket_sent(t), kb(back("m:home", tr("🏠 منوی اصلی"))))
+        if self.admin:
+            await self.admin.notify_new_ticket(t, user)
 
     async def ask_payment_search(self, user: User, cid: int, mid: int | None) -> None:
         await self.store.set_user_state(user.telegram_id, "await_pm_search", {}, ttl=900)

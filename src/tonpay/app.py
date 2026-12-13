@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 ALLOWED_UPDATES = ["message", "callback_query", "widget_query", "shared_widget_query", "my_chat_member"]
 COMMANDS = [("start", N_("منوی اصلی")), ("wallets", N_("کیف پول‌های من")), ("links", N_("لینک‌های پرداخت")),
             ("payments", N_("تاریخچهٔ پرداخت‌ها")), ("lang", N_("تغییر زبان")), ("help", N_("راهنمای کامل")),
-            ("cancel", N_("لغو عملیات جاری"))]
+            ("man", N_("ارتباط با مدیریت")), ("cancel", N_("لغو عملیات جاری"))]
 
 
 async def _common(settings: Settings) -> tuple[PgStore, SecretBox, BotApi, DbLogHandler]:

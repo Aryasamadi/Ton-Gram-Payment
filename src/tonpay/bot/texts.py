@@ -485,7 +485,7 @@ def HELP() -> str:
                "بازیابی (Seed) یا کلید خصوصی را برای هیچکس نفرستید.\n• به آدرسی جز آدرس نمایشدادهشده پول نفرستید.\n• با "
                "نام جعلی فعالیت نکنید؛ حسابهای مشکوک برای همیشه مسدود میشوند.\n\n<b>📌 دستورها</b>\nمنوی اصلی: /start · "
                "زبان: /lang\nکیف پول‌ها: /wallets · لینک‌های پرداخت: /links\n"
-               "تاریخچه و جستجوی پرداخت‌ها: /payments · لغو: /cancel") + tr(HELP_TRON)
+               "تاریخچه و جستجوی پرداخت‌ها: /payments · ارتباط با مدیریت: /man · لغو: /cancel") + tr(HELP_TRON)
 
 
 HELP_TRON = N_("\n\n<b>🔴 شبکهٔ ترون (TRON)</b>\n• ارزها: ارز TRX و تتر (USDT) روی TRC-20 (فقط "
@@ -516,3 +516,31 @@ def profile_wallet_found(address: str) -> str:
 def PROFILE_WALLET_NONE() -> str:
     return tr("ℹ️ در پروفایل تلگرام شما کیف پولی دیده نشد.\n"
                            "آدرس کیف پول را دستی بفرستید.")
+
+
+# ------------------------------------------------------------------ /man (contact the admins), v1.3.2
+def TICKET_PROMPT() -> str:
+    return tr("✉️ <b>ارتباط با مدیریت</b>\n\nپیام خود را در یک پیام کوتاه بفرستید (۵ تا ۱۰۰۰ نویسه). اگر دربارهٔ یک پرداخت است، "
+              "کد رهگیری آن را هم بنویسید.\n\n<blockquote>🔒 هرگز عبارت بازیابی (Seed) یا کلید خصوصی نفرستید؛ مدیران هرگز "
+              "آن را نمی‌خواهند.</blockquote>")
+
+
+def TICKET_LENGTH() -> str:
+    return tr("❌ پیام باید ۵ تا ۱۰۰۰ نویسه باشد. دوباره بفرستید یا /cancel.")
+
+
+def ticket_sent(t: object) -> str:
+    return tr("✅ <b>پیام شما به مدیریت رسید.</b>\n<b>شمارهٔ پیگیری:</b> <code>#{p0}</code>\n\n<blockquote>پاسخ در همین چت "
+              "برایتان فرستاده می‌شود. تا پاسخ نیامده، پیام تازه‌ای ثبت نمی‌شود.</blockquote>", p0=getattr(t, "id", "—"))
+
+
+def ticket_pending(t: object) -> str:
+    return tr("⏳ <b>پیام قبلی شما هنوز در انتظار پاسخ است.</b>\n<b>شمارهٔ پیگیری:</b> <code>#{p0}</code>\n\n<blockquote>بعد از "
+              "پاسخ مدیریت می‌توانید پیام تازه بفرستید.</blockquote>", p0=getattr(t, "id", "—"))
+
+
+def ticket_answer(t: object) -> str:
+    return tr("📬 <b>پاسخ مدیریت</b> · <code>#{p0}</code>\n\n<b>پیام شما:</b>\n<blockquote>{p1}</blockquote>\n<b>پاسخ:</b>\n{p2}\n\n"
+              "برای پیام تازه: /man", p0=getattr(t, "id", "—"), p1=e(getattr(t, "body", "")[:500]),
+              p2=e(getattr(t, "answer", "") or ""))
+

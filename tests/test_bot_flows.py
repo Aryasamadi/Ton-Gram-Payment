@@ -325,6 +325,59 @@ class SignVerifyTests(Base):
         self.assertFalse(res.ok)
 
 
+class SupportTicketTests(Base):
+    """v1.3.2: /man — one open message per user, admins answer in the bot, the answer reaches the user."""
+
+    async def test_user_sends_admin_answers_user_receives(self):
+        await self.onboard(80, "Leyla")
+        await self.text(80, "/man")
+        self.assertEqual((await self.store.get_user_state(80))[0], "await_ticket")
+        await self.text(80, "hi")  # too short
+        self.assertEqual(list(self.store.tickets.values()), [])
+        await self.text(80, "My payment TPABCDEFGHJK is not confirmed yet")
+        t = next(iter(self.store.tickets.values()))
+        self.assertEqual((t.user_id, t.status), (80, "open"))
+        self.assertIn(f"#{t.id}", self.api.last_text())
+        self.assertTrue(any(c == 999 and f"ad:tkr:{t.id}" in json.dumps(m) for c, _, m in self.api.sent), "admins notified")
+        await self.cb(999, f"ad:tkr:{t.id}")
+        await self.text(999, "Checked: it is confirmed now.")
+        self.assertEqual((await self.store.get_ticket(t.id)).status, "open", "nothing sent before confirming")
+        await self.cb(999, f"ad:tkok:{t.id}")
+        t2 = await self.store.get_ticket(t.id)
+        self.assertEqual((t2.status, t2.answered_by), ("answered", 999))
+        self.assertTrue(any(c == 80 and "Checked: it is confirmed now." in x for c, x, _ in self.api.sent))
+        await self.cb(999, f"ad:tkok:{t.id}")  # double tap: answered exactly once
+        self.assertEqual(sum(1 for c, x, _ in self.api.sent if c == 80 and "Checked:" in x), 1)
+
+    async def test_one_open_message_per_user_and_rate_limit(self):
+        await self.onboard(81, "Omid")
+        await self.text(81, "/man")
+        await self.text(81, "first question about my link")
+        await self.text(81, "/man")
+        self.assertIn("در انتظار پاسخ", self.api.last_text())
+        self.assertEqual(len(self.store.tickets), 1)
+        self.assertIsNone(await self.store.open_ticket(81, "second one"))
+
+    async def test_close_needs_confirmation_and_non_admin_cannot_answer(self):
+        await self.onboard(82, "Sara")
+        await self.text(82, "/man")
+        await self.text(82, "please help me with my wallet")
+        t = next(iter(self.store.tickets.values()))
+        await self.cb(82, f"ad:tkr:{t.id}")  # a user forging the admin callback
+        await self.text(82, "fake answer")
+        self.assertEqual((await self.store.get_ticket(t.id)).status, "open")
+        await self.cb(999, f"ad:tkc:{t.id}")
+        self.assertEqual((await self.store.get_ticket(t.id)).status, "open")
+        await self.cb(999, f"ad:tkcok:{t.id}")
+        self.assertEqual((await self.store.get_ticket(t.id)).status, "closed")
+        await self.text(82, "/man")
+        self.assertEqual((await self.store.get_user_state(82))[0], "await_ticket")  # a closed ticket frees the user
+
+    async def test_man_is_a_menu_command(self):
+        from tonpay.app import COMMANDS
+        self.assertIn("man", [c for c, _ in COMMANDS])
+
+
 class AdminTests(Base):
     async def test_admin_screens_edit_in_place_and_have_a_way_back(self):
         """v1.3.2: admin buttons edit the same message; every screen leads back to the panel."""
