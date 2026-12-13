@@ -13,6 +13,7 @@ import logging
 import re
 import time
 import uuid
+from urllib.parse import quote, urlencode
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -169,13 +170,13 @@ class PaymentEngine:
     def external_links(self, intent: Intent) -> dict[str, str]:
         if is_tron_asset(intent.asset):
             return {}  # no documented TRON transfer deep link: the payer copies address, amount and memo
-        addr = parse_address(intent.recipient_address_raw)[0].friendly(bounceable=True)
+        # v1.7.0: non-bounceable (UQ) address for wallets (Tonkeeper rejected some bounceable links with an error
+        # page) and every query value URL-encoded (docs.ton.org deep links: text is URL-encoded UTF-8).
+        addr = parse_address(intent.recipient_address_raw)[0].friendly(bounceable=False)
+        params = {"amount": str(intent.amount_nano), "text": intent.comment}
         if intent.asset == USDT_TON.code:
-            # Keeper (Tonkeeper) jetton transfer link: jetton = master address (docs.tonconsole.com deep links).
-            q = f"jetton={USDT_TON_MASTER}&amount={intent.amount_nano}&text={intent.comment}"
-            return {"ton": f"https://app.tonkeeper.com/transfer/{addr}?{q}",
-                    "tonkeeper": f"https://app.tonkeeper.com/transfer/{addr}?{q}"}
-        q = f"amount={intent.amount_nano}&text={intent.comment}"
+            params = {"jetton": USDT_TON_MASTER, **params}
+        q = urlencode(params, quote_via=quote)
         return {"ton": f"ton://transfer/{addr}?{q}",
                 "tonkeeper": f"https://app.tonkeeper.com/transfer/{addr}?{q}"}
 

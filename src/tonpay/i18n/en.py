@@ -1,55 +1,12 @@
 """English translations. Keys are the Persian source texts, exactly as written in the code."""
 
 T: dict[str, str] = {
-    "🔒 ربات هرگز عبارت بازیابی (Seed) یا کلید خصوصی نمی‌خواهد. آن را برای هیچ‌کس نفرستید.":
-        "🔒 The bot never asks for your recovery phrase (seed) or private key. Never send it to anyone.",
-    ("👋 <b>به CrypTon Manage خوش آمدید</b>\n\n<b>این ربات چه میکند؟</b>\nپرداخت ارز دیجیتال بین دو نفر در تلگرام را <b>قابلاثبات</b> "
-     "میکند: دریافتکننده با کیف پول تأییدشدهٔ خودش لینک پرداخت میسازد، پرداختکننده با نام خودش پول را مستقیم به همان "
-     "آدرس میفرستد و ربات پرداخت را روی بلاکچین بررسی میکند و برای هر دو طرف رسید با کد رهگیری صادر میکند.\n"
-     "\n<b>ارزها:</b> ارز TON، تتر (USDT) روی شبکهٔ TON، ارز TRX و تتر (USDT) روی شبکهٔ ترون.\n"
-     "<blockquote>ربات پولی نگه نمیدارد، به کیف پول شما دسترسی ندارد و کارمزدی نمیگیرد؛ فقط شبکه کارمزد میگیرد.</blockquote>\n"
-     "راهنمای کامل: /help"):
-        ("👋 <b>Welcome to CrypTon Manage</b>\n\n<b>What does this bot do?</b>\nIt makes crypto payments between two people "
-         "on Telegram <b>provable</b>: the receiver creates a payment link with their own verified wallet, the payer sends "
-         "the money under their own name straight to that address, and the bot checks the payment on the blockchain and "
-         "issues a receipt with a tracking code to both sides.\n\n<b>Currencies:</b> TON, USDT on TON, TRX and USDT on TRON.\n"
-         "<blockquote>The bot holds no money, has no access to your wallet and charges no fee; only the network charges "
-         "a fee.</blockquote>\nFull guide: /help"),
-    ("✍️ <b>نام شما در ربات</b>\n\nنامی را بفرستید که طرف مقابل در رسیدها ببیند (۱ تا ۳۲ نویسه).\n<blockquote>این "
-     "نام انتخابی شماست و در همهٔ رسیدها کنار Telegram ID شما نمایش داده می‌شود. استفاده از نام گمراه‌کننده یا "
-     "جعل هویت دیگران باعث مسدودشدن حساب می‌شود.</blockquote>"):
-        ("✍️ <b>Your name in the bot</b>\n\nSend the name the other side will see on receipts (1 to 32 characters).\n"
-         "<blockquote>This is the name you choose; it is shown on every receipt next to your Telegram ID. Misleading "
-         "names or impersonating others will get the account blocked.</blockquote>"),
     "❌ نام نامعتبر است (۱ تا ۳۲ نویسه، بدون &lt; و &gt;). دوباره بفرستید یا /cancel.":
         "❌ Invalid name (1 to 32 characters, no &lt; or &gt;). Send it again or /cancel.",
-    ("📜 <b>قوانین استفاده از CrypTon Manage</b>\n\n<b>۱. ربات امانت‌دار نیست.</b> ربات هیچ پولی دریافت یا نگهداری "
-     "نمی‌کند و به کیف پول شما دسترسی ندارد. پول مستقیم از کیف پول شما به آدرس دریافت‌کننده روی بلاکچین TON "
-     "می‌رود.\n<b>۲. ربات کارمزد نمی‌گیرد.</b> تنها هزینه، کارمزد شبکهٔ TON است که شبکه دریافت می‌کند، نه ربات.\n"
-     "<b>۳. تراکنش برگشت‌ناپذیر است.</b> پیش از ارسال، نام، آدرس و مبلغ را بررسی کنید.\n<b>۴. همه‌چیز قابل رهگیری "
-     "است.</b> هر پرداخت با کد پیگیری، Telegram ID، نام شما و شناسهٔ تراکنش بلاکچین ثبت می‌شود.\n<b>۵. فعالیت "
-     "مجرمانه یا مشکوک</b> (کلاهبرداری، جعل هویت، پول‌شویی) باعث محدود یا مسدودشدن دائمی حساب می‌شود و قابل "
-     "بازگشت نیست.\n<b>۶.</b> ربات هرگز Seed Phrase یا کلید خصوصی نمی‌خواهد.\n\n<blockquote>بدون پذیرش این قوانین "
-     "امکان استفاده از خدمات ربات وجود ندارد.</blockquote>"):
-        ("📜 <b>CrypTon Manage terms of use</b>\n\n<b>1. The bot is not a custodian.</b> It never receives or holds "
-         "money and has no access to your wallet. Money goes straight from your wallet to the receiver's address on "
-         "the TON blockchain.\n<b>2. The bot charges no fee.</b> The only cost is the TON network fee, collected by "
-         "the network, not by the bot.\n<b>3. Transactions are irreversible.</b> Check the name, address and amount "
-         "before sending.\n<b>4. Everything is traceable.</b> Every payment is recorded with a tracking code, "
-         "Telegram ID, your name and the blockchain transaction ID.\n<b>5. Criminal or suspicious activity</b> "
-         "(fraud, impersonation, money laundering) leads to a permanent restriction or block, which cannot be "
-         "undone.\n<b>6.</b> The bot never asks for a seed phrase or private key.\n\n<blockquote>You cannot use the "
-         "bot without accepting these terms.</blockquote>"),
     ("⛔️ <b>قوانین پذیرفته نشد</b>\n\nتا وقتی قوانین را نپذیرید، ساخت لینک، ثبت کیف پول و پرداخت ممکن نیست.\nهر "
      "زمان خواستید دوباره مرور کنید."):
         ("⛔️ <b>Terms not accepted</b>\n\nUntil you accept the terms, you cannot create links, add wallets or pay.\n"
          "You can review them again at any time."),
-    ("➕ <b>افزودن کیف پول</b>\n\nآدرس کیف پول TON خود را بفرستید (مثلاً با <code>UQ</code> یا <code>EQ</code> "
-     "شروع می‌شود).\n<blockquote>فقط آدرس را بفرستید؛ هرگز Seed یا کلید خصوصی نفرستید. آدرس کیف پول امانی (مثل "
-     "@wallet) قابل تأیید نیست؛ /help را ببینید.</blockquote>"):
-        ("➕ <b>Add a wallet</b>\n\nSend your TON wallet address (for example, starting with <code>UQ</code> or "
-         "<code>EQ</code>).\n<blockquote>Send only the address; never send a seed or private key. Custodial wallet "
-         "addresses (such as @wallet) cannot be verified; see /help.</blockquote>"),
     ("🗑 <b>حذف کیف پول؟</b>\n\n<blockquote>⚠️ با حذف، تأیید این آدرس از بین می‌رود و برای استفادهٔ دوباره باید "
      "دوباره تأییدش کنید. لینک‌های قبلی همچنان به همان آدرس پول دریافت می‌کنند؛ اگر نمی‌خواهید، آن‌ها را هم "
      "غیرفعال کنید.</blockquote>"):
@@ -534,56 +491,6 @@ T: dict[str, str] = {
         ("<blockquote>⚠️ Only genuine USDT on the TON network is accepted. USDT on other networks (such as TRON or "
          "Ethereum) or a fake token with the same name does not reach this address or is not counted as "
          "payment.</blockquote>"),
-    ("📘 <b>راهنمای CrypTon Manage</b>\n\n<b>🎯 هدف ربات</b>\nوقتی دو نفر در تلگرام با ارز دیجیتال معامله می‌کنند، "
-     "هر دو بدانند <b>طرف مقابل کیست</b> و پول <b>دقیقاً به چه کسی</b> رفته، و هر دو یک <b>رسید قابل پیگیری</b> "
-     "داشته باشند.\n<blockquote>کیف پول فقط پول را جابه‌جا می‌کند؛ این ربات معلوم می‌کند چه کسی به چه کسی پول "
-     "داده است.</blockquote>\n\n<b>✨ چه می‌کند؟</b>\n• <b>آدرس تأییدشده:</b> دریافت‌کننده ثابت می‌کند آدرس مال "
-     "خودش است.\n• <b>پرداخت به نام شخص:</b> نام، شناسهٔ تلگرام و آدرس واقعی پرداخت‌کننده ثبت و روی بلاکچین بررسی "
-     "می‌شود.\n• <b>رسید برای هر دو طرف</b> با کد پیگیری و لینک تراکنش.\n• <b>تشخیص</b> پرداخت ناقص، اضافه و "
-     "تکراری.\n<blockquote>🔒 ربات امانت‌دار نیست: پولی نگه نمی‌دارد، به کیف پول شما دسترسی ندارد و کارمزدی "
-     "نمی‌گیرد. فقط شبکهٔ بلاکچین کارمزد می‌گیرد. ربات هویت قانونی را ثابت نمی‌کند؛ فقط ثابت می‌کند صاحب این حساب "
-     "تلگرام، صاحب این کیف پول هم هست.</blockquote>\n\n<b>💎 کدام کیف پول؟</b>\n• کیف پول <b>Money</b> داخل تلگرام "
-     "(موجودی به GRAM؛ منوی کناری ← Money): مال خود شماست و <b>قابل تأیید است</b>.\n• کیف پول‌های مستقل مثل "
-     "<b>Tonkeeper</b> و <b>MyTonWallet</b>: <b>قابل تأیید هستند</b>.\n• کیف پول امانی مثل <b>@wallet</b> و کیف "
-     "پول صرافی‌ها: <b>قابل تأیید نیستند</b>، چون پول از آدرس مشترک ارسال می‌شود.\n• ارز و شبکهٔ <b>TON</b> همان "
-     "چیزی است که کیف پول Money با نام GRAM نشان می‌دهد.\n• <b>ارزها:</b> TON و USDT روی شبکهٔ TON. فقط USDT اصلی "
-     "(قرارداد رسمی Tether) پذیرفته می‌شود؛ USDT را با Tonkeeper یا هر کیف پولی که USDT روی TON دارد بفرستید، نه "
-     "با Money تلگرام.\n\n<b>✅ تأیید کیف پول</b>\n۱. از منوی «کیف پول‌های من» گزینهٔ «افزودن کیف پول» را بزنید؛ "
-     "ربات آدرس کیف پول Money را از پروفایل شما پیدا می‌کند یا آدرس را دستی بفرستید.\n۲. یک مبلغ کوچک و یکتا "
-     "(حدود 0.1) را <b>از همان کیف پول به خودش</b> بفرستید؛ دکمهٔ پرداخت آماده است. پول به خودتان برمی‌گردد و فقط "
-     "کارمزد شبکه کم می‌شود.\n۳. دکمهٔ «بررسی پرداخت آزمایشی» را بزنید.\n\n<b>⬇️ دریافت و ⬆️ پرداخت</b>\n"
-     "دریافت‌کننده بعد از تأیید کیف پول، لینک پرداخت می‌سازد و منتشر می‌کند. پرداخت‌کننده لینک را باز می‌کند، نام "
-     "و آدرس را بررسی می‌کند و با دکمهٔ «پرداخت با Money تلگرام» پرداخت می‌کند.\n\n<b>⛔️ هرگز</b>\n• عبارت "
-     "بازیابی (Seed) یا کلید خصوصی را برای هیچ‌کس نفرستید.\n• به آدرسی جز آدرس نمایش‌داده‌شده پول نفرستید.\n• با "
-     "نام جعلی فعالیت نکنید؛ حساب‌های مشکوک برای همیشه مسدود می‌شوند.\n\n<b>📌 دستورها</b>\nمنوی اصلی: /start · "
-     "زبان: /lang\nکیف پول‌ها: /wallets "
-     "· لینک‌های پرداخت: /links\nتاریخچه و جستجوی پرداخت‌ها: /payments · ارتباط با مدیریت: /man · لغو: /cancel"):
-        ("📘 <b>CrypTon Manage guide</b>\n\n<b>🎯 Purpose</b>\nWhen two people trade crypto on Telegram, both should "
-         "know <b>who the other side is</b> and <b>exactly who</b> received the money, and both should have a "
-         "<b>traceable receipt</b>.\n<blockquote>A wallet only moves money; this bot shows who paid "
-         "whom.</blockquote>\n\n<b>✨ What it does</b>\n• <b>Verified address:</b> the receiver proves the address is "
-         "theirs.\n• <b>Payment by a named person:</b> the payer's name, Telegram ID and real address are recorded "
-         "and checked on the blockchain.\n• <b>Receipts for both sides</b> with a tracking code and transaction "
-         "link.\n• <b>Detection</b> of underpaid, overpaid and duplicate payments.\n<blockquote>🔒 The bot is not a "
-         "custodian: it holds no money, has no access to your wallet and charges no fee. Only the blockchain network "
-         "takes a fee. The bot does not prove legal identity; it only proves that the owner of this Telegram account "
-         "also controls this wallet.</blockquote>\n\n<b>💎 Which wallet?</b>\n• The <b>Money</b> wallet inside "
-         "Telegram (balance shown in GRAM; side menu → Money): it is yours and <b>can be verified</b>.\n• "
-         "Self-custody wallets such as <b>Tonkeeper</b> and <b>MyTonWallet</b>: <b>can be verified</b>.\n• Custodial "
-         "wallets such as <b>@wallet</b> and exchange wallets: <b>cannot be verified</b>, because money is sent from "
-         "a shared address.\n• <b>TON</b> is the coin and network that the Money wallet shows as GRAM.\n• "
-         "<b>Currencies:</b> TON and USDT on the TON network. Only genuine USDT (Tether's official contract) is "
-         "accepted; send USDT with Tonkeeper or any wallet that holds USDT on TON, not with Telegram Money.\n\n<b>✅ "
-         "Verify a wallet</b>\n1. In «My wallets», tap «Add wallet»; the bot finds your Money wallet address from "
-         "your profile, or you send the address manually.\n2. Send a small unique amount (about 0.1) <b>from that "
-         "wallet to itself</b>; the payment button is ready. The money comes back to you; only the network fee is "
-         "deducted.\n3. Tap «Check test payment».\n\n<b>⬇️ Receiving and ⬆️ paying</b>\nAfter verifying a wallet, the "
-         "receiver creates a payment link and shares it. The payer opens the link, checks the name and address, and "
-         "pays with «Pay with Telegram Money».\n\n<b>⛔️ Never</b>\n• Never send your recovery phrase (seed) or "
-         "private key to anyone.\n• Never send money to any address other than the one shown.\n• Never use a fake "
-         "name; suspicious accounts are blocked permanently.\n\n<b>📌 Commands</b>\nMain menu: /start · Language: "
-         "/lang\nWallets: /wallets · Payment links: /links\nHistory and payment search: /payments "
-         "· Contact admins: /man · Cancel: /cancel"),
     # v1.3.1: TRON
     ("برای پرداخت USDT روی ترون، اول کیف پول ترون خود را در ربات تأیید کنید؛ این انتقال متن پیام ندارد "
      "و فقط از کیف پول تأییدشدهٔ شما به نام شما ثبت میشود."):
@@ -687,12 +594,6 @@ T: dict[str, str] = {
         ("Contact the admins"),
     ("⏳ کمی صبر کنید و دوباره بفرستید."):
         ("⏳ Please wait a moment and send again."),
-    ("✉️ <b>ارتباط با مدیریت</b>\n\nپیام خود را در یک پیام کوتاه بفرستید (۵ تا ۱۰۰۰ نویسه). اگر دربارهٔ یک پرداخت "
-     "است، کد رهگیری آن را هم بنویسید.\n\n<blockquote>🔒 هرگز عبارت بازیابی (Seed) یا کلید خصوصی نفرستید؛ مدیران "
-     "هرگز آن را نمی‌خواهند.</blockquote>"):
-        ("✉️ <b>Contact the admins</b>\n\nSend your message in one short message (5 to 1000 characters). If it is "
-         "about a payment, include its tracking code.\n\n<blockquote>🔒 Never send your recovery phrase (seed) or "
-         "private key; the admins never ask for it.</blockquote>"),
     ("❌ پیام باید ۵ تا ۱۰۰۰ نویسه باشد. دوباره بفرستید یا /cancel."):
         ("❌ The message must be 5 to 1000 characters. Send it again or /cancel."),
     ("✅ <b>پیام شما به مدیریت رسید.</b>\n<b>شمارهٔ پیگیری:</b> <code>#{p0}</code>\n"
@@ -1257,4 +1158,53 @@ T: dict[str, str] = {
         "<a href=\"{p0}\">💎 View the transaction in Tonkeeper</a>",
     "ℹ️ جزئیات":
         "ℹ️ Details",
+    ("👋 <b>به CrypTon Manage خوش آمدید</b>\n\n<b>مدیریت دارایی و پرداخت ارز دیجیتال در تلگرام</b>\n\n• <b>دریافت:</b> لینک پرداخت "
+     "بسازید و منتشر کنید.\n• <b>پرداخت:</b> با نام خودتان مستقیم به کیف پول طرف مقابل.\n• <b>رسید:</b> هر پرداخت روی بلاکچین بررسی "
+     "و برای هر دو طرف ثبت میشود.\n\n<b>ارزها:</b> TON، USDT (TON)، TRX، USDT (TRC-20)\n<blockquote>ربات پول نگه نمیدارد و کارمزد "
+     "نمیگیرد.</blockquote>\nراهنما: /help"):
+        ("👋 <b>Welcome to CrypTon Manage</b>\n\n<b>Asset and payment management for crypto in Telegram</b>\n\n• <b>Receive:</b> create a"
+         " payment link and share it.\n• <b>Pay:</b> in your own name, straight to the other side's wallet.\n• <b>Receipt:</b> every "
+         "payment is checked on the blockchain and recorded for both sides.\n\n<b>Currencies:</b> TON, USDT (TON), TRX, USDT (TRC-20)\n"
+         "<blockquote>The bot holds no money and charges no fee.</blockquote>\nHelp: /help"),
+    "✍️ <b>نام شما در ربات</b>\n\nنامی را بفرستید که طرف مقابل در رسیدها ببیند (۱ تا ۳۲ نویسه). نام مستعار هم مجاز است.":
+        "✍️ <b>Your name in the bot</b>\n\nSend the name the other side will see on receipts (1 to 32 characters). A nickname is fine.",
+    ("📜 <b>قوانین استفاده از CrypTon Manage</b>\n\nاین ربات برای <b>مدیریت دارایی و پرداخت</b> ارز دیجیتال است.\n\n<b>۱. ربات "
+     "امانتدار نیست.</b> پولی نگه نمیدارد و به کیف پول شما دسترسی ندارد؛ پول مستقیم روی بلاکچین به دریافتکننده میرسد.\n<b>۲. ربات "
+     "کارمزد نمیگیرد.</b> فقط شبکه کارمزد میگیرد.\n<b>۳. تراکنش برگشتناپذیر است.</b> پیش از ارسال، آدرس و مبلغ را بررسی کنید.\n<b>۴."
+     " هر پرداخت ثبت میشود:</b> کد پیگیری، Telegram ID، نام انتخابی و شناسهٔ تراکنش.\n<b>۵.</b> استفاده برای کلاهبرداری یا پولشویی "
+     "ممنوع است.\n\n<blockquote>بدون پذیرش این قوانین امکان استفاده از ربات نیست.</blockquote>"):
+        ("📜 <b>Terms of use of CrypTon Manage</b>\n\nThis bot is for <b>asset and payment management</b> in crypto.\n\n<b>1. The bot is "
+         "not a custodian.</b> It holds no money and has no access to your wallet; money goes straight to the recipient on the "
+         "blockchain.\n<b>2. The bot charges no fee.</b> Only the network charges a fee.\n<b>3. Transactions are irreversible.</b> Check"
+         " the address and amount before sending.\n<b>4. Every payment is recorded:</b> tracking code, Telegram ID, chosen name and "
+         "transaction ID.\n<b>5.</b> Using it for fraud or money laundering is forbidden.\n\n<blockquote>The bot cannot be used without "
+         "accepting these terms.</blockquote>"),
+    ("➕ <b>افزودن کیف پول</b>\n\nآدرس کیف پول TON خود را بفرستید (با <code>UQ</code> یا <code>EQ</code> شروع میشود).\n"
+     "<blockquote>کیف پول امانی (مثل @wallet) قابل تأیید نیست؛ /help را ببینید.</blockquote>"):
+        ("➕ <b>Add wallet</b>\n\nSend your TON wallet address (it starts with <code>UQ</code> or <code>EQ</code>).\n<blockquote>A "
+         "custodial wallet (like @wallet) cannot be verified; see /help.</blockquote>"),
+    ("✉️ <b>ارتباط با مدیریت</b>\n\nپیام خود را در یک پیام کوتاه بفرستید (۵ تا ۱۰۰۰ نویسه). اگر دربارهٔ یک پرداخت است، کد پیگیری آن "
+     "را هم بنویسید."):
+        ("✉️ <b>Contact the admins</b>\n\nSend your message in one short message (5 to 1000 characters). If it is about a payment, "
+         "include its tracking code."),
+    ("📘 <b>راهنمای CrypTon Manage</b>\n<b>مدیریت دارایی و پرداخت ارز دیجیتال در تلگرام</b>\n\n<b>✨ امکانات</b>\n• <b>کیف پول "
+     "تأییدشده:</b> ثابت میکنید آدرس مال خودتان است.\n• <b>لینک پرداخت:</b> برای دریافت پول بسازید و منتشر کنید.\n• <b>تأیید "
+     "خودکار:</b> هر پرداخت روی بلاکچین بررسی و خودکار تأیید میشود.\n• <b>رسید برای هر دو طرف</b> با کد پیگیری، معادل دلاری و لینک "
+     "تراکنش.\n• <b>تاریخچه، گزارش Excel و خلاصهٔ روزانهٔ</b> دریافتیها.\n\n<b>💎 کیف پول مناسب</b>\n• کیف پول <b>Money</b> تلگرام، "
+     "<b>Tonkeeper</b> و <b>MyTonWallet</b> قابل تأییدند.\n• کیف پول امانی مثل <b>@wallet</b> و صرافیها قابل تأیید نیستند.\n• برای "
+     "پرداخت USDT از Tonkeeper یا کیف پولی که USDT روی TON دارد استفاده کنید.\n\n<b>✅ تأیید کیف پول</b>\n۱. «کیف پولهای من» ← "
+     "«افزودن کیف پول».\n۲. مبلغ کوچک و یکتای نمایشدادهشده را از همان کیف پول به خودش بفرستید.\n۳. «بررسی پرداخت آزمایشی» را بزنید."
+     "\n\n<b>⬇️ دریافت و ⬆️ پرداخت</b>\nدریافتکننده لینک پرداخت میسازد؛ پرداختکننده لینک را باز میکند و میپردازد. هر دو طرف رسید "
+     "میگیرند.\n\n<b>📌 دستورها</b>\nمنوی اصلی: /start · زبان: /lang\nکیف پولها: /wallets · لینکها: /links\nپرداختها: /payments · "
+     "مدیریت: /man · لغو: /cancel"):
+        ("📘 <b>CrypTon Manage help</b>\n<b>Asset and payment management for crypto in Telegram</b>\n\n<b>✨ Features</b>\n• <b>Verified "
+         "wallet:</b> you prove the address is yours.\n• <b>Payment link:</b> create and share it to receive money.\n• <b>Automatic "
+         "confirmation:</b> every payment is checked on the blockchain and confirmed automatically.\n• <b>Receipt for both sides</b> "
+         "with tracking code, USD value and transaction link.\n• <b>History, Excel report and daily summary</b> of what you receive.\n\n"
+         "<b>💎 Suitable wallets</b>\n• Telegram <b>Money</b>, <b>Tonkeeper</b> and <b>MyTonWallet</b> can be verified.\n• Custodial "
+         "wallets like <b>@wallet</b> and exchanges cannot be verified.\n• Send USDT with Tonkeeper or a wallet that has USDT on TON."
+         "\n\n<b>✅ Verify a wallet</b>\n1. «My wallets» → «Add wallet».\n2. Send the small unique amount shown from that wallet to "
+         "itself.\n3. Tap «Check test payment».\n\n<b>⬇️ Receive and ⬆️ pay</b>\nThe recipient creates a payment link; the payer opens "
+         "it and pays. Both sides get a receipt.\n\n<b>📌 Commands</b>\nMain menu: /start · Language: /lang\nWallets: /wallets · Links: "
+         "/links\nPayments: /payments · Admins: /man · Cancel: /cancel"),
 }
