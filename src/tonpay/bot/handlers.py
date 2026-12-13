@@ -33,11 +33,12 @@ from ..ton.address import AddressError, validate_user_address
 from ..ton.units import format_ton
 from ..tron.address import TronAddressError, validate_tron_address
 from . import texts as T
-from .keyboards import back, btn, home_rows, kb, pager, paginate
+from .keyboards import PAGE_SIZE, back, btn, home_rows, kb, pager, paginate
 
 log = logging.getLogger(__name__)
 # A failing update is retried (Telegram re-delivers it) at most this many times per process, then dropped.
 MAX_UPDATE_ATTEMPTS = 3
+CHANNEL_CACHE_SECONDS = 30.0
 # Shown in all four languages because the user has not chosen one yet.
 LANG_PROMPT = ("🌐 <b>زبان را انتخاب کنید</b>\n<b>Choose your language</b>\n"
                "<b>Выберите язык</b>\n<b>اختر اللغة</b>")
@@ -63,6 +64,9 @@ class BotHandlers:
         self.intent_limiter = RateLimiter(capacity=5, refill_per_second=1 / 120)
         self._bg: set[asyncio.Task[Any]] = set()
         self._failures: dict[int, int] = {}
+        self._channel_cache: tuple[float, dict[str, Any] | None] | None = None
+        if admin is not None:
+            admin.on_settings_changed = self.invalidate_settings
         self.micropay = MicroPayVerifier(store, verifier.pool, settings, clock=clock, tron=engine.tron)
         self.check_limiter = RateLimiter(capacity=6, refill_per_second=1 / 10)
         self.search_limiter = RateLimiter(capacity=10, refill_per_second=1 / 6)
@@ -184,8 +188,16 @@ class BotHandlers:
         return False
 
     async def required_channel(self) -> dict[str, Any] | None:
-        cfg = await self.store.get_setting("required_channel")
-        return cfg if isinstance(cfg, dict) and cfg.get("enabled") and cfg.get("chat") else None
+        """The admin's required-channel setting, cached for a few seconds (v1.4.0): it was read from the database on
+        every single update. Changes made in the panel are visible at once (the panel clears the cache)."""
+        now = time.monotonic()
+        if self._channel_cache is None or now - self._channel_cache[0] > CHANNEL_CACHE_SECONDS:
+            cfg = await self.store.get_setting("required_channel")
+            self._channel_cache = (now, cfg if isinstance(cfg, dict) and cfg.get("enabled") and cfg.get("chat") else None)
+        return self._channel_cache[1]
+
+    def invalidate_settings(self) -> None:
+        self._channel_cache = None
 
     async def channel_ok(self, user: User, cid: int, mid: int | None, resume: str | None = None) -> bool:
         """Required-channel gate (admin setting). Admins are exempt; a Telegram API error never locks users out."""
@@ -806,9 +818,15 @@ class BotHandlers:
         side's name or @username, or numeric Telegram ID)."""
         if query:
             items = await self.store.search_user_payments(user.telegram_id, query, 60)
-        else:
-            items = await self.store.list_user_payments(user.telegram_id, 300)
-        part, page, pages = paginate(items, page)
+            part, page, pages = paginate(items, page)
+        else:  # v1.4.0: only the page that is shown is read from the database (it read 300 rows for 6)
+            page = max(0, page)
+            part, total = await self.store.page_user_payments(user.telegram_id, page * PAGE_SIZE, PAGE_SIZE)
+            pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+            if page >= pages:
+                page = pages - 1
+                part, total = await self.store.page_user_payments(user.telegram_id, page * PAGE_SIZE, PAGE_SIZE)
+            items = part
         names: dict[int, str | None] = {}
         lines, rows = [], []
         for it in part:

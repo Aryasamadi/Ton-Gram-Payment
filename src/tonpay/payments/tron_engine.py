@@ -145,8 +145,8 @@ class TronPayments:
         if open_:
             return None
         paid: list[Intent] = []
-        for owner in owners:
-            paid += [x for x in await e.store.list_user_payments(owner, 300)
-                     if x.payer_user_id == owner and x.parent_id is None and x.recipient_address_raw == account
-                     and x.asset == asset and x.matched_tx_hash is not None and x.status in SETTLED]
+        for owner in owners:  # v1.4.0: an exact indexed query (it read the payer's last 300 orders and filtered)
+            paid += await e.store.settled_orders_to(owner, account, asset, SETTLED, limit=2)
+            if len(paid) > 1:
+                return None
         return paid[0] if len(paid) == 1 else None

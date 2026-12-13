@@ -24,6 +24,40 @@ class PgConstraintTests(unittest.IsolatedAsyncioTestCase):
         return await self.store.create_intent(Intent("", code, code, 2, "0:" + "1" * 64, 10 ** 9, status,
                                                      payer_user_id=1, expires_at=2e9), actor="test")
 
+    async def test_upsert_user_writes_only_on_change(self):
+        """v1.4.0: an unchanged Telegram profile is not rewritten on every update."""
+        before = await self.store.pool.fetchval("SELECT xmin::text FROM users WHERE telegram_id=1")
+        u = await self.store.upsert_user(1, "a", "A", None)  # same profile as in setUp
+        self.assertEqual((u.telegram_id, u.username), (1, "a"))
+        self.assertEqual(await self.store.pool.fetchval("SELECT xmin::text FROM users WHERE telegram_id=1"), before)
+        u2 = await self.store.upsert_user(1, "a2", "A", None)
+        self.assertEqual(u2.username, "a2")
+        new = await self.store.upsert_user(7, "n", "N", None)  # brand-new user still inserted
+        self.assertEqual(new.telegram_id, 7)
+        res = await asyncio.gather(*(self.store.upsert_user(8, "x", "X", None) for _ in range(6)))
+        self.assertTrue(all(r.telegram_id == 8 for r in res))
+
+    async def test_paged_history_and_settled_lookup(self):
+        ids = [(await self._intent()).id for _ in range(8)]
+        page, total = await self.store.page_user_payments(1, 0, 6)
+        self.assertEqual((len(page), total), (6, 8))
+        page2, _ = await self.store.page_user_payments(1, 6, 6)
+        self.assertEqual(len(page2), 2)
+        self.assertEqual(len({x.id for x in page} | {x.id for x in page2}), 8)
+        self.assertEqual(set(ids), {x.id for x in page} | {x.id for x in page2})
+        page_r, total_r = await self.store.page_user_payments(2, 0, 6)  # recipient side
+        self.assertEqual(total_r, 8)
+        self.assertEqual(await self.store.settled_orders_to(1, "0:" + "1" * 64, "TON", frozenset({"confirmed"})), [])
+
+    async def test_notifications_are_claimed_once_across_workers(self):
+        it = await self._intent()
+        await self.store.add_notifications(it.id, [("payer_receipt", 1), ("recipient_receipt", 2)])
+        import time as _t
+        a, b = await asyncio.gather(self.store.due_notifications(_t.time() + 5, 10),
+                                    self.store.due_notifications(_t.time() + 5, 10))
+        self.assertEqual(len(a) + len(b), 2)
+        self.assertEqual({n.id for n in a} & {n.id for n in b}, set())
+
     async def test_retention_purges_only_operational_rows(self):
         """v1.3.2: the daily purge removes old update-dedup rows and expired states, never payments."""
         it = await self._intent()

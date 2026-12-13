@@ -69,6 +69,7 @@ class Settings:
     micropay_step_nano: int = 1_000  # 6 decimals; use 10000/100000/1000000 if a wallet accepts fewer decimals
     min_amount_nano: int = 100_000_000  # 0.1 TON: the lowest order allowed (v1.3.2)
     retention_days: int = 90  # operational rows older than this are purged daily (v1.3.2); payments are kept
+    db_pool_max: int = 10  # PostgreSQL connections per process (bot and worker each); v1.4.0
     max_amount_nano: int = 10_000 * 10 ** 9
     max_open_intents_per_user: int = 5
     require_verified_recipient: bool = True
@@ -208,6 +209,7 @@ class Settings:
         if deferred_wait < review_after:
             errors.append("DEFERRED_MATCH_WAIT_SECONDS must be >= REPORT_REVIEW_AFTER_SECONDS")
         retention_days = _int(env, "RETENTION_DAYS", 90, 7, 3650, errors)
+        db_pool_max = _int(env, "DB_POOL_MAX", 10, 2, 100, errors)
         # v1.3.2: every numeric setting is range-checked BEFORE the error check (some were read after it, so
         # an out-of-range value was accepted silently).
         listen_port = _int(env, "LISTEN_PORT", 8080, 1, 65535, errors)
@@ -248,6 +250,7 @@ class Settings:
             sign_max_age_seconds=sign_max_age_seconds,
             min_amount_nano=min_nano,
             retention_days=retention_days,
+            db_pool_max=db_pool_max,
             max_amount_nano=max_nano,
             max_open_intents_per_user=max_open_intents_per_user,
             require_verified_recipient=_bool(env.get("REQUIRE_VERIFIED_RECIPIENT"), True),

@@ -36,7 +36,7 @@ COMMANDS = [("start", N_("منوی اصلی")), ("wallets", N_("کیف پول‌
 
 async def _common(settings: Settings) -> tuple[PgStore, SecretBox, BotApi, DbLogHandler]:
     setup_logging(settings.log_level, settings.log_json, settings.secrets())
-    store = await PgStore.connect(settings.database_url)
+    store = await PgStore.connect(settings.database_url, max_size=settings.db_pool_max)
     box = SecretBox(settings.master_key, settings.master_key_id, settings.old_master_keys)
     api = BotApi(settings.bot_token)
     dbh = DbLogHandler()
