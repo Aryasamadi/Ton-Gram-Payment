@@ -98,4 +98,6 @@ class Notifier:
                     "تلگرام).\n") + body)
         elif it.status == "duplicate":
             body = tr("♻️ <b>پرداخت تکراری شناسایی شد</b> — سفارش دوباره تأیید نمی‌شود.\n") + body
-        await self.api.send_message(n.user_id, body)
+        url = T.explorer_url(it, self.s)
+        markup = kb([btn(tr("🔍 مشاهدهٔ تراکنش در اکسپلورر"), url=url)]) if url else None
+        await self.api.send_message(n.user_id, body, reply_markup=markup)

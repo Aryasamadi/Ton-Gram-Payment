@@ -48,6 +48,17 @@ def explorer_for(it: Intent, s: object) -> str:
     return str(getattr(s, "explorer_tx_url", "https://tonviewer.com/transaction/{hash}"))
 
 
+def explorer_url(it: Intent, s: object) -> str | None:
+    """Public page of the payment's on-chain transaction (Tonviewer / Tronscan), or None before it is matched.
+
+    Only https URLs are returned (Telegram url buttons require it); the hash is the chain's own hex id."""
+    h = it.matched_tx_hash
+    if not h or not all(c in "0123456789abcdefABCDEF" for c in h):
+        return None
+    url = explorer_for(it, s).replace("{hash}", h)  # no str.format on config values
+    return url if url.startswith("https://") else None
+
+
 def short_addr(addr: str | None) -> str:
     return f"{addr[:6]}…{addr[-6:]}" if addr and len(addr) > 14 else (addr or "—")
 
@@ -383,12 +394,20 @@ def WIDGET_UNAVAILABLE_PAY() -> str:
     return tr("<blockquote>ابزار پرداخت داخل چت (Widget) در اینجا در دسترس نیست؛ از دکمه‌های زیر استفاده کنید.</blockquote>")
 
 # ------------------------------------------------------------------ history & receipts
-def payments_text(lines: list[str], page: int, pages: int) -> str:
+def payments_text(lines: list[str], page: int, pages: int, query: str | None = None) -> str:
     head = tr("🧾 <b>تاریخچهٔ پرداخت‌ها</b>")
+    if query:
+        head += "\n" + tr("🔎 نتیجهٔ جستجو برای: <code>{p0}</code>", p0=e(query))
     if not lines:
-        return head + tr("\n\nهنوز پرداختی ندارید.")
+        return head + (tr("\n\nپرداختی با این مشخصات پیدا نشد.") if query else tr("\n\nهنوز پرداختی ندارید."))
     return "\n".join([head + (tr(" · صفحهٔ {p0} از {p1}", p0=page + 1, p1=pages) if pages > 1 else ""), ""] + lines +
                      [tr("\nبرای رسید کامل، روی پرداخت بزنید.")])
+
+
+def PAYMENT_SEARCH_PROMPT() -> str:
+    return tr("🔎 <b>جستجوی پرداخت</b>\n\nیکی از این‌ها را بفرستید:\n• کد رهگیری، مثل <code>TPABCDEFGHJK</code>\n"
+              "• نام طرف مقابل در ربات\n• نام کاربری تلگرام او، مثل <code>@name</code>\n• شناسهٔ عددی تلگرام او\n\n"
+              "<blockquote>فقط پرداخت‌های خودتان جستجو می‌شود.</blockquote>")
 
 
 def payment_line(it: Intent, *, outgoing: bool, other: str) -> str:
@@ -424,7 +443,7 @@ def receipt(it: Intent, *, for_recipient: bool, explorer_tx_url: str, payer: Use
     if it.matched_tx_hash:
         url = explorer_tx_url.replace("{hash}", it.matched_tx_hash)  # no str.format on config values
         lines.append(f"<b>tx_hash:</b> <code>{e(it.matched_tx_hash)}</code>")
-        lines.append(tr("<a href=\"{p0}\">مشاهده در Explorer</a>", p0=e(url)))
+        lines.append(tr("<a href=\"{p0}\">🔍 مشاهدهٔ تراکنش در اکسپلورر</a>", p0=e(url)))
     if it.status_reason and not paid:
         lines.append(tr("<b>توضیح:</b> {p0}", p0=e(it.status_reason)))
     if not paid:

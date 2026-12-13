@@ -369,6 +369,30 @@ class MemoryStore(Store):
         out = [x for x in self.intents.values() if user_id in (x.payer_user_id, x.recipient_user_id)]
         return [_c(x) for x in sorted(out, key=lambda i: -i.created_at)[:limit]]
 
+    async def search_user_payments(self, user_id: int, query: str, limit: int = 60) -> list[Intent]:
+        q = query.strip().lstrip("@").casefold()
+        if not q:
+            return []
+        out = []
+        for x in sorted(self.intents.values(), key=lambda i: -i.created_at):
+            if user_id not in (x.payer_user_id, x.recipient_user_id):
+                continue
+            other_id = x.recipient_user_id if x.payer_user_id == user_id else x.payer_user_id
+            other = self.users.get(other_id) if other_id else None
+            hay = [x.tracking_code.casefold(), str(other_id or ""), (x.payer_name_snapshot or "").casefold(),
+                   (x.recipient_name_snapshot or "").casefold(), (x.payer_username_snapshot or "").casefold()]
+            if other:
+                hay += [(other.display_name or "").casefold(), (other.username or "").casefold()]
+            if q.isdigit():
+                hit = q == str(other_id or "")
+            else:
+                hit = any(q == h or (len(q) >= 2 and q in h) for h in hay[2:]) or q == hay[0]
+            if hit:
+                out.append(_c(x))
+            if len(out) >= limit:
+                break
+        return out
+
     # ---- reports
     async def record_sent_report(self, intent_id: str, user_id: int, msg_hash: str, wallet_raw: str,
                                  query_id: str | None, now: float) -> tuple[SentReport, bool]:

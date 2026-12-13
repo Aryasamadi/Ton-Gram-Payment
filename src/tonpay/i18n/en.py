@@ -227,8 +227,6 @@ T: dict[str, str] = {
         "<b>Address status:</b> ",
     "\n\nهنوز پرداختی ندارید.":
         "\n\nYou have no payments yet.",
-    "<a href=\"{p0}\">مشاهده در Explorer</a>":
-        "<a href=\"{p0}\">View in explorer</a>",
     "<b>توضیح:</b> {p0}":
         "<b>Note:</b> {p0}",
     "\n<blockquote>⚠️ این پیام رسید پرداخت موفق نیست.</blockquote>":
@@ -671,4 +669,28 @@ T: dict[str, str] = {
         ("<blockquote>⚠️ This address is on the TRON network. Send only from a TRON wallet; a transfer from "
          "another network does not reach this address. For USDT only genuine USDT (Tether's official TRC-20 "
          "contract) is counted.</blockquote>"),
+
+    # v1.3.2: payment search and explorer button
+    "🔎 جستجوی دیگر":
+        "🔎 Another search",
+    "✖️ پاک کردن جستجو":
+        "✖️ Clear search",
+    "🔎 جستجوی پرداخت":
+        "🔎 Search payments",
+    "⏳ کمی صبر کنید و دوباره جستجو کنید.":
+        "⏳ Please wait a moment and search again.",
+    "🔍 مشاهدهٔ تراکنش در اکسپلورر":
+        "🔍 View transaction in explorer",
+    "🔎 نتیجهٔ جستجو برای: <code>{p0}</code>":
+        "🔎 Search results for: <code>{p0}</code>",
+    "\n\nپرداختی با این مشخصات پیدا نشد.":
+        "\n\nNo payment matches this search.",
+    ("🔎 <b>جستجوی پرداخت</b>\n\nیکی از اینها را بفرستید:\n• کد رهگیری، مثل <code>TPABCDEFGHJK</code>\n"
+     "• نام طرف مقابل در ربات\n• نام کاربری تلگرام او، مثل <code>@name</code>\n"
+     "• شناسهٔ عددی تلگرام او\n\n<blockquote>فقط پرداختهای خودتان جستجو میشود.</blockquote>"):
+        ("🔎 <b>Search payments</b>\n\nSend one of these:\n• A tracking code, e.g. <code>TPABCDEFGHJK</code>\n"
+         "• The other side's name in the bot\n• Their Telegram username, e.g. <code>@name</code>\n"
+         "• Their numeric Telegram ID\n\n<blockquote>Only your own payments are searched.</blockquote>"),
+    "<a href=\"{p0}\">🔍 مشاهدهٔ تراکنش در اکسپلورر</a>":
+        "<a href=\"{p0}\">🔍 View transaction in explorer</a>",
 }

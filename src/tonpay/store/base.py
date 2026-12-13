@@ -164,6 +164,11 @@ class Store(ABC):
     async def list_user_payments(self, user_id: int, limit: int = 10) -> list[Intent]: ...
 
     @abstractmethod
+    async def search_user_payments(self, user_id: int, query: str, limit: int = 60) -> list[Intent]:
+        """The user's own payments (as payer or recipient) matching a tracking code, a counterpart's display
+        name or @username, or a counterpart's numeric Telegram ID. Never returns other people's payments."""
+
+    @abstractmethod
     async def accept_terms(self, telegram_id: int, now: float) -> None: ...
 
     @abstractmethod
