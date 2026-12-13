@@ -106,6 +106,7 @@ class BotHandlers:
         self.check_limiter = RateLimiter(capacity=6, refill_per_second=1 / 10)
         self.search_limiter = RateLimiter(capacity=10, refill_per_second=1 / 6)
         self.report_limiter = RateLimiter(capacity=3, refill_per_second=1 / 60)
+        self.balances: Any = None  # v1.7.0: BalanceService (set by the bot process); None = no balances shown
         self.ticket_limiter = RateLimiter(capacity=3, refill_per_second=1 / 600)  # at most ~6 messages per hour
 
     # ------------------------------------------------------------------ entry
@@ -450,7 +451,17 @@ class BotHandlers:
 
     async def profile(self, user: User, cid: int, mid: int | None) -> None:
         ws = await self.store.list_wallets(user.telegram_id)
-        await self.show(cid, mid, T.profile_text(user, ws), kb([btn(tr("✍️ تغییر نام"), "u:name")], back()))
+        text = T.profile_text(user, ws)
+        if self.balances is not None:
+            # v1.7.0: live balances of the verified wallets (read-only), with USD values at the current rate.
+            verified = [w for w in ws if w.status == "verified"][:5]
+            rows = [(w, await self.balances.wallet(w.chain, w.address_friendly)) for w in verified]
+            rates: dict[str, object] = {}
+            if self.engine.prices is not None:
+                for a in {a for _, b in rows for a in b}:
+                    rates[a] = await self.engine.prices.usd_rate(a)
+            text += T.assets_text(rows, rates)
+        await self.show(cid, mid, text, kb([btn(tr("🔄 بهروزرسانی"), "u:me")], [btn(tr("✍️ تغییر نام"), "u:name")], back()))
 
     # ------------------------------------------------------------------ wallets
     async def wallets(self, user: User, cid: int, mid: int | None, page: int = 0) -> None:

@@ -675,6 +675,17 @@ class MemoryStore(Store):
                       and x.parent_id is None and since <= x.created_at < until), key=lambda i: i.created_at)
         return [_c(x) for x in out[:limit]]
 
+    async def claim_setting(self, key: str, value: Any) -> bool:
+        async with self.lock:
+            if self.settings.get(key) == value:
+                return False
+            self.settings[key] = value
+            return True
+
+    async def daily_income(self, since: float, until: float) -> list[Intent]:
+        return [_c(x) for x in self.intents.values() if x.status in ("confirmed", "overpaid") and x.parent_id is None
+                and x.recipient_user_id is not None and x.confirmed_at is not None and since <= x.confirmed_at < until]
+
     async def set_usd_rate(self, intent_id: str, rate: str) -> None:
         async with self.lock:
             it = self.intents.get(intent_id)

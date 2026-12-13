@@ -149,6 +149,26 @@ def profile_text(user: User, wallets: list[Wallet]) -> str:
                p6=tr('✅ پذیرفته‌شده') if user.terms_accepted_at else tr('⛔️ پذیرفته‌نشده')))
 
 
+def assets_text(rows: list[tuple[Wallet, dict[str, int | None]]], rates: dict[str, object]) -> str:
+    """v1.7.0: «My assets» block of the profile: the live balance of each verified wallet, with its USD value."""
+    if not rows:
+        return tr("\n\n<b>💰 داراییها</b>\nهنوز کیف پول تأییدشدهای ندارید.")
+    lines = [tr("\n\n<b>💰 داراییها</b> (موجودی لحظهای کیف پولهای تأییدشده)")]
+    total = Decimal(0)
+    for w, bal in rows:
+        lines.append(f"<code>{e(short_addr(w.address_friendly))}</code>")
+        for asset, units in bal.items():
+            if units is None:
+                lines.append(f"  • {unit(asset)}: —")
+                continue
+            v = usd_value(units, asset, rates.get(asset))  # type: ignore[arg-type]
+            if v is not None:
+                total += v
+            lines.append(f"  • {amt(units, asset)} {unit(asset)}" + (f" (≈ {fmt_usd(v)})" if v is not None else ""))
+    lines.append(tr("<b>جمع تقریبی:</b> {p0}", p0=fmt_usd(total)))
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------------ wallets
 def wallet_line(w: Wallet) -> str:
     star = "⭐ " if w.is_default else ""

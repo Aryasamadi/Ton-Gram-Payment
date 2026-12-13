@@ -1299,4 +1299,18 @@ T: dict[str, str] = {
         "❌ Invalid date. Example: <code>2026-01-01 2026-03-31</code> — or /cancel",
     "📊 گزارش پرداختها: {p0} پرداخت\nدریافتی تأییدشده: {p1}":
         "📊 Payment report: {p0} payments\nConfirmed income: {p1}",
+    "🔄 بهروزرسانی":
+        "🔄 Refresh",
+    "\n\n<b>💰 داراییها</b>\nهنوز کیف پول تأییدشدهای ندارید.":
+        "\n\n<b>💰 Assets</b>\nYou have no verified wallet yet.",
+    "\n\n<b>💰 داراییها</b> (موجودی لحظهای کیف پولهای تأییدشده)":
+        "\n\n<b>💰 Assets</b> (live balance of verified wallets)",
+    "<b>جمع تقریبی:</b> {p0}":
+        "<b>Approximate total:</b> {p0}",
+    "📊 <b>خلاصهٔ دریافتیهای {p0}</b>":
+        "📊 <b>Income summary for {p0}</b>",
+    "\n<b>جمع دلاری:</b> {p0}":
+        "\n<b>Total in USD:</b> {p0}",
+    "• {p0}: {p1} پرداخت · {p2}":
+        "• {p0}: {p1} payments · {p2}",
 }

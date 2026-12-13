@@ -306,6 +306,14 @@ class Store(ABC):
         """v1.7.0 report: the user's top-level payments (received or sent) created in [since, until), oldest first."""
 
     @abstractmethod
+    async def claim_setting(self, key: str, value: Any) -> bool:
+        """Atomically set ``key`` to ``value`` unless it already has that value. True for the one caller that set it."""
+
+    @abstractmethod
+    async def daily_income(self, since: float, until: float) -> list[Intent]:
+        """v1.7.0 daily summary: confirmed/overpaid top-level payments confirmed in [since, until), all users."""
+
+    @abstractmethod
     async def set_usd_rate(self, intent_id: str, rate: str) -> None:
         """Store the USD rate of the confirmation moment (only if none is stored yet)."""
 

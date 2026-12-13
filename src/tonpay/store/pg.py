@@ -842,6 +842,20 @@ class PgStore(Store):
             user_id, dt(since), dt(until), limit)
         return [_intent(r) for r in rows]
 
+    async def claim_setting(self, key: str, value: Any) -> bool:
+        r = await self.pool.fetchval(
+            """INSERT INTO system_settings(key, value) VALUES ($1,$2)
+               ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()
+               WHERE system_settings.value IS DISTINCT FROM EXCLUDED.value RETURNING 1""", key, value)
+        return r is not None
+
+    async def daily_income(self, since: float, until: float) -> list[Intent]:
+        rows = await self.pool.fetch(
+            """SELECT * FROM payment_intents WHERE status IN ('confirmed','overpaid') AND parent_id IS NULL
+               AND confirmed_at >= $1 AND confirmed_at < $2 AND recipient_user_id IS NOT NULL
+               ORDER BY recipient_user_id LIMIT 200000""", dt(since), dt(until))
+        return [_intent(r) for r in rows]
+
     async def set_usd_rate(self, intent_id: str, rate: str) -> None:
         """Store the USD rate of the confirmation moment once; it never changes afterwards."""
         await self.pool.execute("UPDATE payment_intents SET usd_rate=$2 WHERE id=$1 AND usd_rate IS NULL",
