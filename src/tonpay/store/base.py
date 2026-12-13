@@ -19,8 +19,9 @@ class DuplicateError(Exception):
 class Store(ABC):
     # ---- updates / idempotency ------------------------------------------------
     @abstractmethod
-    async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> bool:
-        """Register an incoming Telegram update. False if it was already processed successfully."""
+    async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> int:
+        """Register an incoming Telegram update. 0 if it was already processed successfully, otherwise the attempt
+        number (1 for the first delivery), counted durably so retries survive restarts and multiple processes."""
 
     @abstractmethod
     async def finish_update(self, update_id: int, ok: bool, error: str | None = None) -> None: ...

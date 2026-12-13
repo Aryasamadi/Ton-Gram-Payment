@@ -63,7 +63,6 @@ class BotHandlers:
         self.msg_limiter = RateLimiter(capacity=20, refill_per_second=0.5)
         self.intent_limiter = RateLimiter(capacity=5, refill_per_second=1 / 120)
         self._bg: set[asyncio.Task[Any]] = set()
-        self._failures: dict[int, int] = {}
         self._channel_cache: tuple[float, dict[str, Any] | None] | None = None
         if admin is not None:
             admin.on_settings_changed = self.invalidate_settings
@@ -81,7 +80,8 @@ class BotHandlers:
         kind = next((k for k in update if k != "update_id"), "unknown")
         body = update.get(kind) if isinstance(update.get(kind), dict) else {}
         user_id = (body.get("from") or {}).get("id") if isinstance(body, dict) else None
-        if not await self.store.begin_update(uid, kind, user_id):
+        attempt = await self.store.begin_update(uid, kind, user_id)
+        if not attempt:
             return
         set_lang(None)
         try:
@@ -97,21 +97,19 @@ class BotHandlers:
                 await self.on_my_chat_member(body)
         except Exception as exc:
             err = f"{type(exc).__name__}: {exc}"[:500]
-            n = self._failures.get(uid, 0) + 1
+            n = attempt
             if n < MAX_UPDATE_ATTEMPTS:
-                self._failures[uid] = n
+                log.warning("update %s failed (attempt %d): %s", uid, n, err, exc_info=True)
                 await self.store.finish_update(uid, False, err)
                 raise  # Telegram re-delivers it (polling: offset not advanced; webhook: HTTP 500)
             # Give up: record it as finished with the error, so it is never processed again and cannot
             # block later updates. Payment evidence is never dropped by this: chain data is rescanned
             # independently and sent_transaction reports are persisted before any reply.
-            self._failures.pop(uid, None)
             log.error("update %s dropped after %d failed attempts: %s", uid, n, err)
             await self.store.finish_update(uid, True, f"dropped after {n} attempts: {err}"[:500])
             await self.store.add_system_event("ERROR", "updates", f"update {uid} ({kind}) dropped: {err}"[:500])
             await self._notify_gave_up(kind, body)
             return
-        self._failures.pop(uid, None)
         await self.store.finish_update(uid, True)
 
     async def _notify_gave_up(self, kind: str, body: dict[str, Any]) -> None:
@@ -968,6 +966,11 @@ class BotHandlers:
         if not await self.gate(user, cid, mid):
             return
         parts = data.split(":")
+        # v1.4.0: numeric ids in callback data are bounded before they reach the database. A forged
+        # "w:v:99999999999999999999" passed int() but overflowed BIGINT, failed the update and was retried.
+        if len(data) > 64 or any(p.isdigit() and len(p) > 18 for p in parts):
+            log.info("oversized callback data from %s", user.telegram_id)
+            return
         try:
             await self.route(user, cid, mid, data, parts)
         except (ValueError, IndexError):
