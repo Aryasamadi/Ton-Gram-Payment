@@ -9,6 +9,7 @@ import unittest
 
 from tonpay.webhook import make_webhook_app
 from tonpay.bot.admin import AdminPanel
+from tonpay.assets import get_asset
 from tonpay.bot.handlers import MAX_UPDATE_ATTEMPTS, BotHandlers
 from tonpay.payments.engine import PaymentEngine
 from tonpay.payments.states import PaymentStatus as S
@@ -605,17 +606,35 @@ class UxRedesignTests(Base):
         st, _ = await self.store.get_user_state(47)
         self.assertEqual(st, "await_wallet_address")
 
-    async def test_factory_reset_wipes_everything_with_phrase_only(self):
+    async def test_amounts_below_point_one_are_refused(self):
+        """v1.3.2: no link or payment below 0.1 of its currency (0.01 and smaller are not possible)."""
+        await self.onboard(2, "Shop")
+        addr = rand_addr("recv-min")
+        await self.store.add_wallet(2, addr.raw, addr.friendly(bounceable=False), label=None, status="verified",
+                                    method="sign_data", public_key_hex="00" * 32)
+        w = (await self.store.list_wallets(2))[0]
+        for code in ("TON", "USDT_TON"):
+            await self.cb(2, f"l:a:{w.id}:{code}")
+            await self.text(2, "0.01")
+            self.assertEqual(await self.store.list_links(2), [], code)
+            await self.text(2, "0.09")
+            self.assertEqual(await self.store.list_links(2), [], code)
+        await self.cb(2, f"l:a:{w.id}:TON")
+        await self.text(2, "0.1")
+        links = await self.store.list_links(2)
+        self.assertEqual([x.fixed_amount_nano for x in links], [10 ** 8])
+        for code in ("TON", "USDT_TON", "TRX", "USDT_TRON"):
+            self.assertEqual(self.engine.amount_limits(code)[0], get_asset(code).unit // 10, code)
+
+    async def test_factory_reset_is_removed(self):
+        """v1.3.2: the panel has no "wipe all data" action; a forged callback deletes nothing."""
         _, link = await self.make_receiver()
         await self.text(999, "/admin")
+        self.assertNotIn("ad:rst", json.dumps(self.api.sent[-1][2]))
         await self.cb(999, "ad:rst")
         await self.cb(999, "ad:rst2")
-        await self.text(999, "reset all data")  # wrong phrase
         self.assertIsNotNone(await self.store.get_link_by_code(link.code))
-        await self.cb(999, "ad:rst2")
-        await self.text(999, "RESET ALL DATA")
-        self.assertIsNone(await self.store.get_link_by_code(link.code))
-        self.assertEqual(await self.store.list_audit(50), [])
+        self.assertFalse(hasattr(self.store, "reset_all_data"))
 
     async def test_checkout_has_money_link_with_exact_amount(self):
         _, link = await self.make_receiver()

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.2 — بخش ۱: پاکسازی و حداقل مبلغ
+- دکمه و قابلیت «ریست کامل دیتا» از پنل مدیر و از لایهٔ ذخیرهسازی حذف شد (`pg_reset.py` هم حذف شد). هیچ مسیری در ربات برای پاککردن همهٔ دادهها نمانده است.
+- دکمهٔ «🌐 زبان» از منوی اصلی برداشته شد؛ تغییر زبان فقط با `/lang`.
+- «لینک‌های دریافت» در همهٔ صفحهها، دکمهها، دستورها و ترجمهها به «لینک‌های پرداخت» تغییر کرد.
+- حداقل مبلغ هر سفارش و هر لینک برای همهٔ ارزها ۰٫۱ است (TON، USDT روی TON، TRX و USDT TRC-20). `MIN_AMOUNT_NANO` کمتر از `100000000` پذیرفته نمیشود.
+- تستها: آزمون حداقل ۰٫۱، نبود دکمهٔ زبان و نبود ریست.
+
 ## 1.3.1 — TRON (TRX and USDT TRC-20)
 * New network TRON with two currencies, **enabled by default**: TRX and USDT on TRC-20.
 * TRON wallets: base58 address validation (checksum), wallet verification by a **USDT self-transfer** of a

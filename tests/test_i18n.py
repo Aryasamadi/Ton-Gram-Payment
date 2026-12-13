@@ -92,11 +92,12 @@ class LanguageFlowTests(Base):
         await self.text(62, "/payments")
         self.assertIn("سجل المدفوعات", self.api.last_text())
 
-    async def test_home_menu_has_language_button(self):
+    async def test_home_menu_has_no_language_button(self):
+        """v1.3.2: /lang is the only way to change the language; the home menu stays four buttons."""
         await self.onboard(63, "Sara", lang="en")
         await self.text(63, "/start")
         mk = json.dumps(self.api.sent[-1][2], ensure_ascii=False)
-        self.assertIn("lg:menu", mk)
+        self.assertNotIn("lg:", mk)
         self.assertIn("My wallets", mk)
 
     async def test_invalid_language_code_is_ignored(self):

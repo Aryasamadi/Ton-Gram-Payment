@@ -26,9 +26,7 @@ log = logging.getLogger(__name__)
 PAGE = 8
 HOME = kb([btn("👥 کاربران", "ad:u"), btn("💳 پرداخت‌ها", "ad:p")],
           [btn("🔌 Providerها و Token", "ad:pr"), btn("⚙️ سیستم", "ad:sys")],
-          [btn("📢 کانال اجباری", "ad:ch"), btn("📜 Audit Log", "ad:au")],
-          [btn("🧨 ریست کامل دیتا", "ad:rst")])
-RESET_PHRASE = "RESET ALL DATA"
+          [btn("📢 کانال اجباری", "ad:ch"), btn("📜 Audit Log", "ad:au")])
 
 
 class AdminPanel:
@@ -93,16 +91,6 @@ class AdminPanel:
             await self.store.audit(uid, f"channel.{'enable' if a == 'chon' else 'disable'}", "setting",
                                    "required_channel", {"chat": cfg.get("chat")})
             await self.channel_menu(cid)
-        # factory reset (two steps + typed phrase)
-        elif a == "rst":
-            await self.send(cid, "🧨 <b>ریست کامل دیتا</b>\n\n<blockquote>⚠️ همهٔ کاربران، کیف پول‌ها، لینک‌ها، "
-                                 "پرداخت‌ها، رسیدها، Providerها و Tokenها، تنظیمات و <b>سابقهٔ ممیزی</b> برای همیشه پاک "
-                                 "می‌شوند. این کار <b>قابل بازگشت نیست</b> و نسخهٔ پشتیبان گرفته نمی‌شود.</blockquote>",
-                            kb([btn("⚠️ ادامه", "ad:rst2")], [btn("✖️ انصراف", "ad:home")]))
-        elif a == "rst2":
-            await self.store.set_user_state(uid, "ad_reset", {}, ttl=300)
-            await self.send(cid, f"برای تأیید نهایی، دقیقاً این عبارت را بفرستید:\n<code>{RESET_PHRASE}</code>\n"
-                                 "یا /cancel برای انصراف.")
         # users
         elif a == "u":
             await self.send(cid, "👥 <b>مدیریت کاربران</b>", kb(
@@ -246,18 +234,6 @@ class AdminPanel:
             return
         uid = user.telegram_id
         await self.store.set_user_state(uid, None)
-        if state == "ad_reset":
-            if text.strip() != RESET_PHRASE:
-                await self.send(cid, "عبارت درست نبود؛ هیچ چیزی پاک نشد.", HOME)
-                return
-            log.warning("FACTORY RESET requested by admin %s", uid)
-            await self.store.reset_all_data()
-            await self.store.add_system_event("WARNING", "admin", f"factory reset by {uid}")
-            await self.bump_providers()
-            await self.send(cid, "✅ همهٔ دیتا پاک شد و ربات مثل روز اول است.\n"
-                                 "<blockquote>برای ساخت دوبارهٔ Providerها از تنظیمات محیطی، سرویس را یک بار Restart "
-                                 "کنید.</blockquote>")
-            return
         if state == "ad_channel":
             await self.set_channel(uid, cid, text.strip())
             return

@@ -176,12 +176,6 @@ class Store(ABC):
     async def save_jetton_wallet(self, master_raw: str, owner_raw: str, wallet_raw: str) -> None: ...
 
     @abstractmethod
-    async def reset_all_data(self) -> None:
-        """Irreversibly delete ALL data, including the audit log (admin "factory reset").
-
-        Keeps only the schema and the migration history, so the bot restarts as if newly installed."""
-
-    @abstractmethod
     async def count_link_paid(self, link_id: int) -> int:
         """Number of successful (confirmed/overpaid) payments made through a link."""
 

@@ -338,11 +338,6 @@ class MemoryStore(Store):
                 accts[it.recipient_address_raw] = accts.get(it.recipient_address_raw, False) or S(it.status) in OPEN
         return sorted(accts.items())
 
-    async def reset_all_data(self) -> None:
-        async with self.lock:
-            clock = self.clock
-            self.__init__(clock)  # type: ignore[misc]
-
     async def get_jetton_wallet(self, master_raw: str, owner_raw: str) -> str | None:
         return self.jetton_wallets.get((master_raw, owner_raw))
 

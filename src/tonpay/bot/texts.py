@@ -171,7 +171,7 @@ def wallet_view(w: Wallet) -> str:
                p0=e(w.address_friendly), p1=tr(WALLET_STATUS.get(w.status, w.status)), p2=how,
                p3=tr('بله ⭐') if w.is_default else tr('خیر'), p4=day(w.created_at)))
     if w.status != "verified":
-        text += (tr("\n\n<blockquote>تا تأیید نشود، نمی‌توانید با این آدرس لینک دریافت بسازید و پرداخت‌های شما از "
+        text += (tr("\n\n<blockquote>تا تأیید نشود، نمی‌توانید با این آدرس لینک پرداخت بسازید و پرداخت‌های شما از "
                  "این کیف پول «اثبات‌نشده» ثبت می‌شوند.</blockquote>"))
     return text
 
@@ -269,10 +269,10 @@ def link_amount(x: PaymentLink) -> str:
 
 
 def links_text(ls: list[PaymentLink], page: int, pages: int) -> str:
-    head = tr("🔗 <b>لینک‌های دریافت پول</b>")
+    head = tr("🔗 <b>لینک‌های پرداخت</b>")
     if not ls:
         return (head + tr("\n\nهنوز لینکی نساخته‌اید.\n\n"
-                "<blockquote>لینک دریافت را در کانال یا برای پرداخت‌کننده بفرستید؛ او با باز کردن لینک، "
+                "<blockquote>لینک پرداخت را در کانال یا برای پرداخت‌کننده بفرستید؛ او با باز کردن لینک، "
                 "نام و آدرس تأییدشدهٔ شما را می‌بیند و پرداخت می‌کند.</blockquote>"))
     lines = [head + (tr(" · صفحهٔ {p0} از {p1}", p0=page + 1, p1=pages) if pages > 1 else ""), ""]
     for x in ls:
@@ -282,14 +282,14 @@ def links_text(ls: list[PaymentLink], page: int, pages: int) -> str:
 
 
 def link_view(x: PaymentLink, url: str, paid_count: int) -> str:
-    return (tr("🔗 <b>جزئیات لینک دریافت</b>\n\n<b>وضعیت:</b> {p0}\n<b>مبلغ:</b> {p1}\n<b>آدرس دریافت:</b>\n<code>{p2}</code>\n"
+    return (tr("🔗 <b>جزئیات لینک پرداخت</b>\n\n<b>وضعیت:</b> {p0}\n<b>مبلغ:</b> {p1}\n<b>آدرس دریافت:</b>\n<code>{p2}</code>\n"
                "<b>پرداخت‌های موفق:</b> {p3}\n<b>ساخت:</b> {p4}\n\n<b>لینک:</b>\n<code>{p5}</code>",
                p0=link_status(x), p1=e(link_amount(x)), p2=e(friendly(x.recipient_address_raw)), p3=paid_count, p4=day(x.created_at),
                p5=e(url)))
 
 
 def link_created(url: str, x: PaymentLink) -> str:
-    return (tr("✅ <b>لینک دریافت ساخته شد</b>\n\n<b>مبلغ:</b> {p0}\n<b>لینک:</b>\n{p1}\n\n<blockquote>این لینک را منتشر کنید. آدرس "
+    return (tr("✅ <b>لینک پرداخت ساخته شد</b>\n\n<b>مبلغ:</b> {p0}\n<b>لینک:</b>\n{p1}\n\n<blockquote>این لینک را منتشر کنید. آدرس "
                "دریافت آن ثابت است و تغییر نمی‌کند.</blockquote>",
                p0=e(link_amount(x)), p1=e(url)))
 
@@ -301,7 +301,7 @@ def LINK_DELETE_CONFIRM() -> str:
 
 def NEED_VERIFIED() -> str:
     return tr("🔐 <b>کیف پول تأییدشده لازم است</b>\n\n"
-                     "برای ساخت لینک دریافت، اول یکی از کیف پول‌های خود را تأیید کنید.")
+                     "برای ساخت لینک پرداخت، اول یکی از کیف پول‌های خود را تأیید کنید.")
 
 def ask_link_amount(asset: str = "TON") -> str:
     return tr("💰 <b>مبلغ لینک</b>\n\nمبلغ ثابت را به {p0} بفرستید (مثلاً <code>2.5</code>)\nیا «مبلغ آزاد» را بزنید تا پرداختکننده "
@@ -458,11 +458,11 @@ def HELP() -> str:
                "ربات آدرس کیف پول Money را از پروفایل شما پیدا میکند یا آدرس را دستی بفرستید.\n۲. یک مبلغ کوچک و یکتا "
                "(حدود 0.1) را <b>از همان کیف پول به خودش</b> بفرستید؛ دکمهٔ پرداخت آماده است. پول به خودتان برمیگردد و فقط "
                "کارمزد شبکه کم میشود.\n۳. دکمهٔ «بررسی پرداخت آزمایشی» را بزنید.\n\n<b>⬇️ دریافت و ⬆️ پرداخت</b>\n"
-               "دریافتکننده بعد از تأیید کیف پول، لینک دریافت میسازد و منتشر میکند. پرداختکننده لینک را باز میکند، نام "
+               "دریافتکننده بعد از تأیید کیف پول، لینک پرداخت میسازد و منتشر میکند. پرداختکننده لینک را باز میکند، نام "
                "و آدرس را بررسی میکند و با دکمهٔ «پرداخت با Money تلگرام» پرداخت میکند.\n\n<b>⛔️ هرگز</b>\n• عبارت "
                "بازیابی (Seed) یا کلید خصوصی را برای هیچکس نفرستید.\n• به آدرسی جز آدرس نمایشدادهشده پول نفرستید.\n• با "
                "نام جعلی فعالیت نکنید؛ حسابهای مشکوک برای همیشه مسدود میشوند.\n\n<b>📌 دستورها</b>\nمنوی اصلی: /start · "
-               "زبان: /lang\nکیف پولها: /wallets · لینکهای دریافت: /links\nتاریخچه: /payments · تغییر نام: /signin\nوضعیت "
+               "زبان: /lang\nکیف پولها: /wallets · لینکهای پرداخت: /links\nتاریخچه: /payments · تغییر نام: /signin\nوضعیت "
                "یک پرداخت: <code>/status کد</code> · لغو: /cancel") + tr(HELP_TRON)
 
 
