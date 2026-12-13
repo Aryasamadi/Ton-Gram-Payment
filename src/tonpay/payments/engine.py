@@ -582,8 +582,8 @@ class PaymentEngine:
                         Verdict(Outcome.COMMENT_MISMATCH,
                                 f"{note}; exact amount, the only open order to this address: linked for admin review",
                                 full.received_nano, full.sender_raw),
-                        attested=False, allow_comment_only=False, actor="scanner", admin_ids=self.s.admin_ids, now=now,
-                        bind_review_tx=True)
+                        attested=False, allow_comment_only=self.s.allow_comment_only_confirmation, actor="scanner",
+                        admin_ids=self.s.admin_ids, now=now, bind_review_tx=True)
                     return "done"
         if it is None:
             reason = "no comment" if not comment else ("unknown tracking code" if comment and TRACKING_RE.match(comment)

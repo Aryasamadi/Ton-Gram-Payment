@@ -1223,8 +1223,6 @@ T: dict[str, str] = {
         "The bot does not return the extra amount; the recipient has to return it.",
     "پول روی بلاکچین رسیده، ولی باید مدیر آن را با سفارش تطبیق دهد. نیازی به پرداخت دوباره نیست.":
         "The money arrived on the blockchain, but an admin has to match it to the order. No need to pay again.",
-    "کمتر از مبلغ سفارش رسید. مدیر بررسی میکند.":
-        "Less than the order amount arrived. An admin will review it.",
     "این سفارش قبلاً پرداخت شده بود. مبلغ اضافه را دریافتکننده باید برگرداند.":
         "This order was already paid. The recipient has to return the extra amount.",
     "کیف پول مقصد پول را پس فرستاد.":
@@ -1237,22 +1235,26 @@ T: dict[str, str] = {
      "{p1}\n<b>از کیف پول:</b> <code>{p2}</code>\n<b>زمان:</b> {p3}"):
         ("📥 <b>Money arrived at your address that is not linked to any order.</b>\nThe sender is unknown and this is not a payment "
          "receipt.\n\n<b>Amount:</b> {p0} {p1}\n<b>From wallet:</b> <code>{p2}</code>\n<b>Time:</b> {p3}"),
-    "<b>مبلغ رسیده:</b> {p0} {p1}":
-        "<b>Amount received:</b> {p0} {p1}",
-    "<b>از:</b> {p0}{p1} · <code>{p2}</code>":
-        "<b>From:</b> {p0}{p1} · <code>{p2}</code>",
-    "<b>هویت:</b> {p0}":
-        "<b>Identity:</b> {p0}",
-    "<b>به:</b> {p0}":
-        "<b>To:</b> {p0}",
-    "<b>از کیف پول:</b> <code>{p0}</code>":
-        "<b>From wallet:</b> <code>{p0}</code>",
     "ℹ️ <b>وضعیت پرداخت تغییر کرد</b>":
         "ℹ️ <b>Payment status changed</b>",
-    "🔍 مشاهدهٔ تراکنش":
-        "🔍 View transaction",
     ("⛔️ <b>این لینک پرداخت معتبر یا فعال نیست.</b>\n\nممکن است لینک قدیمی باشد، حذف یا غیرفعال شده باشد، یا کامل کپی نشده باشد. از "
      "دریافتکننده بخواهید لینک تازه بفرستد و همان را باز کنید."):
         ("⛔️ <b>This payment link is not valid or active.</b>\n\nThe link may be old, deleted or disabled, or was not copied completely."
          " Ask the recipient to send a new link and open that one."),
+    "جزئیات فرستاده شد.":
+        "Details sent.",
+    "🔍 مشاهده در اکسپلورر":
+        "🔍 View in explorer",
+    "💎 مشاهده در Tonkeeper":
+        "💎 View in Tonkeeper",
+    "کمتر از مبلغ سفارش رسید. مابقی را با دریافتکننده هماهنگ کنید.":
+        "Less than the order amount arrived. Settle the rest with the recipient.",
+    "<b>پرداختکننده:</b> {p0}":
+        "<b>Payer:</b> {p0}",
+    "<b>مبلغ:</b> {p0} {p1}":
+        "<b>Amount:</b> {p0} {p1}",
+    "<a href=\"{p0}\">💎 مشاهدهٔ تراکنش در Tonkeeper</a>":
+        "<a href=\"{p0}\">💎 View the transaction in Tonkeeper</a>",
+    "ℹ️ جزئیات":
+        "ℹ️ Details",
 }

@@ -231,7 +231,7 @@ class EngineScenarios(EngineBase):
 
 
 class ScannerScenarios(EngineBase):
-    async def test_comment_only_goes_to_manual_review_by_default(self):
+    async def test_comment_only_goes_to_manual_review_when_auto_off(self):
         it = await self.new_intent()
         self.chain.add(tx(account=self.recipient_addr,
                           in_msg=msg(src=rand_addr("tk").raw, dst=self.recipient_addr, value=TON, comment=it.comment)))
@@ -314,6 +314,29 @@ class ScannerScenarios(EngineBase):
         self.assertEqual((await self.store.get_intent(a.id)).status, S.CREATED.value)
         self.assertEqual((await self.store.get_intent(b.id)).status, S.CREATED.value)
         self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    # ---- v1.6.0: automatic confirmation, nobody reviews payments
+    async def test_default_comment_payment_is_confirmed_automatically(self):
+        self.eng.s = settings(allow_comment_only_confirmation=True)  # the production default since v1.6.0
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("tk2").raw, dst=self.recipient_addr, value=TON, comment=it.comment)))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        self.assertEqual(x.status, S.CONFIRMED.value)
+        kinds = {(n.kind, n.user_id) for n in await self.all_notifs()}
+        self.assertIn(("payer_receipt", 1), kinds)
+        self.assertIn(("recipient_receipt", 2), kinds)
+        self.assertNotIn(("admin_alert", 999), kinds)
+
+    async def test_default_name_in_comment_exact_amount_is_confirmed(self):
+        self.eng.s = settings(allow_comment_only_confirmation=True)
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("tgw2").raw, dst=self.recipient_addr, value=TON, comment="AriaSamadi")))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        self.assertEqual((x.status, x.payer_user_id), (S.CONFIRMED.value, 1))
 
     async def test_linked_review_can_be_approved_by_admin(self):
         it = await self.new_intent()

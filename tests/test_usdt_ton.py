@@ -2,6 +2,7 @@
 docs/TEST_REPORT.md. The rules under test are the TON rules applied to the jetton amount, plus authenticity."""
 import json
 import unittest
+from dataclasses import replace
 
 from tests.fakes import FakeChain, msg, rand_addr, tx, usdt_payment
 from tests.test_bot_flows import Base
@@ -102,7 +103,7 @@ class UsdtFlowTests(Base):
         return w.raw
 
     async def test_comment_only_usdt_goes_to_review_like_ton(self):
-        """Same rule as TON: a matching tracking code from an unverified wallet never auto-credits."""
+        """Same rule as TON (review mode): a tracking code from an unverified wallet goes to review."""
         addr, link, it = await self._usdt_order()
         usdt_payment(self.chain, recipient=addr.raw, recipient_jetton_wallet=self.genuine,
                      payer=rand_addr("unverified-payer").raw, amount=5 * USDT, comment=it.comment)
@@ -167,14 +168,15 @@ class UsdtFlowTests(Base):
         it2 = await self.store.get_intent(it.id)
         self.assertEqual((it2.status, it2.payer_identity), ("confirmed", "wallet_verified"))
 
-    async def test_no_comment_usdt_exact_amount_single_order_is_linked_for_review(self):
-        """v1.4.1: the only open order, exact amount, genuine USDT -> linked to the known payer for review."""
+    async def test_no_comment_usdt_exact_amount_single_order_is_confirmed(self):
+        """v1.6.0: the only open order, exact amount, genuine USDT -> confirmed automatically for the known payer."""
+        self.engine.s = replace(self.engine.s, allow_comment_only_confirmation=True)
         addr, link, it = await self._usdt_order()
         usdt_payment(self.chain, recipient=addr.raw, recipient_jetton_wallet=self.genuine,
                      payer=rand_addr("stranger").raw, amount=5 * USDT, comment=None)
         await self.engine.scan_account(addr.raw)
         x = await self.store.get_intent(it.id)
-        self.assertEqual((x.status, x.payer_user_id, x.received_nano), ("manual_review", 1, 5 * USDT))
+        self.assertEqual((x.status, x.payer_user_id, x.received_nano), ("confirmed", 1, 5 * USDT))
         self.assertFalse([a for a in self.store.intents.values() if a.status == "anonymous"])
 
     async def test_no_comment_usdt_other_amount_stays_anonymous(self):

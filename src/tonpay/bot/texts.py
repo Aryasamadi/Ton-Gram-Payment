@@ -454,6 +454,9 @@ def receipt(it: Intent, *, for_recipient: bool, explorer_tx_url: str, payer: Use
         url = explorer_tx_url.replace("{hash}", it.matched_tx_hash)  # no str.format on config values
         lines.append(tr("<b>شناسهٔ تراکنش:</b> <code>{p0}</code>", p0=e(it.matched_tx_hash)))
         lines.append(tr("<a href=\"{p0}\">🔍 مشاهدهٔ تراکنش در اکسپلورر</a>", p0=e(url)))
+        tk = tonkeeper_tx_url(it)
+        if tk:
+            lines.append(tr("<a href=\"{p0}\">💎 مشاهدهٔ تراکنش در Tonkeeper</a>", p0=e(tk)))
     if it.status_reason and not paid:
         lines.append(tr("<b>توضیح:</b> {p0}", p0=e(it.status_reason)))
     if not paid:
@@ -476,7 +479,7 @@ _HEAD = {
 _WHY = {
     "overpaid": N_("مبلغ اضافه را ربات برنمیگرداند؛ دریافتکننده باید خودش برگرداند."),
     "manual_review": N_("پول روی بلاکچین رسیده، ولی باید مدیر آن را با سفارش تطبیق دهد. نیازی به پرداخت دوباره نیست."),
-    "underpaid": N_("کمتر از مبلغ سفارش رسید. مدیر بررسی میکند."),
+    "underpaid": N_("کمتر از مبلغ سفارش رسید. مابقی را با دریافتکننده هماهنگ کنید."),
     "duplicate": N_("این سفارش قبلاً پرداخت شده بود. مبلغ اضافه را دریافتکننده باید برگرداند."),
     "bounced": N_("کیف پول مقصد پول را پس فرستاد."),
     "failed": N_("تراکنش روی بلاکچین ناموفق بود."),
@@ -485,7 +488,7 @@ _WHY = {
 
 
 def payment_message(it: Intent, *, for_recipient: bool, payer: User | None) -> str:
-    """The single message a side receives for a payment outcome (short; details are in «My payments»)."""
+    """v1.6.0: the short message a side receives for a payment outcome. «Details» opens the full one."""
     if it.status == "anonymous":
         return tr("📥 <b>پولی به آدرس شما رسید که به هیچ سفارشی وصل نیست.</b>\nفرستنده معلوم نیست و این رسید پرداخت "
                   "نیست.\n\n<b>مبلغ:</b> {p0} {p1}\n<b>از کیف پول:</b> <code>{p2}</code>\n<b>زمان:</b> {p3}",
@@ -495,23 +498,23 @@ def payment_message(it: Intent, *, for_recipient: bool, payer: User | None) -> s
     if it.status in _WHY:
         lines.append(tr(_WHY[it.status]))
     lines.append("")
+    bot_name = (payer.display_name if payer and payer.display_name else None) or "—"
+    tg_name = it.payer_name_snapshot or (payer.tg_name if payer else None) or "—"
+    lines.append(tr("<b>پرداختکننده:</b> {p0}", p0=e(tg_name)))
+    lines.append(tr("<b>نام در ربات:</b> {p0}", p0=e(bot_name)))
+    lines.append(f"<b>Telegram ID:</b> <code>{it.payer_user_id or '—'}</code>")
     lines.append(tr("<b>کد پیگیری:</b> <code>{p0}</code>", p0=e(it.tracking_code)))
-    lines.append(tr("<b>مبلغ سفارش:</b> {p0} {p1}", p0=amt(it.amount_nano, it.asset), p1=unit(it.asset)))
-    if it.received_nano is not None and it.received_nano != it.amount_nano:
-        lines.append(tr("<b>مبلغ رسیده:</b> {p0} {p1}", p0=amt(it.received_nano, it.asset), p1=unit(it.asset)))
-    if for_recipient:
-        name = (payer.display_name if payer and payer.display_name else None) or it.payer_name_snapshot or "—"
-        user = f" · @{e(it.payer_username_snapshot)}" if it.payer_username_snapshot else ""
-        lines.append(tr("<b>از:</b> {p0}{p1} · <code>{p2}</code>", p0=e(name), p1=user, p2=it.payer_user_id or "—"))
-        lines.append(tr("<b>هویت:</b> {p0}", p0=tr(IDENTITY.get(it.payer_identity, it.payer_identity))))
-    else:
-        lines.append(tr("<b>به:</b> {p0}", p0=e(it.recipient_name_snapshot or "—")))
-    if it.sender_address_raw:
-        lines.append(tr("<b>از کیف پول:</b> <code>{p0}</code>", p0=e(friendly(it.sender_address_raw, bounceable=False))))
-    if it.chain_time:
-        lines.append(tr("<b>زمان:</b> {p0}", p0=ts(it.chain_time)))
+    shown = it.received_nano if it.received_nano is not None else it.amount_nano
+    lines.append(tr("<b>مبلغ:</b> {p0} {p1}", p0=amt(shown, it.asset), p1=unit(it.asset)))
     return "\n".join(lines)
 
+
+def tonkeeper_tx_url(it: Intent) -> str | None:
+    """Tonkeeper's transaction page (TON assets only); None before the payment has an on-chain transaction."""
+    h = it.matched_tx_hash
+    if not h or is_tron_asset(it.asset) or not all(c in "0123456789abcdefABCDEF" for c in h):
+        return None
+    return f"https://tonkeeper.com/transaction/{h}"
 
 def intent_short(it: Intent) -> str:
     return f"{e(it.tracking_code)} · {money(it.amount_nano, it.asset)} · {e(label(it.status))}"

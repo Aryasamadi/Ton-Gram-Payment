@@ -94,7 +94,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(s.bot_id, 123456789)
         self.assertEqual(s.sign_domain, "bot123456789")
         self.assertEqual(s.admin_ids, frozenset({1, 2}))
-        self.assertFalse(s.allow_comment_only_confirmation)
+        self.assertTrue(s.allow_comment_only_confirmation)  # v1.6.0: automatic confirmation by default
         self.assertIn(TOKEN, s.secrets())
         self.assertEqual(s.report_review_after_seconds, 10800)
         self.assertGreaterEqual(s.deferred_wait_seconds, s.report_review_after_seconds)

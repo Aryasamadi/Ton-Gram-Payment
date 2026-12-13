@@ -112,8 +112,8 @@ class Notifier:
                                                              "status": it.status, "why": "already told this outcome"}})
             return
         body = T.payment_message(it, for_recipient=for_recipient, payer=payer)
-        url = T.explorer_url(it, self.s)
-        markup = kb([btn(tr("🔍 مشاهدهٔ تراکنش"), url=url)]) if url else None
+        # v1.6.0: one glass button; «Details» sends a new message with the full payment and explorer links.
+        markup = kb([btn(tr("ℹ️ جزئیات"), f"pay:dt:{it.tracking_code}")]) if it.status != "anonymous" else None
         await self.api.send_message(n.user_id, body, reply_markup=markup)
         await self.store.claim_payment_message(it.id, n.user_id, it.status)  # recorded only after a successful send
         log.info("notification sent", extra={"ctx": {"intent": it.tracking_code, "user": n.user_id, "side": side,
