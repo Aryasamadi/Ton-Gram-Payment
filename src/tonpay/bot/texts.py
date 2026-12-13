@@ -14,7 +14,7 @@ import time
 
 from ..assets import format_amount, get_asset, is_tron_asset, label as asset_label
 from ..i18n import N_, tr
-from ..payments.states import PAID, label
+from ..payments.states import label
 from ..services.prices import fmt_usd, usd_value
 from ..store.models import Intent, PaymentLink, User, Wallet
 from ..ton.address import parse_address
