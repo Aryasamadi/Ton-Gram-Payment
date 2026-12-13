@@ -820,6 +820,19 @@ class PgStore(Store):
         async with self.pool.acquire() as c:
             await self._notify_c(c, U(intent_id), items)
 
+    async def set_pending_link(self, telegram_id: int, code: str | None) -> None:
+        if code is None:
+            await self.pool.execute("DELETE FROM pending_links WHERE telegram_id=$1", telegram_id)
+            return
+        await self.pool.execute(
+            """INSERT INTO pending_links(telegram_id, code) VALUES ($1,$2)
+               ON CONFLICT (telegram_id) DO UPDATE SET code=EXCLUDED.code, created_at=now()""", telegram_id, code)
+
+    async def get_pending_link(self, telegram_id: int, max_age: float) -> str | None:
+        return await self.pool.fetchval(
+            "SELECT code FROM pending_links WHERE telegram_id=$1 AND created_at > now() - make_interval(secs => $2)",
+            telegram_id, float(max_age))
+
     async def told_payment_status(self, intent_id: str, user_id: int) -> str | None:
         return await self.pool.fetchval("SELECT status FROM payment_messages WHERE intent_id=$1 AND user_id=$2",
                                         U(intent_id), user_id)

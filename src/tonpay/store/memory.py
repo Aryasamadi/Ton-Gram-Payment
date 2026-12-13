@@ -659,6 +659,17 @@ class MemoryStore(Store):
         async with self.lock:
             self._notify_locked(intent_id, items)
 
+    async def set_pending_link(self, telegram_id: int, code: str | None) -> None:
+        pl = self.__dict__.setdefault("pending_links", {})
+        if code is None:
+            pl.pop(telegram_id, None)
+        else:
+            pl[telegram_id] = (code, self.clock())
+
+    async def get_pending_link(self, telegram_id: int, max_age: float) -> str | None:
+        v = self.__dict__.get("pending_links", {}).get(telegram_id)
+        return v[0] if v and self.clock() - v[1] < max_age else None
+
     async def told_payment_status(self, intent_id: str, user_id: int) -> str | None:
         return self.__dict__.get("payment_messages", {}).get((intent_id, user_id))
 

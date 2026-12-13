@@ -36,6 +36,8 @@ from . import texts as T
 from .keyboards import PAGE_SIZE, back, btn, home_rows, kb, pager, paginate
 
 log = logging.getLogger(__name__)
+# How long an opened payment link is remembered while the payer finishes language/rules/name (v1.5.1).
+PENDING_LINK_SECONDS = 3600
 # A failing update is retried (Telegram re-delivers it) at most this many times per process, then dropped.
 MAX_UPDATE_ATTEMPTS = 3
 CHANNEL_CACHE_SECONDS = 30.0
@@ -242,7 +244,7 @@ class BotHandlers:
             await self.show(cid, mid, tr("✅ زبان ربات تغییر کرد."), kb(*home_rows()))
             return
         state, st = await self.store.get_user_state(user.telegram_id)
-        resume = st.get("resume") if state == "await_language" else None
+        resume = (st.get("resume") if state == "await_language" else None) or await self._pending(user)
         if state == "await_language":
             await self.store.set_user_state(user.telegram_id, None)
         if not user.terms_accepted_at:
@@ -262,6 +264,8 @@ class BotHandlers:
         await self.store.audit(user.telegram_id, "user.signin", "user", str(user.telegram_id), {"display_name": text})
         await self.store.set_user_state(user.telegram_id, None)
         resume = data.get("resume")
+        if resume is None:
+            resume = await self._pending(user)
         if isinstance(resume, str) and LINK_RE.match(resume):
             await self.open_link(user, cid, resume)
             return
@@ -276,7 +280,7 @@ class BotHandlers:
         await self.store.set_user_state(user.telegram_id, None)
         await self.store.audit(user.telegram_id, "user.terms_accepted", "user", str(user.telegram_id))
         user = await self.store.get_user(user.telegram_id) or user
-        resume = data.get("resume")
+        resume = data.get("resume") or await self._pending(user)
         if not await self.channel_ok(user, cid, mid, resume):
             return
         if resume and LINK_RE.match(resume):
@@ -339,6 +343,7 @@ class BotHandlers:
             await self.send(cid, T.HELP(), kb(back("m:home", tr("🏠 منوی اصلی"))))
             return
         if cmd == "/cancel":
+            await self.store.set_pending_link(user.telegram_id, None)
             # Telegram shows toasts only for button presses; a typed /cancel gets the main menu with a one-line note.
             if user.terms_accepted_at:
                 await self.send(cid, tr("✖️ عملیات لغو شد.") + "\n\n" + T.home_text(user), kb(*home_rows()))
@@ -351,6 +356,16 @@ class BotHandlers:
         if cmd == "/admin" and self.admin:
             await self.admin.open(user, cid)
             return
+        if cmd == "/start":
+            if LINK_RE.match(arg):
+                # v1.5.1: remember the opened link durably, so every onboarding step and a later plain /start
+                # continue to this payment instead of the main menu.
+                await self.store.set_pending_link(user.telegram_id, arg)
+                log.info("payment link opened", extra={"ctx": {"user": user.telegram_id, "link": arg[:12] + "…",
+                                                               "language": bool(user.language),
+                                                               "terms": bool(user.terms_accepted_at)}})
+            elif not arg:
+                arg = await self.store.get_pending_link(user.telegram_id, PENDING_LINK_SECONDS) or ""
         if cmd == "/start" and not user.terms_accepted_at:
             if user.language:
                 await self.send(cid, T.WELCOME())
@@ -701,13 +716,22 @@ class BotHandlers:
                         kb([btn(tr("🔗 مدیریت این لینک"), f"l:v:{link.id}")], [btn(tr("🏠 منوی اصلی"), "m:home")]))
 
     # ----------------------------------------------------------------- paying
+    async def _pending(self, user: User) -> str | None:
+        code = await self.store.get_pending_link(user.telegram_id, PENDING_LINK_SECONDS)
+        return code if code and LINK_RE.match(code) else None
+
     async def open_link(self, user: User, cid: int, code: str) -> None:
         link = await self.store.get_link_by_code(code)
         if link is None or link.status != "active":
+            await self.store.set_pending_link(user.telegram_id, None)
+            log.info("payment link not usable", extra={"ctx": {"user": user.telegram_id, "link": code[:12] + "…",
+                                                               "found": link is not None}})
             await self.send(cid, tr("⛔️ این لینک پرداخت معتبر یا فعال نیست."), kb(back("m:home", tr("🏠 منوی اصلی"))))
             return
         if link.owner_user_id != user.telegram_id and not await self.need_name(user, cid, None, code):
             return
+        await self.store.set_pending_link(user.telegram_id, None)  # reached the payment: nothing left to resume
+        log.info("payment link shown", extra={"ctx": {"user": user.telegram_id, "link_id": link.id}})
         owner = await self.store.get_user(link.owner_user_id)
         w = await self.store.get_wallet(link.wallet_id)
         verified = bool(w and w.status == "verified" and w.address_raw == link.recipient_address_raw)
@@ -956,7 +980,7 @@ class BotHandlers:
             _, st = await self.store.get_user_state(user.telegram_id)
             if not await self.gate(user, cid, mid):
                 return
-            resume = st.get("resume")
+            resume = st.get("resume") or await self._pending(user)
             await self.store.set_user_state(user.telegram_id, None)
             if resume and LINK_RE.match(resume):
                 await self.open_link(user, cid, resume)
@@ -980,6 +1004,7 @@ class BotHandlers:
         uid = user.telegram_id
         page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
         if data == "m:home":
+            await self.store.set_pending_link(uid, None)  # the payer chose the menu: do not resume the link later
             await self.home(user, cid, mid)
         elif data == "u:me":
             await self.profile(user, cid, mid)

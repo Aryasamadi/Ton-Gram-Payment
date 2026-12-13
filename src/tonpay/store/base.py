@@ -294,6 +294,14 @@ class Store(ABC):
     async def add_notifications(self, intent_id: str, items: list[tuple[str, int]]) -> None: ...
 
     @abstractmethod
+    async def set_pending_link(self, telegram_id: int, code: str | None) -> None:
+        """Remember (or forget, with None) the payment link this user opened."""
+
+    @abstractmethod
+    async def get_pending_link(self, telegram_id: int, max_age: float) -> str | None:
+        """The remembered payment link code if it is younger than ``max_age`` seconds."""
+
+    @abstractmethod
     async def told_payment_status(self, intent_id: str, user_id: int) -> str | None:
         """The last payment outcome this user was sent a message about, or None."""
 
