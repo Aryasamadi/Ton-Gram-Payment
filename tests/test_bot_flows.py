@@ -43,6 +43,7 @@ class FakeApi:
         self.chats: dict[object, dict] = {}  # getChat results (e.g. ton_wallet_card on a user's private chat)
         self.members: dict[tuple[object, int], str] = {}  # getChatMember statuses
         self.mid = 100
+        self.alerts: list[tuple[str, bool]] = []  # answerCallbackQuery notices (toast / popup)
 
     async def send_message(self, chat_id, text, reply_markup=None, parse_mode="HTML"):
         if chat_id in self.blocked:
@@ -70,8 +71,9 @@ class FakeApi:
     async def edit_widget_data(self, chat_id, message_id, chat_data):
         self.edits.append((chat_id, message_id, chat_data))
 
-    async def answer_callback(self, *a, **k):
-        return None
+    async def answer_callback(self, callback_id, text=None, alert=False):
+        if text:
+            self.alerts.append((text, alert))
 
     async def delete_message(self, chat_id, message_id):
         self.deleted.append((chat_id, message_id))
@@ -127,7 +129,6 @@ class Base(unittest.IsolatedAsyncioTestCase):
         """New user: /start, pick the language, choose a display name, accept the rules."""
         await self.text(uid, "/start")
         await self.cb(uid, f"lg:set:{lang}")
-        await self.text(uid, "/signin")
         await self.text(uid, name)
         await self.cb(uid, "t:ok")
 
@@ -605,6 +606,40 @@ class UxRedesignTests(Base):
         await self.cb(47, "w:add")
         st, _ = await self.store.get_user_state(47)
         self.assertEqual(st, "await_wallet_address")
+
+    async def test_signin_and_status_commands_are_gone(self):
+        """v1.3.2: /signin and /status were removed; the name changes from the profile page."""
+        from tonpay.app import COMMANDS
+        self.assertNotIn("signin", [c for c, _ in COMMANDS])
+        self.assertNotIn("status", [c for c, _ in COMMANDS])
+        await self.onboard(48, "Nima")
+        await self.text(48, "/signin")
+        self.assertIn("دستور ناشناخته", self.api.last_text())
+        st, _ = await self.store.get_user_state(48)
+        self.assertIsNone(st)
+        await self.text(48, "/status TPABCDEFGHJK")
+        self.assertIn("دستور ناشناخته", self.api.last_text())
+        await self.cb(48, "u:name")
+        self.assertEqual((await self.store.get_user_state(48))[0], "await_display_name")
+
+    async def test_button_errors_are_popups_not_messages(self):
+        """v1.3.2: a short error from a button press is answered as a popup; no new chat message."""
+        await self.onboard(49, "Mina")
+        n = len(self.api.sent)
+        await self.cb(49, "w:v:987654")  # someone else's / unknown wallet
+        self.assertTrue(self.api.alerts and "یافت نشد" in self.api.alerts[-1][0])
+        self.assertEqual([x for x in self.api.sent[n:] if "یافت نشد" in x[1]], [])
+        self.assertEqual(self.api.edited[-1][:2], (49, 1))  # the list is shown in the same message
+
+    async def test_cancel_returns_to_main_menu_in_one_message(self):
+        await self.onboard(50, "Sami")
+        await self.cb(50, "w:add")
+        n = len(self.api.sent)
+        await self.text(50, "/cancel")
+        self.assertEqual(len(self.api.sent), n + 1)
+        self.assertIn("لغو شد", self.api.last_text())
+        self.assertIn("w:list", json.dumps(self.api.sent[-1][2]))
+        self.assertIsNone((await self.store.get_user_state(50))[0])
 
     async def test_amounts_below_point_one_are_refused(self):
         """v1.3.2: no link or payment below 0.1 of its currency (0.01 and smaller are not possible)."""

@@ -473,10 +473,6 @@ T: dict[str, str] = {
         "Payment history",
     "راهنمای کامل":
         "Full guide",
-    "تغییر نام نمایشی":
-        "Change display name",
-    "وضعیت یک پرداخت با کد پیگیری":
-        "Payment status by tracking code",
     "لغو عملیات جاری":
         "Cancel the current action",
     "‹ بازگشت":
@@ -575,8 +571,7 @@ T: dict[str, str] = {
      "و آدرس را بررسی می‌کند و با دکمهٔ «پرداخت با Money تلگرام» پرداخت می‌کند.\n\n<b>⛔️ هرگز</b>\n• عبارت "
      "بازیابی (Seed) یا کلید خصوصی را برای هیچ‌کس نفرستید.\n• به آدرسی جز آدرس نمایش‌داده‌شده پول نفرستید.\n• با "
      "نام جعلی فعالیت نکنید؛ حساب‌های مشکوک برای همیشه مسدود می‌شوند.\n\n<b>📌 دستورها</b>\nمنوی اصلی: /start · "
-     "زبان: /lang\nکیف پول‌ها: /wallets · لینک‌های پرداخت: /links\nتاریخچه: /payments · تغییر نام: /signin\nوضعیت "
-     "یک پرداخت: <code>/status کد</code> · لغو: /cancel"):
+     "زبان: /lang\nکیف پول‌ها: /wallets · لینک‌های پرداخت: /links\nتاریخچه و جستجوی پرداخت‌ها: /payments · لغو: /cancel"):
         ("📘 <b>CrypTon Manage guide</b>\n\n<b>🎯 Purpose</b>\nWhen two people trade crypto on Telegram, both should "
          "know <b>who the other side is</b> and <b>exactly who</b> received the money, and both should have a "
          "<b>traceable receipt</b>.\n<blockquote>A wallet only moves money; this bot shows who paid "
@@ -601,8 +596,7 @@ T: dict[str, str] = {
          "pays with «Pay with Telegram Money».\n\n<b>⛔️ Never</b>\n• Never send your recovery phrase (seed) or "
          "private key to anyone.\n• Never send money to any address other than the one shown.\n• Never use a fake "
          "name; suspicious accounts are blocked permanently.\n\n<b>📌 Commands</b>\nMain menu: /start · Language: "
-         "/lang\nWallets: /wallets · Payment links: /links\nHistory: /payments · Change name: /signin\nPayment "
-         "status: <code>/status CODE</code> · Cancel: /cancel"),
+         "/lang\nWallets: /wallets · Payment links: /links\nHistory and payment search: /payments · Cancel: /cancel"),
     # v1.3.1: TRON
     ("برای پرداخت USDT روی ترون، اول کیف پول ترون خود را در ربات تأیید کنید؛ این انتقال متن پیام ندارد "
      "و فقط از کیف پول تأییدشدهٔ شما به نام شما ثبت میشود."):

@@ -31,7 +31,6 @@ log = logging.getLogger(__name__)
 ALLOWED_UPDATES = ["message", "callback_query", "widget_query", "shared_widget_query", "my_chat_member"]
 COMMANDS = [("start", N_("منوی اصلی")), ("wallets", N_("کیف پول‌های من")), ("links", N_("لینک‌های پرداخت")),
             ("payments", N_("تاریخچهٔ پرداخت‌ها")), ("lang", N_("تغییر زبان")), ("help", N_("راهنمای کامل")),
-            ("signin", N_("تغییر نام نمایشی")), ("status", N_("وضعیت یک پرداخت با کد پیگیری")),
             ("cancel", N_("لغو عملیات جاری"))]
 
 
