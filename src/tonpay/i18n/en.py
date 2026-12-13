@@ -101,11 +101,11 @@ T: dict[str, str] = {
     "با پرداخت آزمایشی از همین کیف پول":
         "by a test payment from this wallet",
     ("✅ حساب شما آماده است، <b>{p0}</b>.\n\n• برای <b>دریافت پول</b>: اول کیف پول خود را تأیید کنید، سپس لینک "
-     "پرداخت بسازید.\n• برای <b>پرداخت</b>: لینکی را که دریافت‌کننده داده باز کنید."):
+     "پرداخت بسازید.\n• برای <b>پرداخت</b>: لینک پرداختی را که دریافت‌کننده فرستاده باز کنید."):
         ("✅ Your account is ready, <b>{p0}</b>.\n\n• To <b>receive money</b>: verify your wallet first, then create a "
-         "payment link.\n• To <b>pay</b>: open the link the receiver gave you."),
-    "🏠 <b>منوی اصلی</b>\n👤 {p0} · <code>{p1}</code>\n\nبرای پرداخت، لینک دریافت‌کننده را باز کنید. راهنما: /help":
-        "🏠 <b>Main menu</b>\n👤 {p0} · <code>{p1}</code>\n\nTo pay, open the receiver's link. Guide: /help",
+         "payment link.\n• To <b>pay</b>: open the payment link the receiver sent you."),
+    "🏠 <b>منوی اصلی</b>\n👤 {p0} · <code>{p1}</code>\n\nبرای پرداخت، لینک پرداختی را که دریافت‌کننده فرستاده باز کنید. راهنما: /help":
+        "🏠 <b>Main menu</b>\n👤 {p0} · <code>{p1}</code>\n\nTo pay, open the payment link the receiver sent you. Guide: /help",
     ("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری "
      "تلگرام:</b> {p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)\n<b>قوانین:</b> {p6}\n\n"
      "<blockquote>نام شما در رسید طرف مقابل نمایش داده می‌شود.</blockquote>"):
