@@ -101,7 +101,7 @@ def build_xlsx(sheets: list[tuple[str, list[list[Cell]]]]) -> bytes:
                    '</styleSheet>')
         for i, (_, rows) in enumerate(sheets):
             ncol = max((len(r) for r in rows), default=1)
-            widths = [min(48, max(10, *(len(str(r[c])) + 2 for r in rows if c < len(r) and r[c] is not None)))
+            widths = [min(48, max([10] + [len(str(r[c])) + 2 for r in rows if c < len(r) and r[c] is not None]))
                       for c in range(ncol)]
             z.writestr(f"xl/worksheets/sheet{i + 1}.xml", _sheet(rows, widths))
     return buf.getvalue()

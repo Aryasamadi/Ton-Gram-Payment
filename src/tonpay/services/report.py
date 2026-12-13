@@ -16,7 +16,6 @@ from ..bot.texts import friendly
 from ..i18n import tr
 from ..payments.states import PAID, label
 from ..store.base import Store
-from ..store.models import Intent
 from .prices import usd_value
 from .xlsx import Cell, build_xlsx
 
@@ -73,7 +72,7 @@ async def build_report(store: Store, user_id: int, since: float, until: float) -
             else:
                 b[2] += usd
         rows.append([_day(it.chain_time or it.created_at), tr("دریافت") if incoming else tr("پرداخت"),
-                     tr(label(it.status)), tg, bn, uname, other_id, asset_label(it.asset),
+                     label(it.status), tg, bn, uname, other_id, asset_label(it.asset),
                      _amount(it.amount_nano, it.asset), _amount(got, it.asset), usd, it.tracking_code,
                      it.matched_tx_hash, friendly(it.sender_address_raw, bounceable=False) if it.sender_address_raw else None])
     summary: list[list[Cell]] = [[tr("گزارش پرداختها"), ""],
