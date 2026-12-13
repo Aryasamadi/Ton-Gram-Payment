@@ -573,7 +573,8 @@ T: dict[str, str] = {
      "و آدرس را بررسی می‌کند و با دکمهٔ «پرداخت با Money تلگرام» پرداخت می‌کند.\n\n<b>⛔️ هرگز</b>\n• عبارت "
      "بازیابی (Seed) یا کلید خصوصی را برای هیچ‌کس نفرستید.\n• به آدرسی جز آدرس نمایش‌داده‌شده پول نفرستید.\n• با "
      "نام جعلی فعالیت نکنید؛ حساب‌های مشکوک برای همیشه مسدود می‌شوند.\n\n<b>📌 دستورها</b>\nمنوی اصلی: /start · "
-     "زبان: /lang\nکیف پول‌ها: /wallets · لینک‌های پرداخت: /links\nتاریخچه و جستجوی پرداخت‌ها: /payments · لغو: /cancel"):
+     "زبان: /lang\nکیف پول‌ها: /wallets "
+     "· لینک‌های پرداخت: /links\nتاریخچه و جستجوی پرداخت‌ها: /payments · ارتباط با مدیریت: /man · لغو: /cancel"):
         ("📘 <b>CrypTon Manage guide</b>\n\n<b>🎯 Purpose</b>\nWhen two people trade crypto on Telegram, both should "
          "know <b>who the other side is</b> and <b>exactly who</b> received the money, and both should have a "
          "<b>traceable receipt</b>.\n<blockquote>A wallet only moves money; this bot shows who paid "
@@ -598,7 +599,8 @@ T: dict[str, str] = {
          "pays with «Pay with Telegram Money».\n\n<b>⛔️ Never</b>\n• Never send your recovery phrase (seed) or "
          "private key to anyone.\n• Never send money to any address other than the one shown.\n• Never use a fake "
          "name; suspicious accounts are blocked permanently.\n\n<b>📌 Commands</b>\nMain menu: /start · Language: "
-         "/lang\nWallets: /wallets · Payment links: /links\nHistory and payment search: /payments · Cancel: /cancel"),
+         "/lang\nWallets: /wallets · Payment links: /links\nHistory and payment search: /payments "
+         "· Contact admins: /man · Cancel: /cancel"),
     # v1.3.1: TRON
     ("برای پرداخت USDT روی ترون، اول کیف پول ترون خود را در ربات تأیید کنید؛ این انتقال متن پیام ندارد "
      "و فقط از کیف پول تأییدشدهٔ شما به نام شما ثبت میشود."):
@@ -696,4 +698,31 @@ T: dict[str, str] = {
     # v1.3.2: Persian-first label for the transaction id
     "<b>شناسهٔ تراکنش:</b> <code>{p0}</code>":
         "<b>Transaction ID:</b> <code>{p0}</code>",
+
+    # v1.3.2: /man (contact the admins)
+    ("ارتباط با مدیریت"):
+        ("Contact the admins"),
+    ("⏳ کمی صبر کنید و دوباره بفرستید."):
+        ("⏳ Please wait a moment and send again."),
+    ("✉️ <b>ارتباط با مدیریت</b>\n\nپیام خود را در یک پیام کوتاه بفرستید (۵ تا ۱۰۰۰ نویسه). اگر دربارهٔ یک پرداخت "
+     "است، کد رهگیری آن را هم بنویسید.\n\n<blockquote>🔒 هرگز عبارت بازیابی (Seed) یا کلید خصوصی نفرستید؛ مدیران "
+     "هرگز آن را نمی‌خواهند.</blockquote>"):
+        ("✉️ <b>Contact the admins</b>\n\nSend your message in one short message (5 to 1000 characters). If it is "
+         "about a payment, include its tracking code.\n\n<blockquote>🔒 Never send your recovery phrase (seed) or "
+         "private key; the admins never ask for it.</blockquote>"),
+    ("❌ پیام باید ۵ تا ۱۰۰۰ نویسه باشد. دوباره بفرستید یا /cancel."):
+        ("❌ The message must be 5 to 1000 characters. Send it again or /cancel."),
+    ("✅ <b>پیام شما به مدیریت رسید.</b>\n<b>شمارهٔ پیگیری:</b> <code>#{p0}</code>\n"
+     "\n<blockquote>پاسخ در همین چت برایتان فرستاده می‌شود. تا پاسخ نیامده، پیام تازه‌ای ثبت نمی‌شود.</blockquote>"):
+        ("✅ <b>Your message reached the admins.</b>\n<b>Tracking number:</b> <code>#{p0}</code>\n"
+         "\n<blockquote>The answer will be sent to you in this chat. Until it arrives, no new message can be filed.</blockquote>"),
+    ("⏳ <b>پیام قبلی شما هنوز در انتظار پاسخ است.</b>\n<b>شمارهٔ پیگیری:</b> <code>#{p0}</code>\n"
+     "\n<blockquote>بعد از پاسخ مدیریت می‌توانید پیام تازه بفرستید.</blockquote>"):
+        ("⏳ <b>Your previous message is still waiting for an answer.</b>\n"
+         "<b>Tracking number:</b> <code>#{p0}</code>\n\n<blockquote>You can send a new message after the admins "
+         "answer.</blockquote>"),
+    ("📬 <b>پاسخ مدیریت</b> · <code>#{p0}</code>\n\n<b>پیام شما:</b>\n<blockquote>{p1}</blockquote>\n"
+     "<b>پاسخ:</b>\n{p2}\n\nبرای پیام تازه: /man"):
+        ("📬 <b>Answer from the admins</b> · <code>#{p0}</code>\n\n<b>Your message:</b>\n"
+         "<blockquote>{p1}</blockquote>\n<b>Answer:</b>\n{p2}\n\nNew message: /man"),
 }

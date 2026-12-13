@@ -222,3 +222,17 @@ class ProviderRow:
     total_errors: int = 0
     rate_limited: int = 0
     updated_at: float = 0.0
+
+
+@dataclass
+class Ticket:
+    """A /man message from a user to the admins (v1.3.2)."""
+    id: int
+    user_id: int
+    body: str
+    status: str = "open"  # open | answered | closed
+    answer: str | None = None
+    answered_by: int | None = None
+    created_at: float = 0.0
+    answered_at: float | None = None
+

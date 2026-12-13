@@ -5,7 +5,8 @@ import os
 
 TABLES = ["notifications", "jobs", "transactions", "sent_reports", "payment_events", "wallet_observations",
           "payment_intents", "payment_links", "sign_challenges", "wallets", "user_states", "account_cursors",
-          "webhook_events", "system_settings", "system_events", "reconciliation_logs", "providers", "users"]
+          "webhook_events", "system_settings", "system_events", "reconciliation_logs", "providers", "support_tickets",
+          "users"]
 
 _migrated = False
 

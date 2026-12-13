@@ -9,7 +9,7 @@ from typing import Any
 from ..ton.models import ChainTx
 from ..payments.verifier import Verdict
 from .models import (ApplyResult, ProviderRow, Challenge, Cursor, Intent, Job, Notification, PaymentEvent, PaymentLink,
-                     SentReport, StoredTx, User, Wallet)
+                     SentReport, StoredTx, Ticket, User, Wallet)
 
 
 class DuplicateError(Exception):
@@ -162,6 +162,27 @@ class Store(ABC):
 
     @abstractmethod
     async def list_user_payments(self, user_id: int, limit: int = 10) -> list[Intent]: ...
+
+    # ---- support tickets (/man, v1.3.2)
+    @abstractmethod
+    async def open_ticket(self, user_id: int, body: str) -> Ticket | None:
+        """Create the user's open ticket; None when the user already has one open (one at a time)."""
+
+    @abstractmethod
+    async def get_ticket(self, ticket_id: int) -> Ticket | None: ...
+
+    @abstractmethod
+    async def list_user_tickets(self, user_id: int, limit: int = 5) -> list[Ticket]: ...
+
+    @abstractmethod
+    async def list_tickets(self, status: str, offset: int, limit: int) -> list[Ticket]: ...
+
+    @abstractmethod
+    async def answer_ticket(self, ticket_id: int, admin_id: int, answer: str) -> Ticket | None:
+        """Answer an open ticket exactly once; None when it is not open (already answered or closed)."""
+
+    @abstractmethod
+    async def close_ticket(self, ticket_id: int) -> bool: ...
 
     @abstractmethod
     async def search_user_payments(self, user_id: int, query: str, limit: int = 60) -> list[Intent]:

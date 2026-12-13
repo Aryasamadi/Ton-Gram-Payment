@@ -15,7 +15,7 @@ from ..ton.models import ChainTx
 from .base import DuplicateError, Store
 from .common import audience, plan_apply
 from .models import (ApplyResult, Challenge, Cursor, Intent, Job, Notification, PaymentEvent, PaymentLink,
-                     ProviderRow, SentReport, StoredTx, User, Wallet)
+                     ProviderRow, SentReport, StoredTx, Ticket, User, Wallet)
 
 try:  # imported lazily so unit tests without asyncpg can import this package
     import asyncpg
@@ -84,6 +84,11 @@ def _report(r: Any) -> SentReport:
 def _job(r: Any) -> Job:
     return Job(r["id"], r["kind"], r["ref"], r["status"], r["attempts"], ep(r["next_run_at"]) or 0,
                ep(r["locked_until"]), r["last_error"], ep(r["created_at"]) or 0)
+
+
+def _ticket(r: Any) -> Ticket:
+    return Ticket(r["id"], r["user_id"], r["body"], r["status"], r["answer"], r["answered_by"],
+                  ep(r["created_at"]) or 0, ep(r["answered_at"]))
 
 
 def _notif(r: Any) -> Notification:
@@ -499,6 +504,39 @@ class PgStore(Store):
             """SELECT * FROM payment_intents WHERE payer_user_id=$1 OR recipient_user_id=$1
                ORDER BY created_at DESC LIMIT $2""", user_id, limit)
         return [_intent(r) for r in rows]
+
+    # ---- support tickets (/man)
+    async def open_ticket(self, user_id: int, body: str) -> Ticket | None:
+        # The partial unique index allows one open ticket per user; a race loses cleanly (no row returned).
+        r = await self.pool.fetchrow(
+            """INSERT INTO support_tickets(user_id, body) VALUES ($1, $2)
+               ON CONFLICT (user_id) WHERE status = 'open' DO NOTHING RETURNING *""", user_id, body)
+        return _ticket(r) if r else None
+
+    async def get_ticket(self, ticket_id: int) -> Ticket | None:
+        r = await self.pool.fetchrow("SELECT * FROM support_tickets WHERE id=$1", ticket_id)
+        return _ticket(r) if r else None
+
+    async def list_user_tickets(self, user_id: int, limit: int = 5) -> list[Ticket]:
+        rows = await self.pool.fetch("SELECT * FROM support_tickets WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2",
+                                     user_id, limit)
+        return [_ticket(r) for r in rows]
+
+    async def list_tickets(self, status: str, offset: int, limit: int) -> list[Ticket]:
+        rows = await self.pool.fetch(
+            "SELECT * FROM support_tickets WHERE status=$1 ORDER BY created_at DESC OFFSET $2 LIMIT $3", status, offset, limit)
+        return [_ticket(r) for r in rows]
+
+    async def answer_ticket(self, ticket_id: int, admin_id: int, answer: str) -> Ticket | None:
+        r = await self.pool.fetchrow(
+            """UPDATE support_tickets SET status='answered', answer=$3, answered_by=$2, answered_at=now()
+               WHERE id=$1 AND status='open' RETURNING *""", ticket_id, admin_id, answer)
+        return _ticket(r) if r else None
+
+    async def close_ticket(self, ticket_id: int) -> bool:
+        r = await self.pool.fetchval("UPDATE support_tickets SET status='closed' WHERE id=$1 AND status='open' RETURNING id",
+                                     ticket_id)
+        return r is not None
 
     async def search_user_payments(self, user_id: int, query: str, limit: int = 60) -> list[Intent]:
         """Bounded and index-friendly: only the user's own rows are read (payer/recipient indexes, combined by
