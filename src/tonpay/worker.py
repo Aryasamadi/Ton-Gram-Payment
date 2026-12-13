@@ -15,6 +15,7 @@ from .config import Settings
 from .payments.engine import PaymentEngine
 from .security.crypto import SecretBox
 from .services.notifier import Notifier
+from .services.daily import send_daily_summaries
 from .services.prices import PriceService
 from .store.base import Store
 from .telegram.client import BotApi
@@ -74,7 +75,8 @@ class Worker:
                  self._loop(self.notifier.run_once, 2, "notify"),
                  self._loop(self.heartbeat, 15, "heartbeat"),
                  self._loop(self.reload_providers, 10, "providers"),
-                 self._loop(self.retention_once, 3600, "retention")]
+                 self._loop(self.retention_once, 3600, "retention"),
+                 self._loop(self.daily_once, 600, "daily_summary")]
         tasks = [asyncio.create_task(x) for x in loops]
         await self._stop.wait()
         for t in tasks:
@@ -109,6 +111,10 @@ class Worker:
         await self.store.purge_operational(self.s.retention_days)
         await self.store.set_setting("retention_last_run", now)
         log.info("retention purge done (keep %s days)", self.s.retention_days)
+
+    async def daily_once(self) -> None:
+        """v1.7.0: the daily income summary of the previous UTC day (only users who received money)."""
+        await send_daily_summaries(self.store, self.api)
 
     async def heartbeat(self) -> None:
         await self.store.set_setting("worker_heartbeat", time.time())

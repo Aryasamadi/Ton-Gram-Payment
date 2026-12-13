@@ -25,6 +25,7 @@ from .ton.providers.registry import bootstrap_from_env, build_pool
 from .tron.trongrid import make_tron_from_store
 from .version import VERSION
 from .webhook import make_webhook_app
+from .services.balances import BalanceService
 from .services.prices import PriceService
 from .worker import Worker
 
@@ -78,6 +79,9 @@ async def run_bot(settings: Settings) -> None:
 
     admin = AdminPanel(api, store, engine, settings, box, backup_runner=backup_runner)
     handlers = BotHandlers(api, store, engine, verifier, settings, admin)
+    handlers.balances = BalanceService(toncenter_url=settings.toncenter_base_url,
+                                       toncenter_key=settings.toncenter_bootstrap_key,
+                                       trongrid_url=settings.trongrid_base_url, trongrid_key=settings.trongrid_api_key)
     for aid in settings.admin_ids:
         await store.audit(None, "admin.configured", "admin", str(aid))
     # Command names stay English in every language; only the descriptions are translated. The default
