@@ -695,9 +695,9 @@ class MemoryStore(Store):
             out = []
         return [_c(x) for x in out[:limit]]
 
-    async def admin_list_payments(self, status: str | None, offset: int, limit: int) -> tuple[list[Intent], int]:
-        out = sorted((x for x in self.intents.values() if status is None or x.status == status),
-                     key=lambda i: -i.created_at)
+    async def admin_list_payments_in(self, statuses: list[str] | None, offset: int, limit: int) -> tuple[list[Intent], int]:
+        want = set(statuses or [])
+        out = sorted((x for x in self.intents.values() if not want or x.status in want), key=lambda i: -i.created_at)
         return [_c(x) for x in out[offset:offset + limit]], len(out)
 
     async def admin_counts(self) -> dict[str, Any]:

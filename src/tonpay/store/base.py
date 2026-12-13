@@ -308,10 +308,11 @@ class Store(ABC):
     async def admin_find_payments(self, field: str, value: str, limit: int = 10) -> list[Intent]:
         raise NotImplementedError
 
-    async def admin_list_payments(self, status: str | None, offset: int, limit: int) -> tuple[list[Intent], int]:
+    async def admin_counts(self) -> dict[str, Any]:
         raise NotImplementedError
 
-    async def admin_counts(self) -> dict[str, Any]:
+    async def admin_list_payments_in(self, statuses: list[str] | None, offset: int, limit: int) -> tuple[list[Intent], int]:
+        """Newest first, filtered by any of ``statuses`` (None = all); returns (page, total)."""
         raise NotImplementedError
 
     async def admin_list_jobs(self, limit: int = 15) -> list[Job]:
