@@ -326,6 +326,40 @@ class SignVerifyTests(Base):
 
 
 class AdminTests(Base):
+    async def test_admin_screens_edit_in_place_and_have_a_way_back(self):
+        """v1.3.2: admin buttons edit the same message; every screen leads back to the panel."""
+        await self.text(999, "/admin")
+        n = len(self.api.edited)
+        for data in ("ad:u", "ad:p", "ad:pr", "ad:sys", "ad:ch", "ad:au", "ad:sl", "ad:sq", "ad:sn", "ad:pf:all:0",
+                     "ad:ul:blocked:0", "ad:pra"):
+            await self.cb(999, data)
+            mk = json.dumps(self.api.sent[-1][2])
+            self.assertIn('"ad:home"', mk, data)
+        self.assertGreaterEqual(len(self.api.edited) - n, 12)
+
+    async def test_admin_block_and_provider_delete_need_confirmation(self):
+        await self.onboard(71, "Target")
+        await self.text(999, "/admin")
+        await self.cb(999, "ad:ub:71")
+        self.assertEqual((await self.store.get_user(71)).status, "active", "nothing happens before confirming")
+        self.assertIn("ad:ubok:71", json.dumps(self.api.sent[-1][2]))
+        await self.cb(999, "ad:ubok:71")
+        self.assertEqual((await self.store.get_user(71)).status, "blocked")
+        self.assertTrue(self.api.alerts, "the result is a popup, not a new message")
+        await self.cb(999, "ad:ua:71")
+        self.assertEqual((await self.store.get_user(71)).status, "active")
+        await self.cb(999, "ad:ubok:999")  # an admin can never be blocked, even with a forged callback
+        self.assertNotEqual((await self.store.get_user(999)).status, "blocked")
+
+    async def test_admin_lists_are_six_per_page(self):
+        for u in range(300, 314):
+            await self.store.upsert_user(u, None, f"U{u}", None)
+            await self.store.set_user_status(u, "suspicious")
+        await self.cb(999, "ad:ul:suspicious:0")
+        mk = json.dumps(self.api.sent[-1][2])
+        self.assertEqual(mk.count('"ad:uv:'), 6)
+        self.assertIn("ad:ul:suspicious:6", mk)
+
     async def test_non_admin_denied_and_audited(self):
         await self.text(1, "/admin")
         self.assertIn("دسترسی مجاز نیست", self.api.last_text())

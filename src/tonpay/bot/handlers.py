@@ -876,7 +876,12 @@ class BotHandlers:
         if user.status == "blocked" and not (self.admin and self.admin.is_admin(user.telegram_id)):
             return
         if data.startswith("ad:") and self.admin:
-            await self.admin.on_callback(user, cid, data, msg)
+            ctx = _CALLBACK.get()
+
+            def sink(text: str, alert: bool) -> None:
+                if ctx is not None:
+                    ctx["text"], ctx["alert"] = text, alert
+            await self.admin.on_callback(user, cid, data, {**msg, "_notice_sink": sink})
             return
         if data == "m:noop":
             return
