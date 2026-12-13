@@ -659,6 +659,17 @@ class MemoryStore(Store):
         async with self.lock:
             self._notify_locked(intent_id, items)
 
+    async def told_payment_status(self, intent_id: str, user_id: int) -> str | None:
+        return self.__dict__.get("payment_messages", {}).get((intent_id, user_id))
+
+    async def claim_payment_message(self, intent_id: str, user_id: int, status: str) -> bool:
+        async with self.lock:
+            told = self.__dict__.setdefault("payment_messages", {})
+            if told.get((intent_id, user_id)) == status:
+                return False
+            told[(intent_id, user_id)] = status
+            return True
+
     async def due_notifications(self, now: float, limit: int, lease: float = 60.0) -> list[Notification]:
         async with self.lock:
             out = [n for n in sorted(self.notifs.values(), key=lambda n: n.id)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+from dataclasses import replace
 import unittest
 
 from tonpay.webhook import make_webhook_app
@@ -200,17 +201,20 @@ class PaymentFlowTests(Base):
         it2 = await self.store.get_intent(it.id)
         self.assertEqual(it2.status, S.CONFIRMED.value)
         await Notifier(self.api, self.store, self.s, clock=self.clock).run_once()
-        payer_msgs = [t for c, t, _ in self.api.sent if c == 1 and "رسید پرداخت" in t]
-        recv_msgs = [t for c, t, _ in self.api.sent if c == 2 and "رسید پرداخت" in t]
+        payer_msgs = [t for c, t, _ in self.api.sent if c == 1 and "پرداخت تأیید شد" in t]
+        recv_msgs = [t for c, t, _ in self.api.sent if c == 2 and "پرداخت تأیید شد" in t]
+        # v1.5.0: exactly one message per side for this payment, result on the first line
+        self.assertTrue(payer_msgs[0].startswith("✅"))
+        self.assertTrue(recv_msgs[0].startswith("✅"))
+        buttons = json.dumps([m for c, _, m in self.api.sent if c in (1, 2)])
         self.assertEqual(len(payer_msgs), 1)
         self.assertEqual(len(recv_msgs), 1)
         for body in (payer_msgs[0], recv_msgs[0]):
             self.assertIn(it.tracking_code, body)
-            self.assertIn(rtx.hash_hex, body)
             self.assertIn(payer_wallet.friendly(bounceable=False), body)
-            self.assertIn("اثبات‌شده توسط تلگرام", body)
-            self.assertIn("tonviewer.com/transaction/", body)
             self.assertNotIn(mh, body, "msg_hash must not be shown as tx_hash")
+        self.assertIn("اثبات‌شده توسط تلگرام", recv_msgs[0])
+        self.assertIn("tonviewer.com/transaction/" + rtx.hash_hex, buttons)
         self.assertTrue(any(e[2].find('"s":"confirmed"') >= 0 for e in self.api.edits))
 
     async def test_recipient_blocked_bot_is_recorded(self):
@@ -984,7 +988,8 @@ class UxRedesignTests(Base):
         self.assertEqual(len(to_recv), 1)
         msg2 = to_recv[0]
         self.assertNotIn("ناشناس", msg2)
-        self.assertIn("به این سفارش وصل شد", msg2)
+        self.assertTrue(msg2.startswith("⏳"))
+        self.assertIn("در انتظار بررسی مدیر", msg2)
         self.assertIn("<code>1</code>", msg2)            # Telegram ID of the payer
         self.assertIn("Payer1", msg2)                    # name in the bot / Telegram name
         self.assertTrue(any(c == 1 for c, _, _ in self.api.sent[n0:]))  # payer is told too
@@ -1025,3 +1030,45 @@ class WebhookTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await call(ok, b'{"update_id": 1}')).status, 200)
         h.fail = True
         self.assertEqual((await call(ok, b'{"update_id": 2}')).status, 500)
+
+
+class OneMessagePerPaymentTests(Base):
+    """v1.5.0: each side gets exactly one clear message per payment outcome."""
+
+    async def _order(self):
+        addr, link = await self.make_receiver()
+        await self.text(1, f"/start {link.code}")
+        await self.cb(1, f"pay:go:{link.id}")
+        return [x for x in self.store.intents.values() if x.payer_user_id == 1][-1]
+
+    async def test_several_queued_notifications_give_one_message_per_side(self):
+        it = await self._order()
+        it.status = "confirmed"
+        await self.store.add_notifications(it.id, [("payer_receipt", 1), ("recipient_receipt", 2),
+                                                   ("payer_notice", 1), ("recipient_notice", 2)])
+        n0 = len(self.api.sent)
+        with self.assertLogs("tonpay.services.notifier", level="INFO") as logs:
+            await Notifier(self.api, self.store, self.s, clock=self.clock).run_once()
+        sent = [(c, x) for c, x, _ in self.api.sent[n0:]]
+        self.assertEqual(sorted(c for c, _ in sent), [1, 2])
+        self.assertTrue(all(x.startswith("✅") for _, x in sent))
+        self.assertTrue(any("notification sent" in r for r in logs.output))
+        self.assertTrue(any("notification skipped" in r for r in logs.output))
+
+    async def test_intermediate_state_sends_no_chat_message(self):
+        it = await self._order()
+        it.status = "pending_verification"
+        await self.store.add_notifications(it.id, [("payer_notice", 1)])
+        n0 = len(self.api.sent)
+        await Notifier(self.api, self.store, self.s, clock=self.clock).run_once()
+        self.assertEqual(self.api.sent[n0:], [])
+
+    async def test_anonymous_message_is_short_and_says_not_a_receipt(self):
+        from tonpay.bot import texts as TT
+        it = await self._order()
+        x = replace(it, status="anonymous", received_nano=TON, sender_address_raw=rand_addr("third").raw)
+        body = TT.payment_message(x, for_recipient=True, payer=None)
+        self.assertTrue(body.startswith("📥"))
+        self.assertIn("به هیچ سفارشی وصل نیست", body)
+        self.assertIn("رسید پرداخت نیست", body)
+        self.assertNotIn("Telegram ID", body)

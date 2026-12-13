@@ -456,6 +456,58 @@ def receipt(it: Intent, *, for_recipient: bool, explorer_tx_url: str, payer: Use
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ v1.5.0: one clear message per payment
+# Headline (first line) per outcome: the reader knows the result before reading anything else.
+_HEAD = {
+    "confirmed": N_("✅ <b>پرداخت تأیید شد</b>"),
+    "overpaid": N_("✅ <b>پرداخت تأیید شد</b> (بیشتر از مبلغ سفارش رسید)"),
+    "manual_review": N_("⏳ <b>در انتظار بررسی مدیر</b>"),
+    "underpaid": N_("⚠️ <b>پرداخت ناقص؛ تأیید نشد</b>"),
+    "duplicate": N_("♻️ <b>پرداخت تکراری؛ دوباره تأیید نمیشود</b>"),
+    "bounced": N_("❌ <b>پرداخت برگشت خورد؛ تأیید نشد</b>"),
+    "failed": N_("❌ <b>پرداخت انجام نشد</b>"),
+    "expired": N_("⌛ <b>مهلت پرداخت تمام شد؛ پرداختی نرسید</b>"),
+}
+_WHY = {
+    "overpaid": N_("مبلغ اضافه را ربات برنمیگرداند؛ دریافتکننده باید خودش برگرداند."),
+    "manual_review": N_("پول روی بلاکچین رسیده، ولی باید مدیر آن را با سفارش تطبیق دهد. نیازی به پرداخت دوباره نیست."),
+    "underpaid": N_("کمتر از مبلغ سفارش رسید. مدیر بررسی میکند."),
+    "duplicate": N_("این سفارش قبلاً پرداخت شده بود. مبلغ اضافه را دریافتکننده باید برگرداند."),
+    "bounced": N_("کیف پول مقصد پول را پس فرستاد."),
+    "failed": N_("تراکنش روی بلاکچین ناموفق بود."),
+    "expired": N_("اگر هنوز میخواهید پرداخت کنید، سفارش تازهای بسازید."),
+}
+
+
+def payment_message(it: Intent, *, for_recipient: bool, payer: User | None) -> str:
+    """The single message a side receives for a payment outcome (short; details are in «My payments»)."""
+    if it.status == "anonymous":
+        return tr("📥 <b>پولی به آدرس شما رسید که به هیچ سفارشی وصل نیست.</b>\nفرستنده معلوم نیست و این رسید پرداخت "
+                  "نیست.\n\n<b>مبلغ:</b> {p0} {p1}\n<b>از کیف پول:</b> <code>{p2}</code>\n<b>زمان:</b> {p3}",
+                  p0=amt(it.received_nano, it.asset), p1=unit(it.asset),
+                  p2=e(friendly(it.sender_address_raw, bounceable=False)), p3=ts(it.chain_time))
+    lines = [tr(_HEAD.get(it.status, N_("ℹ️ <b>وضعیت پرداخت تغییر کرد</b>")))]
+    if it.status in _WHY:
+        lines.append(tr(_WHY[it.status]))
+    lines.append("")
+    lines.append(tr("<b>کد پیگیری:</b> <code>{p0}</code>", p0=e(it.tracking_code)))
+    lines.append(tr("<b>مبلغ سفارش:</b> {p0} {p1}", p0=amt(it.amount_nano, it.asset), p1=unit(it.asset)))
+    if it.received_nano is not None and it.received_nano != it.amount_nano:
+        lines.append(tr("<b>مبلغ رسیده:</b> {p0} {p1}", p0=amt(it.received_nano, it.asset), p1=unit(it.asset)))
+    if for_recipient:
+        name = (payer.display_name if payer and payer.display_name else None) or it.payer_name_snapshot or "—"
+        user = f" · @{e(it.payer_username_snapshot)}" if it.payer_username_snapshot else ""
+        lines.append(tr("<b>از:</b> {p0}{p1} · <code>{p2}</code>", p0=e(name), p1=user, p2=it.payer_user_id or "—"))
+        lines.append(tr("<b>هویت:</b> {p0}", p0=tr(IDENTITY.get(it.payer_identity, it.payer_identity))))
+    else:
+        lines.append(tr("<b>به:</b> {p0}", p0=e(it.recipient_name_snapshot or "—")))
+    if it.sender_address_raw:
+        lines.append(tr("<b>از کیف پول:</b> <code>{p0}</code>", p0=e(friendly(it.sender_address_raw, bounceable=False))))
+    if it.chain_time:
+        lines.append(tr("<b>زمان:</b> {p0}", p0=ts(it.chain_time)))
+    return "\n".join(lines)
+
+
 def intent_short(it: Intent) -> str:
     return f"{e(it.tracking_code)} · {money(it.amount_nano, it.asset)} · {e(label(it.status))}"
 

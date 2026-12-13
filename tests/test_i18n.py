@@ -120,8 +120,8 @@ class LanguageFlowTests(Base):
         await notifier.deliver(Notification(1, it.id, 1, "payer_receipt"))
         await notifier.deliver(Notification(2, it.id, 2, "recipient_receipt"))
         payer_msg, recv_msg = self.api.sent[n0][1], self.api.sent[n0 + 1][1]
-        self.assertIn("Payment receipt", payer_msg)
-        self.assertIn("رسید پرداخت", recv_msg)
+        self.assertIn("Payment confirmed", payer_msg)
+        self.assertIn("پرداخت تأیید شد", recv_msg)
 
     async def test_link_opened_before_language_resumes_after_slash_command(self):
         _, link = await self.make_receiver()
