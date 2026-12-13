@@ -4,6 +4,8 @@
 پرداخت از طریق **Telegram Widgets** (کیف پول داخلی تلگرام / Telegram Money)، **تأیید مستقل روی بلاکچین TON** و
 صدور رسید دوطرفه — به‌همراه پنل مدیریت کامل داخل خود تلگرام.
 
+**نسخه:** 1.3.2 · **ارزها:** ارز TON، تتر (USDT) روی TON، ارز TRX و تتر (USDT) روی ترون (TRC-20) · **زبان‌ها:** فارسی، انگلیسی، روسی، عربی
+
 > ربات هرگز کلید خصوصی یا عبارت بازیابی نمی‌گیرد، پول کسی را نگه نمی‌دارد و هیچ تراکنشی امضا یا ارسال نمی‌کند.
 > منبع نهایی تأیید هر پرداخت، تراکنش نهایی‌شده روی بلاکچین است؛ نه پاسخ کیف پول و نه پیام تلگرام.
 
@@ -18,11 +20,18 @@
 - Worker پایدار با صف کار در PostgreSQL، Retry با Backoff، Failover بین Providerها، Reconciliation و Cursor
 - Token سرویس‌ها با AES-256-GCM و Master Key محیطی رمز می‌شوند؛ Audit Log فقط-افزودنی
 - Docker Compose، نصب یک‌مرحله‌ای، Backup رمزنگاری‌شده، Restore و راهنمای مهاجرت VPS
+- شبکهٔ ترون: ارز TRX و تتر TRC-20 با تأیید فقط از داده‌های solidified و رویداد قرارداد رسمی Tether
+- رابط کاربری تک‌پیامی: هر دکمه همان پیام را ویرایش می‌کند، هر صفحه دکمهٔ بازگشت دارد، فهرست‌ها شش‌تایی‌اند و
+  خطاهای کوتاه به‌صورت پنجرهٔ وسط چت نمایش داده می‌شوند
+- تاریخچهٔ پرداخت با جستجو (کد رهگیری، نام، `@username`، شناسهٔ عددی) و دکمهٔ مشاهدهٔ تراکنش در اکسپلورر
+- `/man` برای ارتباط با مدیریت (یک پیام باز برای هر کاربر، پاسخ با تأیید)
+- کلید API هر شبکه از پنل مدیر (Toncenter/TonAPI برای TON، TronGrid برای ترون)، رمزنگاری‌شده و بدون Restart
+- حداقل مبلغ هر سفارش ۰٫۱ واحد ارز؛ پاک‌سازی روزانهٔ داده‌های عملیاتی (هرگز داده‌های مالی)
 - GitHub Actions: Lint، تست واحد/سناریو، تست با PostgreSQL واقعی، بررسی آسیب‌پذیری، ساخت Image و ZIP
 
 ## شروع سریع (VPS لینوکس)
 ```bash
-unzip crypton-manage-1.3.0.zip && cd crypton-manage
+unzip crypton-manage-1.3.2.zip && cd crypton-manage
 ./scripts/install.sh        # .env را با Secretهای تصادفی می‌سازد و سرویس‌ها را بالا می‌آورد
 ./scripts/logs.sh           # مشاهدهٔ Log
 ```
@@ -42,7 +51,9 @@ unzip crypton-manage-1.3.0.zip && cd crypton-manage
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | رفع خطا |
 | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | محدودیت‌های شناخته‌شده |
 | [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | گزارش شفاف تست‌ها |
-| [docs/USDT_TON.md](docs/USDT_TON.md) | USDT روی TON: فعال‌سازی و آزمایش Mainnet |
+| [docs/USDT_TON.md](docs/USDT_TON.md) | تتر (USDT) روی TON: فعال‌سازی و آزمایش Mainnet |
+| [docs/TRON.md](docs/TRON.md) | شبکهٔ ترون: ارز TRX و تتر TRC-20، کلید TronGrid |
+| [docs/I18N.md](docs/I18N.md) | چندزبانه و قاعدهٔ راست‌به‌چپ |
 | [docs/SOURCES.md](docs/SOURCES.md) | مستندات رسمی بررسی‌شده |
 
 ## ساختار پروژه
@@ -50,6 +61,8 @@ unzip crypton-manage-1.3.0.zip && cd crypton-manage
 crypton-manage/
 ├── src/tonpay/            # نام داخلی بستهٔ Python (برای سازگاری استقرار تغییر نکرد)
 │   ├── ton/            # آدرس، Cell/BoC، Comment، StateInit، signData، Providerها (Toncenter v3, TonAPI v2)
+│   ├── tron/           # آدرس ترون، کلاینت TronGrid، خواندن انتقال‌ها
+│   ├── i18n/           # ترجمه‌های انگلیسی، روسی و عربی
 │   ├── payments/       # State Machine، قواعد تأیید (pure)، تصمیم‌گیری، موتور پرداخت
 │   ├── store/          # PostgreSQL (asyncpg) + نسخهٔ حافظه‌ای برای تست
 │   ├── telegram/       # کلاینت مستقیم Bot API و HTML ویجت‌ها
@@ -59,7 +72,7 @@ crypton-manage/
 │   ├── worker.py       # Monitor Worker
 │   └── app.py          # راه‌اندازی Bot (Webhook/Polling) و Worker
 ├── migrations/         # Migrationهای SQL نسخه‌بندی‌شده
-├── tests/              # 106 تست (+26 تست تکراری روی PostgreSQL در CI)
+├── tests/              # 228 تابع تست (سناریوهای موتور در CI روی PostgreSQL هم دوباره اجرا می‌شوند)
 ├── scripts/            # install/start/stop/backup/restore/update/release
 ├── deploy/Caddyfile    # HTTPS خودکار
 ├── .github/workflows/  # CI، Release، تست زنده Provider، تأیید دستی Mainnet
