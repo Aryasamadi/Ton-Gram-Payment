@@ -77,7 +77,7 @@ crypton-manage/
 │   ├── worker.py       # Monitor Worker
 │   └── app.py          # راه‌اندازی Bot (Webhook/Polling) و Worker
 ├── migrations/         # Migrationهای SQL نسخه‌بندی‌شده
-├── tests/              # 304 تابع تست (سناریوهای موتور در CI روی PostgreSQL هم دوباره اجرا می‌شوند)
+├── tests/              # 312 تابع تست (سناریوهای موتور در CI روی PostgreSQL هم دوباره اجرا می‌شوند)
 ├── scripts/            # install/start/stop/backup/restore/update/release
 ├── deploy/Caddyfile    # HTTPS خودکار
 ├── .github/workflows/  # CI، Release، تست زنده Provider، تأیید دستی Mainnet
