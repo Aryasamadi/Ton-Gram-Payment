@@ -362,6 +362,8 @@ class BotHandlers:
             await self.amount_entered(user, cid, text, int(data["link_id"]))
         elif state == "await_ticket":
             await self.ticket_text(user, cid, text)
+        elif state == "await_cleanup_range":
+            await self.cleanup_range_entered(user, cid, text)
         elif state == "await_report_range":
             await self.report_range_entered(user, cid, text)
         elif state == "await_pm_search":
@@ -931,6 +933,7 @@ class BotHandlers:
             rows.append([btn(tr("🔍 مشاهدهٔ تراکنش در اکسپلورر"), url=url)])
         if it.status not in {s.value for s in PAID}:
             rows.append([btn(tr("🔄 بررسی دوباره"), f"pay:st:{it.tracking_code}")])
+        rows.append([btn(tr("🗑 حذف از تاریخچهٔ من"), f"hc:one:{it.tracking_code}")])
         rows.append(back(back_to or "pm:list", tr("‹ تاریخچهٔ پرداخت‌ها")))
         await self.show(cid, mid, T.receipt(it, for_recipient=user.telegram_id == it.recipient_user_id,
                                             explorer_tx_url=T.explorer_for(it, self.s), payer=payer),
@@ -974,8 +977,58 @@ class BotHandlers:
             rows.append([btn(tr("🔎 جستجوی دیگر"), "pm:find"), btn(tr("✖️ پاک کردن جستجو"), "pm:list")])
         elif items:
             rows.append([btn(tr("🔎 جستجوی پرداخت"), "pm:find"), btn(tr("📊 گزارش Excel"), "rp:menu")])
+            rows.append([btn(tr("🧹 پاکسازی تاریخچه"), "hc:menu")])
         rows.append(back())
         await self.show(cid, mid, T.payments_text(lines, page, pages, query), kb(*rows))
+
+    # ------------------------------------------------------------------ v1.7.0: history cleanup
+    async def cleanup_route(self, user: User, cid: int, mid: int | None, parts: list[str]) -> None:
+        """Clear payments from the user's OWN history: one payment or a date range, always after a confirmation.
+        Payments themselves are kept (the other side's receipt and the blockchain evidence stay)."""
+        uid = user.telegram_id
+        a = parts[1]
+        if a == "one" and len(parts) > 2 and TRACKING_RE.match(parts[2]):
+            it = await self.store.get_intent_by_tracking(parts[2])
+            if it is None or uid not in (it.payer_user_id, it.recipient_user_id):
+                await self.notice(cid, tr("پرداخت یافت نشد."))
+                return
+            await self.show(cid, mid, T.CLEANUP_ONE_CONFIRM(it.tracking_code),
+                            kb([btn(tr("🗑 بله، حذف شود"), f"hc:oneok:{it.tracking_code}")],
+                               back(f"pay:st:{it.tracking_code}", tr("✖️ انصراف"))))
+        elif a == "oneok" and len(parts) > 2 and TRACKING_RE.match(parts[2]):
+            it = await self.store.get_intent_by_tracking(parts[2])
+            n = await self.store.hide_payments(uid, [it.id]) if it else 0
+            await self.store.audit(uid, "history.hide", "payment", it.id if it else None, {"count": n})
+            await self.notice(cid, tr("✅ از تاریخچهٔ شما حذف شد."), alert=False)
+            await self.payments(user, cid, mid, 0)
+        elif a == "menu":
+            await self.store.set_user_state(uid, "await_cleanup_range", {}, ttl=900)
+            await self.show(cid, mid, T.CLEANUP_RANGE_PROMPT(), kb(back("pm:list", tr("✖️ انصراف"))))
+        elif a == "rangeok":
+            _, st = await self.store.get_user_state(uid)
+            if not isinstance(st.get("since"), int | float) or not isinstance(st.get("until"), int | float):
+                await self.payments(user, cid, mid, 0)
+                return
+            ids = await self.store.payments_in_range(uid, float(st["since"]), float(st["until"]))
+            n = await self.store.hide_payments(uid, ids)
+            await self.store.set_user_state(uid, None)
+            await self.store.audit(uid, "history.hide_range", "user", str(uid), {"count": n})
+            await self.notice(cid, tr("✅ {p0} پرداخت از تاریخچهٔ شما حذف شد.", p0=n), alert=False)
+            await self.payments(user, cid, mid, 0)
+
+    async def cleanup_range_entered(self, user: User, cid: int, text: str) -> None:
+        rng = parse_date_range(text)
+        if rng is None:
+            await self.send(cid, T.REPORT_RANGE_INVALID())
+            return
+        n = len(await self.store.payments_in_range(user.telegram_id, rng[0], rng[1]))
+        if n == 0:
+            await self.store.set_user_state(user.telegram_id, None)
+            await self.send(cid, tr("در این بازه پرداختی نیست."), kb(back("pm:list", tr("‹ تاریخچهٔ پرداخت‌ها"))))
+            return
+        await self.store.set_user_state(user.telegram_id, "cleanup_confirm", {"since": rng[0], "until": rng[1]}, ttl=600)
+        await self.send(cid, T.CLEANUP_RANGE_CONFIRM(n, text.strip()),
+                        kb([btn(tr("🗑 بله، حذف شود"), "hc:rangeok")], back("pm:list", tr("✖️ انصراف"))))
 
     # ------------------------------------------------------------------ v1.7.0: Excel report
     async def report_menu(self, user: User, cid: int, mid: int | None) -> None:
@@ -1222,6 +1275,8 @@ class BotHandlers:
             await self.show_details(user, cid, parts[2])
         elif parts[:2] == ["pm", "list"]:
             await self.payments(user, cid, mid, page)
+        elif parts[0] == "hc" and len(parts) > 1:
+            await self.cleanup_route(user, cid, mid, parts)
         elif parts[0] == "rp" and len(parts) > 1:
             await self.report_route(user, cid, mid, parts)
         elif data == "pm:find":

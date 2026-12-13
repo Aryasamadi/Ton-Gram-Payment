@@ -423,8 +423,9 @@ class MemoryStore(Store):
         return [_c(x) for x in out[:limit]]
 
     async def page_user_payments(self, user_id: int, offset: int, limit: int) -> tuple[list[Intent], int]:
-        out = sorted((x for x in self.intents.values() if user_id in (x.payer_user_id, x.recipient_user_id)),
-                     key=lambda i: -i.created_at)
+        hid = self._hidden(user_id)
+        out = sorted((x for x in self.intents.values() if user_id in (x.payer_user_id, x.recipient_user_id)
+                      and x.id not in hid), key=lambda i: -i.created_at)
         return [_c(x) for x in out[offset:offset + limit]], min(len(out), 1000)
 
     async def settled_orders_to(self, payer_user_id: int, recipient_address_raw: str, asset: str,
@@ -439,8 +440,9 @@ class MemoryStore(Store):
         if not q or q.isdigit() and len(q) > 18:
             return []
         out = []
+        hid = self._hidden(user_id)
         for x in sorted(self.intents.values(), key=lambda i: -i.created_at):
-            if user_id not in (x.payer_user_id, x.recipient_user_id):
+            if user_id not in (x.payer_user_id, x.recipient_user_id) or x.id in hid:
                 continue
             other_id = x.recipient_user_id if x.payer_user_id == user_id else x.payer_user_id
             other = self.users.get(other_id) if other_id else None
@@ -671,9 +673,55 @@ class MemoryStore(Store):
         return v[0] if v and self.clock() - v[1] < max_age else None
 
     async def user_report_rows(self, user_id: int, since: float, until: float, limit: int = 20000) -> list[Intent]:
+        hid = self._hidden(user_id)
         out = sorted((x for x in self.intents.values() if user_id in (x.recipient_user_id, x.payer_user_id)
-                      and x.parent_id is None and since <= x.created_at < until), key=lambda i: i.created_at)
+                      and x.parent_id is None and since <= x.created_at < until and x.id not in hid),
+                     key=lambda i: i.created_at)
         return [_c(x) for x in out[:limit]]
+
+    def _hidden(self, user_id: int) -> set[str]:
+        return self.__dict__.setdefault("hidden", {}).setdefault(user_id, set())
+
+    async def hide_payments(self, user_id: int, intent_ids: list[str]) -> int:
+        h = self._hidden(user_id)
+        n = 0
+        for i in intent_ids:
+            x = self.intents.get(i)
+            if x and user_id in (x.payer_user_id, x.recipient_user_id) and i not in h:
+                h.add(i)
+                n += 1
+        return n
+
+    async def payments_in_range(self, user_id: int, since: float, until: float, limit: int = 20000) -> list[str]:
+        return [i.id for i in await self.user_report_rows(user_id, since, until, limit)]
+
+    async def create_broadcast(self, admin_id: int, text: str) -> int:
+        bs = self.__dict__.setdefault("broadcasts", {})
+        bid = len(bs) + 1
+        bs[bid] = {"id": bid, "admin_id": admin_id, "text": text, "status": "queued", "last_user": 0, "sent": 0,
+                   "failed": 0}
+        return bid
+
+    async def get_broadcast(self, broadcast_id: int) -> dict[str, Any] | None:
+        b = self.__dict__.get("broadcasts", {}).get(broadcast_id)
+        return dict(b) if b else None
+
+    async def next_broadcast_batch(self, limit: int) -> tuple[dict[str, Any], list[User]] | None:
+        bs = [b for b in self.__dict__.get("broadcasts", {}).values() if b["status"] in ("queued", "sending")]
+        if not bs:
+            return None
+        b = min(bs, key=lambda x: x["id"])
+        us = sorted((u for u in self.users.values() if u.telegram_id > b["last_user"] and u.terms_accepted_at
+                     and not u.bot_blocked and u.status != "blocked"), key=lambda u: u.telegram_id)
+        return dict(b), [_c(u) for u in us[:limit]]
+
+    async def advance_broadcast(self, broadcast_id: int, last_user: int, sent: int, failed: int, done: bool) -> None:
+        b = self.__dict__.get("broadcasts", {}).get(broadcast_id)
+        if b and b["status"] in ("queued", "sending"):
+            b["last_user"] = max(b["last_user"], last_user)
+            b["sent"] += sent
+            b["failed"] += failed
+            b["status"] = "done" if done else "sending"
 
     async def claim_setting(self, key: str, value: Any) -> bool:
         async with self.lock:

@@ -306,6 +306,27 @@ class Store(ABC):
         """v1.7.0 report: the user's top-level payments (received or sent) created in [since, until), oldest first."""
 
     @abstractmethod
+    async def hide_payments(self, user_id: int, intent_ids: list[str]) -> int:
+        """v1.7.0: hide these payments (only ones this user is part of) from the user's own history. Returns count."""
+
+    @abstractmethod
+    async def payments_in_range(self, user_id: int, since: float, until: float, limit: int = 20000) -> list[str]:
+        """Ids of the user's visible top-level payments created in [since, until) (for a range cleanup)."""
+
+    @abstractmethod
+    async def create_broadcast(self, admin_id: int, text: str) -> int: ...
+
+    @abstractmethod
+    async def get_broadcast(self, broadcast_id: int) -> dict[str, Any] | None: ...
+
+    @abstractmethod
+    async def next_broadcast_batch(self, limit: int) -> tuple[dict[str, Any], list[User]] | None:
+        """The oldest queued/sending broadcast and its next users (registered, not blocked) after ``last_user``."""
+
+    @abstractmethod
+    async def advance_broadcast(self, broadcast_id: int, last_user: int, sent: int, failed: int, done: bool) -> None: ...
+
+    @abstractmethod
     async def claim_setting(self, key: str, value: Any) -> bool:
         """Atomically set ``key`` to ``value`` unless it already has that value. True for the one caller that set it."""
 

@@ -109,6 +109,9 @@ async def _init_conn(conn: Any) -> None:
     await conn.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
 
 
+HIDDEN_P = "NOT EXISTS (SELECT 1 FROM history_hidden h WHERE h.user_id=$1 AND h.intent_id=p.id)"
+
+
 class PgStore(Store):
     def __init__(self, pool: Any) -> None:
         self.pool = pool
@@ -530,16 +533,18 @@ class PgStore(Store):
         # (user, created_at DESC) index; the total is capped so the count never scans a huge history.
         offset = max(0, min(offset, 994))
         rows = await self.pool.fetch(
-            """(SELECT * FROM payment_intents WHERE payer_user_id=$1 ORDER BY created_at DESC, id LIMIT $4::int)
-               UNION ALL
-               (SELECT * FROM payment_intents WHERE recipient_user_id=$1 AND payer_user_id IS DISTINCT FROM $1
+            f"""(SELECT * FROM payment_intents p WHERE payer_user_id=$1 AND {HIDDEN_P}
                 ORDER BY created_at DESC, id LIMIT $4::int)
+               UNION ALL
+               (SELECT * FROM payment_intents p WHERE recipient_user_id=$1 AND payer_user_id IS DISTINCT FROM $1
+                AND {HIDDEN_P} ORDER BY created_at DESC, id LIMIT $4::int)
                ORDER BY created_at DESC, id OFFSET $2::int LIMIT $3::int""", user_id, offset, limit, offset + limit)
         total = min(1000, int(await self.pool.fetchval(
-            """SELECT count(*) FROM (
-                   (SELECT 1 FROM payment_intents WHERE payer_user_id=$1 LIMIT 1000)
+            f"""SELECT count(*) FROM (
+                   (SELECT 1 FROM payment_intents p WHERE payer_user_id=$1 AND {HIDDEN_P} LIMIT 1000)
                    UNION ALL
-                   (SELECT 1 FROM payment_intents WHERE recipient_user_id=$1 AND payer_user_id IS DISTINCT FROM $1 LIMIT 1000)
+                   (SELECT 1 FROM payment_intents p WHERE recipient_user_id=$1 AND payer_user_id IS DISTINCT FROM $1
+                    AND {HIDDEN_P} LIMIT 1000)
                ) t""",
             user_id)))
         return [_intent(r) for r in rows], total
@@ -603,14 +608,14 @@ class PgStore(Store):
             if len(q) > 18:  # not a Telegram ID; also keeps the value inside BIGINT
                 return []
             rows = await self.pool.fetch(
-                """SELECT * FROM payment_intents
-                   WHERE (payer_user_id=$1 AND recipient_user_id=$2) OR (recipient_user_id=$1 AND payer_user_id=$2)
-                   ORDER BY created_at DESC LIMIT $3""", user_id, int(q), limit)
+                f"""SELECT * FROM payment_intents p
+                   WHERE ((payer_user_id=$1 AND recipient_user_id=$2) OR (recipient_user_id=$1 AND payer_user_id=$2))
+                   AND {HIDDEN_P} ORDER BY created_at DESC LIMIT $3""", user_id, int(q), limit)
             return [_intent(r) for r in rows]
         like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = await self.pool.fetch(
-            """WITH mine AS (
-                   SELECT * FROM payment_intents WHERE payer_user_id=$1 OR recipient_user_id=$1
+            f"""WITH mine AS (
+                   SELECT * FROM payment_intents p WHERE (payer_user_id=$1 OR recipient_user_id=$1) AND {HIDDEN_P}
                    ORDER BY created_at DESC LIMIT 500)
                SELECT m.* FROM mine m
                LEFT JOIN users o ON o.telegram_id = CASE WHEN m.payer_user_id=$1 THEN m.recipient_user_id
@@ -837,10 +842,48 @@ class PgStore(Store):
 
     async def user_report_rows(self, user_id: int, since: float, until: float, limit: int = 20000) -> list[Intent]:
         rows = await self.pool.fetch(
-            """SELECT * FROM payment_intents WHERE (recipient_user_id=$1 OR payer_user_id=$1) AND parent_id IS NULL
-               AND created_at >= $2 AND created_at < $3 ORDER BY created_at LIMIT $4""",
+            f"""SELECT * FROM payment_intents p WHERE (recipient_user_id=$1 OR payer_user_id=$1) AND parent_id IS NULL
+               AND created_at >= $2 AND created_at < $3 AND {HIDDEN_P} ORDER BY created_at LIMIT $4""",
             user_id, dt(since), dt(until), limit)
         return [_intent(r) for r in rows]
+
+    async def hide_payments(self, user_id: int, intent_ids: list[str]) -> int:
+        if not intent_ids:
+            return 0
+        r = await self.pool.fetch(
+            """INSERT INTO history_hidden(user_id, intent_id)
+               SELECT $1, id FROM payment_intents WHERE id = ANY($2::uuid[])
+                 AND (payer_user_id=$1 OR recipient_user_id=$1)
+               ON CONFLICT DO NOTHING RETURNING intent_id""", user_id, [U(x) for x in intent_ids])
+        return len(r)
+
+    async def payments_in_range(self, user_id: int, since: float, until: float, limit: int = 20000) -> list[str]:
+        return [str(i.id) for i in await self.user_report_rows(user_id, since, until, limit)]
+
+    async def create_broadcast(self, admin_id: int, text: str) -> int:
+        return int(await self.pool.fetchval("INSERT INTO broadcasts(admin_id, text) VALUES ($1,$2) RETURNING id",
+                                            admin_id, text))
+
+    async def get_broadcast(self, broadcast_id: int) -> dict[str, Any] | None:
+        r = await self.pool.fetchrow("SELECT * FROM broadcasts WHERE id=$1", broadcast_id)
+        return dict(r) if r else None
+
+    async def next_broadcast_batch(self, limit: int) -> tuple[dict[str, Any], list[User]] | None:
+        b = await self.pool.fetchrow(
+            "SELECT * FROM broadcasts WHERE status IN ('queued','sending') ORDER BY id LIMIT 1")
+        if b is None:
+            return None
+        rows = await self.pool.fetch(
+            """SELECT * FROM users WHERE telegram_id > $1 AND terms_accepted_at IS NOT NULL AND NOT bot_blocked
+               AND status <> 'blocked' ORDER BY telegram_id LIMIT $2""", b["last_user"], limit)
+        return dict(b), [_user(r) for r in rows]
+
+    async def advance_broadcast(self, broadcast_id: int, last_user: int, sent: int, failed: int, done: bool) -> None:
+        await self.pool.execute(
+            """UPDATE broadcasts SET last_user=GREATEST(last_user,$2), sent=sent+$3, failed=failed+$4,
+               status=CASE WHEN $5 THEN 'done' ELSE 'sending' END,
+               finished_at=CASE WHEN $5 THEN now() ELSE finished_at END WHERE id=$1 AND status IN ('queued','sending')""",
+            broadcast_id, last_user, sent, failed, done)
 
     async def claim_setting(self, key: str, value: Any) -> bool:
         r = await self.pool.fetchval(
