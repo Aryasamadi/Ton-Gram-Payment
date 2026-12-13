@@ -73,7 +73,7 @@ class LanguageFlowTests(Base):
         self.assertEqual(u.language, "en")
         texts = " ".join(x[1] for x in self.api.sent[-3:]) + " ".join(x[2] for x in self.api.edited[-3:])
         self.assertIn("Welcome to CrypTon Manage", texts)
-        self.assertIn("What does this bot do?", texts)
+        self.assertIn("Asset and payment management", texts)
         self.assertNotIn("Your name in the bot", texts)  # v1.3.2: the name is asked at payment time only
 
     async def test_nothing_works_before_language_is_chosen(self):
@@ -89,7 +89,7 @@ class LanguageFlowTests(Base):
         await self.text(62, "/wallets")
         self.assertIn("Мои кошельки", self.api.last_text())
         await self.text(62, "/help")
-        self.assertIn("Руководство CrypTon Manage", self.api.last_text())
+        self.assertIn("Справка CrypTon Manage", self.api.last_text())
         await self.cb(62, "lg:chg:ar")
         await self.text(62, "/payments")
         self.assertIn("سجل المدفوعات", self.api.last_text())

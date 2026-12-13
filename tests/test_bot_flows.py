@@ -702,7 +702,7 @@ class UxRedesignTests(Base):
     async def test_no_name_needed_to_browse(self):
         await self.text(51, "/start")
         await self.cb(51, "lg:set:fa")
-        self.assertIn("این ربات چه می‌کند", " ".join(x[1] for x in self.api.sent[-3:]))
+        self.assertIn("مدیریت دارایی و پرداخت", " ".join(x[1] for x in self.api.sent[-3:]))
         await self.cb(51, "t:ok")
         await self.cb(51, "w:list")
         self.assertIn("کیف پول", self.api.last_text())
@@ -763,7 +763,7 @@ class UxRedesignTests(Base):
     async def test_help_is_command_only_and_within_limit(self):
         await self.text(43, "/help")
         body = self.api.last_text()
-        self.assertIn("هدف ربات", body)
+        self.assertIn("امکانات", body)
         self.assertIn("CrypTon Manage", body)
         self.assertLess(len(body.encode("utf-16-le")) // 2, 4096)
         self.assertNotIn("m:help", json.dumps([m for _, _, m in self.api.sent]))
@@ -905,7 +905,7 @@ class UxRedesignTests(Base):
         await self.cb(1, "pay:dt:" + it.tracking_code)
         mk2 = json.dumps(self.api.sent[-1][2])
         self.assertIn("tonviewer.com/transaction/" + "ab" * 32, mk2)
-        self.assertIn("tonkeeper.com/transaction/" + "ab" * 32, mk2)
+        self.assertIn("app.tonkeeper.com/dapp/https%3A%2F%2Ftonviewer.com%2Ftransaction%2F" + "ab" * 32, mk2)
 
     async def test_amounts_below_point_one_are_refused(self):
         """v1.3.2: no link or payment below 0.1 of its currency (0.01 and smaller are not possible)."""
@@ -1022,7 +1022,7 @@ class UxRedesignTests(Base):
         body, mk = self.api.sent[-1][1], json.dumps(self.api.sent[-1][2])
         self.assertIn(t.hash_hex, body)
         self.assertIn("tonviewer.com/transaction/" + t.hash_hex, mk)
-        self.assertIn("tonkeeper.com/transaction/" + t.hash_hex, mk)
+        self.assertIn("app.tonkeeper.com/dapp/https%3A%2F%2Ftonviewer.com%2Ftransaction%2F" + t.hash_hex, mk)
         await self.cb(3, f"pay:dt:{it.tracking_code}")               # a stranger cannot read it
         self.assertEqual(len(self.api.sent), n0 + 1)
 
@@ -1186,3 +1186,18 @@ class StaleLinkTests(Base):
             await self.text(1, f"/start {self.OLD}")
         self.assertTrue(any("start received" in r for r in logs.output))
         self.assertTrue(any("payment link not found" in r for r in logs.output))
+
+
+class TonkeeperLinkTests(Base):
+    """v1.7.0: Tonkeeper links are well formed (non-bounceable address, URL-encoded values)."""
+
+    async def test_transfer_link_is_encoded_and_non_bounceable(self):
+        addr, link = await self.make_receiver()
+        await self.text(1, f"/start {link.code}")
+        await self.cb(1, f"pay:go:{link.id}")
+        it = [x for x in self.store.intents.values() if x.payer_user_id == 1][-1]
+        links = self.engine.external_links(it)
+        self.assertTrue(links["tonkeeper"].startswith("https://app.tonkeeper.com/transfer/UQ"), links["tonkeeper"])
+        self.assertIn(f"amount={it.amount_nano}", links["tonkeeper"])
+        self.assertIn(f"text={it.comment}", links["tonkeeper"])
+        self.assertNotIn(" ", links["tonkeeper"])
