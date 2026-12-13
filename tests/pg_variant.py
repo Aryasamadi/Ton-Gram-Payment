@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 
 TABLES = [
+    "history_hidden",
+    "broadcasts",
     "pending_links",
     "payment_messages",
     "notifications",

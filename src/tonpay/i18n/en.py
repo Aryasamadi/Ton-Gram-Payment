@@ -1313,4 +1313,36 @@ T: dict[str, str] = {
         "\n<b>Total in USD:</b> {p0}",
     "• {p0}: {p1} پرداخت · {p2}":
         "• {p0}: {p1} payments · {p2}",
+    "📣 پیام همگانی":
+        "📣 Broadcast",
+    "📣 <b>پیشنمایش پیام همگانی</b>\n\nبرای همهٔ کاربرانی که قوانین را پذیرفتهاند فرستاده میشود.\n\n<blockquote>{p0}</blockquote>":
+        "📣 <b>Broadcast preview</b>\n\nIt will be sent to every user who accepted the terms.\n\n<blockquote>{p0}</blockquote>",
+    "📣 <b>پیام همگانی</b>\n\nمتن پیام را بفرستید (۱ تا ۳۵۰۰ نویسه). قبل از ارسال پیشنمایش نشان داده میشود.":
+        "📣 <b>Broadcast</b>\n\nSend the message text (1 to 3500 characters). A preview is shown before sending.",
+    "❌ متن باید ۱ تا ۳۵۰۰ نویسه باشد.":
+        "❌ The text must be 1 to 3500 characters.",
+    "✅ پیام همگانی در صف ارسال قرار گرفت (شمارهٔ {p0}). ارسال آرام و مرحلهای انجام میشود.":
+        "✅ The broadcast is queued (no. {p0}). It is sent gradually.",
+    "پیشنمایشی برای ارسال نیست.":
+        "There is no preview to send.",
+    "🗑 حذف از تاریخچهٔ من":
+        "🗑 Remove from my history",
+    "✅ از تاریخچهٔ شما حذف شد.":
+        "✅ Removed from your history.",
+    "🧹 پاکسازی تاریخچه":
+        "🧹 Clear history",
+    "✅ {p0} پرداخت از تاریخچهٔ شما حذف شد.":
+        "✅ {p0} payments removed from your history.",
+    ("🗑 <b>حذف از تاریخچهٔ من؟</b>\n\nپرداخت <code>{p0}</code> از تاریخچه، جستجو و گزارشهای شما حذف میشود. رسید طرف مقابل و ثبت روی "
+     "بلاکچین دستنخورده میماند. این کار برگشت ندارد."):
+        ("🗑 <b>Remove from my history?</b>\n\nPayment <code>{p0}</code> is removed from your history, search and reports. The other "
+         "side's receipt and the blockchain record stay. This cannot be undone."),
+    ("🧹 <b>پاکسازی تاریخچه</b>\n\nبازهٔ تاریخ را به میلادی بفرستید، مثلاً:\n<code>2026-01-01 2026-03-31</code>\n\n<blockquote>برای "
+     "حذف یک پرداخت، آن را از تاریخچه باز کنید و «حذف از تاریخچهٔ من» را بزنید.</blockquote>"):
+        ("🧹 <b>Clear history</b>\n\nSend the date range, for example:\n<code>2026-01-01 2026-03-31</code>\n\n<blockquote>To remove a "
+         "single payment, open it from your history and tap «Remove from my history».</blockquote>"),
+    ("🧹 <b>{p0} پرداخت در این بازه</b>\n<code>{p1}</code>\n\nهمه از تاریخچه، جستجو و گزارشهای شما حذف میشوند. رسید طرف مقابل "
+     "دستنخورده میماند. این کار برگشت ندارد."):
+        ("🧹 <b>{p0} payments in this range</b>\n<code>{p1}</code>\n\nAll are removed from your history, search and reports. The other "
+         "side's receipt stays. This cannot be undone."),
 }

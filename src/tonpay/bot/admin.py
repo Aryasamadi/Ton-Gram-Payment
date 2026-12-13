@@ -36,7 +36,7 @@ def home_kb() -> dict[str, Any]:
     return kb([btn(tr("👥 کاربران"), "ad:u"), btn(tr("💳 پرداخت‌ها"), "ad:p")],
              [btn(tr("🔌 سرویس‌ها و کلیدهای API"), "ad:pr"), btn(tr("⚙️ وضعیت سیستم"), "ad:sys")],
              [btn(tr("✉️ پیام‌های کاربران"), "ad:tk:0"), btn(tr("📢 کانال اجباری"), "ad:ch")],
-             [btn(tr("📜 سابقهٔ عملیات"), "ad:au")])
+             [btn(tr("📜 سابقهٔ عملیات"), "ad:au"), btn(tr("📣 پیام همگانی"), "ad:bc")])
 
 
 # v1.4.0: the payments menu groups the 13 statuses into 7 short filters (plus search), shown on two pages of
@@ -151,6 +151,21 @@ class AdminPanel:
         uid = user.telegram_id
         if a == "home":
             await self.open(user, cid)
+        # v1.7.0: broadcast (preview + confirm; the worker sends it slowly in batches)
+        elif a == "bc":
+            await self.store.set_user_state(uid, "ad_broadcast", {}, ttl=900)
+            await self.send(cid, tr("📣 <b>پیام همگانی</b>\n\nمتن پیام را بفرستید (۱ تا ۳۵۰۰ نویسه). قبل از ارسال پیشنمایش نشان داده "
+                                    "میشود."), kb([btn(tr("✖️ انصراف"), "ad:home")]))
+        elif a == "bcok":
+            st, data = await self.store.get_user_state(uid)
+            body = data.get("text") if st == "ad_broadcast_confirm" else None
+            await self.store.set_user_state(uid, None)
+            if not isinstance(body, str) or not body:
+                await self.send(cid, tr("پیشنمایشی برای ارسال نیست."), kb([btn(tr("📣 پیام همگانی"), "ad:bc")]))
+                return
+            bid = await self.store.create_broadcast(uid, body)
+            await self.store.audit(uid, "broadcast.create", "broadcast", str(bid), {"length": len(body)})
+            await self.send(cid, tr("✅ پیام همگانی در صف ارسال قرار گرفت (شمارهٔ {p0}). ارسال آرام و مرحلهای انجام میشود.", p0=bid))
         # required channel
         elif a == "ch":
             await self.channel_menu(cid)
@@ -392,6 +407,17 @@ class AdminPanel:
         await self.store.set_user_state(uid, None)
         if state == "ad_channel":
             await self.set_channel(uid, cid, text.strip())
+            return
+        if state in ("ad_broadcast", "ad_broadcast_confirm"):
+            body = text.strip()
+            if not 1 <= len(body) <= 3500:
+                await self.send(cid, tr("❌ متن باید ۱ تا ۳۵۰۰ نویسه باشد."), kb([btn(tr("✖️ انصراف"), "ad:home")]))
+                return
+            await self.store.set_user_state(uid, "ad_broadcast_confirm", {"text": body}, ttl=900)
+            await self.send(cid, tr("📣 <b>پیشنمایش پیام همگانی</b>\n\nبرای همهٔ کاربرانی که قوانین را پذیرفتهاند فرستاده میشود."
+                                    "\n\n<blockquote>{p0}</blockquote>", p0=T.e(body)),
+                            kb([btn(tr("📤 بله، ارسال شود"), "ad:bcok")], [btn(tr("✏️ ویرایش"), "ad:bc")],
+                               [btn(tr("✖️ انصراف"), "ad:home")]))
             return
         if state in ("ad_ticket_answer", "ad_ticket_confirm"):
             # typed text while confirming = a corrected draft
