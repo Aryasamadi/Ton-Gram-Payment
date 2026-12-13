@@ -146,10 +146,12 @@ def ready_text(user: User) -> str:
                p0=e(user.display_name or user.tg_name)))
 
 
-def home_text(user: User) -> str:
-    return (tr("🏠 <b>منوی اصلی</b>\n👤 {p0} · <code>{p1}</code>\n\nبرای پرداخت، لینک پرداختی را که دریافت‌کننده "
-               "فرستاده باز کنید. راهنما: /help",
-               p0=e(user.display_name or user.tg_name), p1=user.telegram_id))
+def home_text(user: User, today: str = "—", open_count: int = 0, links: int = 0) -> str:
+    """v1.8.0: a friendlier main menu with a small report (today's income, open orders, active links)."""
+    return tr("💎 <b>CrypTon Manage</b>\n👋 سلام <b>{p0}</b>\n\n📊 <b>گزارش امروز</b>\n"
+              "💰 دریافتی: {p1}\n⏳ پرداختهای باز: {p2}\n🔗 لینکهای فعال: {p3}\n\n"
+              "<blockquote>برای پرداخت، لینکی را که دریافتکننده فرستاده باز کنید.</blockquote>",
+              p0=e(user.display_name or user.tg_name), p1=today, p2=open_count, p3=links)
 
 
 def profile_text(user: User, wallets: list[Wallet], today: str = "") -> str:
@@ -452,8 +454,17 @@ def payments_text(lines: list[str], page: int, pages: int, query: str | None = N
         head += "\n" + tr("🔎 نتیجهٔ جستجو برای: <code>{p0}</code>", p0=e(query))
     if not lines:
         return head + (tr("\n\nپرداختی با این مشخصات پیدا نشد.") if query else tr("\n\nهنوز پرداختی ندارید."))
-    return "\n".join([head + (tr(" · صفحهٔ {p0} از {p1}", p0=page + 1, p1=pages) if pages > 1 else ""), ""] + lines +
-                     [tr("\nبرای رسید کامل، روی پرداخت بزنید.")])
+    return "\n\n".join([head + (tr(" · صفحهٔ {p0} از {p1}", p0=page + 1, p1=pages) if pages > 1 else "")] + lines)
+
+
+def HISTORY_TOOLS() -> str:
+    return tr("⚙️ <b>ابزارهای تاریخچه</b>\n\nجستجو، گزارش Excel یا پاکسازی تاریخچه را انتخاب کنید.")
+
+
+def EDIT_LINK_AMOUNT(x: PaymentLink) -> str:
+    return tr("✏️ <b>ویرایش مبلغ لینک</b>\n\n<b>مبلغ فعلی:</b> {p0}\n\nمبلغ تازه را به {p1} بفرستید (مثلاً <code>2.5</code>) یا قیمت "
+              "دلاری مثل <code>$10</code>.\n<blockquote>پرداختهایی که قبلاً شروع شدهاند با همان مبلغ قبلی میمانند.</blockquote>",
+              p0=e(link_amount(x)), p1=unit(x.asset))
 
 
 def CLEANUP_ONE_CONFIRM(code: str) -> str:
@@ -491,8 +502,10 @@ def PAYMENT_SEARCH_PROMPT() -> str:
 
 
 def payment_line(it: Intent, *, outgoing: bool, other: str) -> str:
+    """v1.8.0: one record in two short lines: direction, other side, amount; then status and date."""
     arrow = tr("⬆️ پرداخت به") if outgoing else tr("⬇️ دریافت از")
-    return f"{arrow} <b>{e(other)}</b> · <code>{amt(it.amount_nano, it.asset)}</code> {unit(it.asset)} · {e(label(it.status))}"
+    return (f"{arrow} <b>{e(other)}</b>\n<code>{amt(it.amount_nano, it.asset)}</code> {unit(it.asset)} · "
+            f"{e(label(it.status))} · {day(it.chain_time or it.created_at)}")
 
 
 def receipt(it: Intent, *, for_recipient: bool, explorer_tx_url: str, payer: User | None) -> str:

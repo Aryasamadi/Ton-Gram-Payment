@@ -176,6 +176,10 @@ class PgStore(Store):
             raise DuplicateError("display name") from exc
         return _user(r)
 
+    async def set_link_amount(self, link_id: int, amount: int | None, usd_cents: int | None) -> None:
+        await self.pool.execute("UPDATE payment_links SET fixed_amount_nano=$2, usd_price_cents=$3 WHERE id=$1",
+                                link_id, D(amount), usd_cents)
+
     async def name_taken(self, display_name: str, except_user: int) -> bool:
         return bool(await self.pool.fetchval(
             "SELECT 1 FROM users WHERE lower(btrim(display_name)) = lower(btrim($1)) AND telegram_id <> $2",

@@ -35,10 +35,10 @@ def pager(prefix: str, page: int, pages: int) -> list[dict[str, Any]]:
     return row
 
 
-def paginate(items: list[Any], page: int) -> tuple[list[Any], int, int]:
-    pages = max(1, (len(items) + PAGE_SIZE - 1) // PAGE_SIZE)
+def paginate(items: list[Any], page: int, size: int = PAGE_SIZE) -> tuple[list[Any], int, int]:
+    pages = max(1, (len(items) + size - 1) // size)
     page = min(max(0, page), pages - 1)
-    return items[page * PAGE_SIZE:(page + 1) * PAGE_SIZE], page, pages
+    return items[page * size:(page + 1) * size], page, pages
 
 
 def home_rows() -> list[list[dict[str, Any]]]:

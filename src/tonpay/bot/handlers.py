@@ -37,9 +37,10 @@ from ..ton.address import AddressError, validate_user_address
 from ..ton.units import format_ton
 from ..tron.address import TronAddressError, validate_tron_address
 from . import texts as T
-from .keyboards import PAGE_SIZE, back, btn, home_rows, kb, pager, paginate
+from .keyboards import back, btn, home_rows, kb, pager, paginate
 
 log = logging.getLogger(__name__)
+HISTORY_PAGE = 3  # v1.8.0: payment history records per page
 # v1.7.0: USD prices of links, in cents ($1 .. $1,000,000).
 MIN_USD_CENTS, MAX_USD_CENTS = 100, 100_000_000
 _USD_RE = re.compile(r"^\s*(?:\$\s*([0-9]{1,7}(?:[.][0-9]{1,2})?)|([0-9]{1,7}(?:[.][0-9]{1,2})?)\s*(?:\$|usd|USD|دلار))\s*$")
@@ -396,6 +397,8 @@ class BotHandlers:
             await self.payment_search(user, cid, text)
         elif state == "await_wallet_address":
             await self.manual_wallet(user, cid, text)
+        elif state == "await_link_edit":
+            await self.link_amount_edited(user, cid, text, int(data["link_id"]))
         elif state == "await_link_amount":
             await self.link_amount(user, cid, text, int(data["wallet_id"]), str(data.get("asset") or "TON"))
         else:
@@ -475,7 +478,10 @@ class BotHandlers:
             await self.send(cid, tr("دستور ناشناخته است. راهنما: /help"), kb(back("m:home", tr("🏠 منوی اصلی"))))
 
     async def home(self, user: User, cid: int, mid: int | None) -> None:
-        await self.show(cid, mid, T.home_text(user), kb(*home_rows()))
+        open_count = await self.store.count_open_intents(user.telegram_id)
+        links = sum(1 for x in await self.store.list_links(user.telegram_id) if x.status == "active")
+        await self.show(cid, mid, T.home_text(user, await self.today_income(user.telegram_id), open_count, links),
+                        kb(*home_rows()))
 
     async def today_income(self, uid: int) -> str:
         """v1.8.0: today's (UTC) confirmed income, per currency, with the USD value at payment time."""
@@ -720,7 +726,7 @@ class BotHandlers:
         url = self.link_url(x.code)
         share = f"https://t.me/share/url?url={quote(url, safe='')}" if url.startswith("https://") else None
         rows = [[btn(tr("📤 اشتراک‌گذاری لینک"), url=share)]] if share else []
-        rows += [[toggle, btn(tr("🗑 حذف لینک"), f"l:del:{x.id}")], back("l:list")]
+        rows += [[btn(tr("✏️ ویرایش مبلغ"), f"l:ed:{x.id}")], [toggle, btn(tr("🗑 حذف لینک"), f"l:del:{x.id}")], back("l:list")]
         await self.show(cid, mid, T.link_view(x, url, paid), kb(*rows))
 
     async def set_link(self, user: User, cid: int, mid: int | None, link_id: int, status: str) -> None:
@@ -800,6 +806,40 @@ class BotHandlers:
                             kb([btn(tr("🔓 مبلغ آزاد"), f"l:free:{wallet_id}:{asset_code}")]))
             return
         await self.create_link(user, cid, wallet_id, amount, asset_code)
+
+    async def link_amount_edited(self, user: User, cid: int, text: str, link_id: int) -> None:
+        """v1.8.0: change a link's amount (fixed amount in its currency, or a USD price). Orders already started keep
+        their amount; only new orders use the new one."""
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
+            await self.store.set_user_state(user.telegram_id, None)
+            await self.notice(cid, tr("لینک یافت نشد."))
+            return
+        usd = parse_usd_cents(text)
+        amount: int | None = None
+        if usd is not None:
+            if not MIN_USD_CENTS <= usd <= MAX_USD_CENTS:
+                await self.send(cid, tr("❌ قیمت دلاری باید بین {p0} و {p1} باشد.", p0=fmt_usd(Decimal(MIN_USD_CENTS) / 100),
+                                        p1=fmt_usd(Decimal(MAX_USD_CENTS) / 100)))
+                return
+        else:
+            try:
+                amount = parse_amount(text, get_asset(x.asset))
+            except AmountError:
+                await self.send(cid, tr("❌ مبلغ نامعتبر است. مثال: <code>1.5</code>"))
+                return
+            lo, hi = self.engine.amount_limits(x.asset)
+            if not lo <= amount <= hi:
+                await self.send(cid, tr("❌ مبلغ باید بین {p0} و {p1} {p2} باشد.", p0=format_amount(lo, x.asset),
+                                        p1=format_amount(hi, x.asset), p2=asset_label(x.asset)))
+                return
+        await self.store.set_link_amount(x.id, amount, usd)
+        await self.store.set_user_state(user.telegram_id, None)
+        await self.store.audit(user.telegram_id, "link.amount", "link", str(x.id), {"amount": amount, "usd_cents": usd})
+        x2 = await self.store.get_link(x.id) or x
+        await self.send(cid, tr("✅ مبلغ لینک به {p0} تغییر کرد.", p0=T.e(T.link_amount(x2)))
+                        + await self.usd_now(x2.fixed_amount_nano, x2.asset),
+                        kb([btn(tr("🔗 مدیریت این لینک"), f"l:v:{x.id}")]))
 
     async def create_link(self, user: User, cid: int, wallet_id: int, amount: int | None, asset_code: str = "TON",
                           usd_cents: int | None = None) -> None:
@@ -995,14 +1035,14 @@ class BotHandlers:
         side's name or @username, or numeric Telegram ID)."""
         if query:
             items = await self.store.search_user_payments(user.telegram_id, query, 60)
-            part, page, pages = paginate(items, page)
+            part, page, pages = paginate(items, page, HISTORY_PAGE)
         else:  # v1.4.0: only the page that is shown is read from the database (it read 300 rows for 6)
             page = max(0, page)
-            part, total = await self.store.page_user_payments(user.telegram_id, page * PAGE_SIZE, PAGE_SIZE)
-            pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+            part, total = await self.store.page_user_payments(user.telegram_id, page * HISTORY_PAGE, HISTORY_PAGE)
+            pages = max(1, (total + HISTORY_PAGE - 1) // HISTORY_PAGE)
             if page >= pages:
                 page = pages - 1
-                part, total = await self.store.page_user_payments(user.telegram_id, page * PAGE_SIZE, PAGE_SIZE)
+                part, total = await self.store.page_user_payments(user.telegram_id, page * HISTORY_PAGE, HISTORY_PAGE)
             items = part
         names: dict[int, str | None] = {}
         lines, rows = [], []
@@ -1027,8 +1067,7 @@ class BotHandlers:
         if query:
             rows.append([btn(tr("🔎 جستجوی دیگر"), "pm:find"), btn(tr("✖️ پاک کردن جستجو"), "pm:list")])
         elif items:
-            rows.append([btn(tr("🔎 جستجوی پرداخت"), "pm:find"), btn(tr("📊 گزارش Excel"), "rp:menu")])
-            rows.append([btn(tr("🧹 پاکسازی تاریخچه"), "hc:menu")])
+            rows.append([btn(tr("⚙️ ابزارها"), "pm:tools")])
         rows.append(back())
         await self.show(cid, mid, T.payments_text(lines, page, pages, query), kb(*rows))
 
@@ -1312,6 +1351,13 @@ class BotHandlers:
         elif parts[:2] == ["l", "del"]:
             await self.show(cid, mid, T.LINK_DELETE_CONFIRM(),
                             kb([btn(tr("🗑 بله، حذف شود"), f"l:delok:{parts[2]}")], back(f"l:v:{parts[2]}", tr("✖️ انصراف"))))
+        elif parts[:2] == ["l", "ed"]:
+            x = await self.store.get_link(int(parts[2]))
+            if x is None or x.owner_user_id != uid or x.status == "deleted":
+                await self.notice(cid, tr("لینک یافت نشد."))
+            else:
+                await self.store.set_user_state(uid, "await_link_edit", {"link_id": x.id}, ttl=900)
+                await self.show(cid, mid, T.EDIT_LINK_AMOUNT(x), kb(back(f"l:v:{x.id}", tr("✖️ انصراف"))))
         elif parts[:2] == ["l", "delok"]:
             await self.set_link(user, cid, mid, int(parts[2]), "deleted")
         elif parts[:2] == ["pay", "go"]:
@@ -1332,6 +1378,10 @@ class BotHandlers:
             await self.cleanup_route(user, cid, mid, parts)
         elif parts[0] == "rp" and len(parts) > 1:
             await self.report_route(user, cid, mid, parts)
+        elif data == "pm:tools":
+            await self.show(cid, mid, T.HISTORY_TOOLS(), kb(
+                [btn(tr("🔎 جستجوی پرداخت"), "pm:find"), btn(tr("📊 گزارش Excel"), "rp:menu")],
+                [btn(tr("🧹 پاکسازی تاریخچه"), "hc:menu")], back("pm:list", tr("‹ تاریخچهٔ پرداختها"))))
         elif data == "pm:find":
             await self.ask_payment_search(user, cid, mid)
         elif parts[:2] == ["pm", "q"]:

@@ -51,8 +51,6 @@ T: dict[str, str] = {
      "پرداخت بسازید.\n• برای <b>پرداخت</b>: لینک پرداختی را که دریافت‌کننده فرستاده باز کنید."):
         ("✅ Your account is ready, <b>{p0}</b>.\n\n• To <b>receive money</b>: verify your wallet first, then create a "
          "payment link.\n• To <b>pay</b>: open the payment link the receiver sent you."),
-    "🏠 <b>منوی اصلی</b>\n👤 {p0} · <code>{p1}</code>\n\nبرای پرداخت، لینک پرداختی را که دریافت‌کننده فرستاده باز کنید. راهنما: /help":
-        "🏠 <b>Main menu</b>\n👤 {p0} · <code>{p1}</code>\n\nTo pay, open the payment link the receiver sent you. Guide: /help",
     "👛 <b>کیف پول‌های من</b>":
         "👛 <b>My wallets</b>",
     ("👛 <b>جزئیات کیف پول</b>\n\n<b>آدرس:</b>\n<code>{p0}</code>\n\n<b>وضعیت:</b> {p1}\n<b>روش تأیید:</b> {p2}\n"
@@ -166,8 +164,6 @@ T: dict[str, str] = {
         "✅ The receiver has proven control of it",
     "⚠️ تأییدنشده — آدرس را با دریافت‌کننده چک کنید":
         "⚠️ Not verified — confirm the address with the receiver",
-    "\nبرای رسید کامل، روی پرداخت بزنید.":
-        "\nTap a payment for the full receipt.",
     "✅ نام شما به <b>{p0}</b> تغییر کرد.":
         "✅ Your name was changed to <b>{p0}</b>.",
     "⏸ غیرفعال‌سازی":
@@ -1355,4 +1351,20 @@ T: dict[str, str] = {
         "ℹ️ That is already your name; nothing changed.",
     "⏳ نام را هر ۱۴ روز فقط یک بار میتوانید تغییر دهید.\nتغییر بعدی از {p0} ممکن است.":
         "⏳ You can change your name only once every 14 days.\nThe next change is possible from {p0}.",
+    "✏️ ویرایش مبلغ":
+        "✏️ Edit amount",
+    "✅ مبلغ لینک به {p0} تغییر کرد.":
+        "✅ The link amount is now {p0}.",
+    "⚙️ ابزارها":
+        "⚙️ Tools",
+    ("💎 <b>CrypTon Manage</b>\n👋 سلام <b>{p0}</b>\n\n📊 <b>گزارش امروز</b>\n💰 دریافتی: {p1}\n⏳ پرداختهای باز: {p2}\n🔗 لینکهای فعال: "
+     "{p3}\n\n<blockquote>برای پرداخت، لینکی را که دریافتکننده فرستاده باز کنید.</blockquote>"):
+        ("💎 <b>CrypTon Manage</b>\n👋 Hello <b>{p0}</b>\n\n📊 <b>Today</b>\n💰 Received: {p1}\n⏳ Open payments: {p2}\n🔗 Active links: {p3}"
+         "\n\n<blockquote>To pay, open the link the recipient sent you.</blockquote>"),
+    "⚙️ <b>ابزارهای تاریخچه</b>\n\nجستجو، گزارش Excel یا پاکسازی تاریخچه را انتخاب کنید.":
+        "⚙️ <b>History tools</b>\n\nChoose search, Excel report or clear history.",
+    ("✏️ <b>ویرایش مبلغ لینک</b>\n\n<b>مبلغ فعلی:</b> {p0}\n\nمبلغ تازه را به {p1} بفرستید (مثلاً <code>2.5</code>) یا قیمت دلاری "
+     "مثل <code>$10</code>.\n<blockquote>پرداختهایی که قبلاً شروع شدهاند با همان مبلغ قبلی میمانند.</blockquote>"):
+        ("✏️ <b>Edit link amount</b>\n\n<b>Current amount:</b> {p0}\n\nSend the new amount in {p1} (e.g. <code>2.5</code>) or a USD "
+         "price like <code>$10</code>.\n<blockquote>Payments already started keep their previous amount.</blockquote>"),
 }
