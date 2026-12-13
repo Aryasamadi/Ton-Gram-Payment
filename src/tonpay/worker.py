@@ -102,7 +102,7 @@ class Worker:
         database function runs under a transaction-level advisory lock taken by the store."""
         last = await self.store.get_setting("retention_last_run")
         now = time.time()
-        if isinstance(last, (int, float)) and now - float(last) < 86400:
+        if isinstance(last, int | float) and now - float(last) < 86400:
             return
         await self.store.purge_operational(self.s.retention_days)
         await self.store.set_setting("retention_last_run", now)
