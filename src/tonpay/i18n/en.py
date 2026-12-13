@@ -1096,8 +1096,6 @@ T: dict[str, str] = {
          " payment link and share it.\n• <b>Pay:</b> in your own name, straight to the other side's wallet.\n• <b>Receipt:</b> every "
          "payment is checked on the blockchain and recorded for both sides.\n\n<b>Currencies:</b> TON, USDT (TON), TRX, USDT (TRC-20)\n"
          "<blockquote>The bot holds no money and charges no fee.</blockquote>\nHelp: /help"),
-    "✍️ <b>نام شما در ربات</b>\n\nنامی را بفرستید که طرف مقابل در رسیدها ببیند (۱ تا ۳۲ نویسه). نام مستعار هم مجاز است.":
-        "✍️ <b>Your name in the bot</b>\n\nSend the name the other side will see on receipts (1 to 32 characters). A nickname is fine.",
     ("📜 <b>قوانین استفاده از CrypTon Manage</b>\n\nاین ربات برای <b>مدیریت دارایی و پرداخت</b> ارز دیجیتال است.\n\n<b>۱. ربات "
      "امانتدار نیست.</b> پولی نگه نمیدارد و به کیف پول شما دسترسی ندارد؛ پول مستقیم روی بلاکچین به دریافتکننده میرسد.\n<b>۲. ربات "
      "کارمزد نمیگیرد.</b> فقط شبکه کارمزد میگیرد.\n<b>۳. تراکنش برگشتناپذیر است.</b> پیش از ارسال، آدرس و مبلغ را بررسی کنید.\n<b>۴."
@@ -1345,4 +1343,16 @@ T: dict[str, str] = {
         " (≈ {p0} at the current rate)",
     "\n<b>دریافتی امروز:</b> {p0}":
         "\n<b>Received today:</b> {p0}",
+    "‹ پروفایل من":
+        "‹ My profile",
+    ("✍️ <b>نام شما در ربات</b>\n\nنامی را بفرستید که طرف مقابل در رسیدها ببیند (۱ تا ۳۲ نویسه). نام مستعار هم مجاز است.\n"
+     "<blockquote>نام هر کاربر یکتاست و هر ۱۴ روز یک بار قابل تغییر است.</blockquote>"):
+        ("✍️ <b>Your name in the bot</b>\n\nSend the name the other side will see on receipts (1 to 32 characters). A nickname is fine."
+         "\n<blockquote>Each user's name is unique and can be changed once every 14 days.</blockquote>"),
+    "❌ این نام را کاربر دیگری انتخاب کرده است. نام دیگری بفرستید یا /cancel.":
+        "❌ Another user already has this name. Send a different name or /cancel.",
+    "ℹ️ نام شما همین است و تغییری نکرد.":
+        "ℹ️ That is already your name; nothing changed.",
+    "⏳ نام را هر ۱۴ روز فقط یک بار میتوانید تغییر دهید.\nتغییر بعدی از {p0} ممکن است.":
+        "⏳ You can change your name only once every 14 days.\nThe next change is possible from {p0}.",
 }

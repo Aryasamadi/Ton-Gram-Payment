@@ -48,7 +48,7 @@ def U(x: str | None) -> uuid.UUID | None:
 def _user(r: Any) -> User:
     return User(r["telegram_id"], r["username"], r["first_name"], r["last_name"], r["display_name"], r["registered"],
                 r["status"], r["bot_blocked"], ep(r["created_at"]) or 0, ep(r["updated_at"]) or 0, ep(r["registered_at"]),
-                ep(r["terms_accepted_at"]), r["language"])
+                ep(r["terms_accepted_at"]), r["language"], ep(r["name_changed_at"]))
 
 
 def _wallet(r: Any) -> Wallet:
@@ -166,10 +166,20 @@ class PgStore(Store):
         return _user(r) if r else None
 
     async def register_user(self, telegram_id: int, display_name: str) -> User:
-        r = await self.pool.fetchrow(
-            """UPDATE users SET display_name=$2, registered=TRUE, registered_at=COALESCE(registered_at, now()),
-               updated_at=now() WHERE telegram_id=$1 RETURNING *""", telegram_id, display_name)
+        """Raises DuplicateError when another user already has this name (case and spaces ignored)."""
+        try:
+            r = await self.pool.fetchrow(
+                """UPDATE users SET display_name=$2, registered=TRUE, registered_at=COALESCE(registered_at, now()),
+                   name_changed_at=CASE WHEN display_name IS NULL THEN name_changed_at ELSE now() END,
+                   updated_at=now() WHERE telegram_id=$1 RETURNING *""", telegram_id, display_name)
+        except asyncpg.UniqueViolationError as exc:
+            raise DuplicateError("display name") from exc
         return _user(r)
+
+    async def name_taken(self, display_name: str, except_user: int) -> bool:
+        return bool(await self.pool.fetchval(
+            "SELECT 1 FROM users WHERE lower(btrim(display_name)) = lower(btrim($1)) AND telegram_id <> $2",
+            display_name, except_user))
 
     async def set_user_status(self, telegram_id: int, status: str) -> None:
         await self.pool.execute("UPDATE users SET status=$2, updated_at=now() WHERE telegram_id=$1", telegram_id, status)

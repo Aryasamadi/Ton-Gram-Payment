@@ -20,6 +20,7 @@ class User:
     registered_at: float | None = None
     terms_accepted_at: float | None = None
     language: str | None = None  # fa | en | ru | ar; None until the user picks one
+    name_changed_at: float | None = None  # v1.8.0: last name change (a name may change once every 14 days)
 
     @property
     def tg_name(self) -> str:

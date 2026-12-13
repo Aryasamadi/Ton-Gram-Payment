@@ -79,9 +79,18 @@ class MemoryStore(Store):
     async def get_user(self, telegram_id: int) -> User | None:
         return _c(self.users.get(telegram_id))
 
+    async def name_taken(self, display_name: str, except_user: int) -> bool:
+        key = display_name.strip().lower()
+        return any(u.display_name and u.display_name.strip().lower() == key and u.telegram_id != except_user
+                   for u in self.users.values())
+
     async def register_user(self, telegram_id: int, display_name: str) -> User:
+        if await self.name_taken(display_name, telegram_id):
+            raise DuplicateError("display name")
         async with self.lock:
             u = self.users[telegram_id]
+            if u.display_name is not None:
+                u.name_changed_at = self.clock()
             u.display_name = display_name
             if not u.registered:
                 u.registered, u.registered_at = True, self.clock()

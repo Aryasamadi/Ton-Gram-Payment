@@ -162,7 +162,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
 
     async def make_receiver(self, uid=2, asset="TON", amount="1"):
         """Receiver with a verified wallet (inserted directly; the signData path is tested separately)."""
-        await self.onboard(uid, "Shop")
+        await self.onboard(uid, "Shop" if uid == 2 else f"Shop{uid}")
         addr = rand_addr(f"recv{uid}")
         await self.store.add_wallet(uid, addr.raw, addr.friendly(bounceable=False), label=None, status="verified",
                                     method="sign_data", public_key_hex="00" * 32)
@@ -550,7 +550,7 @@ class MicroPayVerifyTests(Base):
     """Widget-free wallet verification by a unique micro-payment (SIMULATED chain)."""
 
     async def _setup(self, uid=8):
-        await self.onboard(uid, "Gram")
+        await self.onboard(uid, f"Gram{uid}")
         addr = rand_addr(f"gram{uid}")
         await self.cb(uid, "w:add")
         await self.text(uid, addr.friendly(bounceable=False))
@@ -1221,3 +1221,29 @@ class ClearStatusMessageTests(Base):
             self.assertNotIn("رسید پرداخت موفق نیست", body)
         await self.cb(2, f"pay:st:{it.tracking_code}")
         self.assertTrue(self.api.last_text().startswith("⌛"))
+
+
+class NameRulesTests(Base):
+    """v1.8.0: one unique name per user, changeable once every 14 days."""
+
+    async def test_duplicate_name_is_refused(self):
+        await self.onboard(90, "Aria")
+        await self.onboard(91, "aria ")  # same name, other case / spaces
+        self.assertIsNone((await self.store.get_user(91)).display_name)
+        self.assertIn("کاربر دیگری", self.api.last_text())
+        await self.text(91, "Aria2")
+        self.assertEqual((await self.store.get_user(91)).display_name, "Aria2")
+
+    async def test_change_once_every_14_days(self):
+        await self.onboard(92, "Nika")
+        await self.cb(92, "u:name")
+        await self.text(92, "Nika2")  # first change after the first name: allowed
+        self.assertEqual((await self.store.get_user(92)).display_name, "Nika2")
+        await self.cb(92, "u:name")
+        self.assertIn("۱۴ روز", self.api.last_text())
+        await self.text(92, "Nika3")
+        self.assertEqual((await self.store.get_user(92)).display_name, "Nika2")
+        self.clock.advance(14 * 86400 + 1)
+        await self.cb(92, "u:name")
+        await self.text(92, "Nika3")
+        self.assertEqual((await self.store.get_user(92)).display_name, "Nika3")

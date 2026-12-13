@@ -70,6 +70,8 @@ def parse_usd_cents(text: str) -> int | None:
     if not m:
         return None
     return int((Decimal(m.group(1) or m.group(2)) * 100).to_integral_value())
+# v1.8.0: a display name can be changed once every this many days.
+NAME_CHANGE_DAYS = 14
 # How long an opened payment link is remembered while the payer finishes language/rules/name (v1.5.1).
 PENDING_LINK_SECONDS = 3600
 # A failing update is retried (Telegram re-delivers it) at most this many times per process, then dropped.
@@ -292,11 +294,35 @@ class BotHandlers:
             else:
                 await self.home(user, cid, mid)
 
+    def name_locked_until(self, user: User) -> float | None:
+        """v1.8.0: a name can change once every 14 days (the first name is always free)."""
+        if user.display_name is None or user.name_changed_at is None:
+            return None
+        until = user.name_changed_at + NAME_CHANGE_DAYS * 86400
+        return until if self.clock() < until else None
+
     async def set_display_name(self, user: User, cid: int, text: str, data: dict[str, Any]) -> None:
+        text = text.strip()
         if not _NAME_RE.match(text):
             await self.send(cid, T.NAME_INVALID())
             return
-        user = await self.store.register_user(user.telegram_id, text)
+        if user.display_name is not None and text == user.display_name:
+            await self.store.set_user_state(user.telegram_id, None)
+            await self.send(cid, T.NAME_SAME(), kb(back("u:me", tr("‹ پروفایل من"))))
+            return
+        locked = self.name_locked_until(user)
+        if locked is not None:
+            await self.store.set_user_state(user.telegram_id, None)
+            await self.send(cid, T.NAME_LOCKED(locked), kb(back("u:me", tr("‹ پروفایل من"))))
+            return
+        if await self.store.name_taken(text, user.telegram_id):
+            await self.send(cid, T.NAME_TAKEN())
+            return
+        try:
+            user = await self.store.register_user(user.telegram_id, text)
+        except DuplicateError:  # taken between the check and the write
+            await self.send(cid, T.NAME_TAKEN())
+            return
         await self.store.audit(user.telegram_id, "user.signin", "user", str(user.telegram_id), {"display_name": text})
         await self.store.set_user_state(user.telegram_id, None)
         resume = data.get("resume")
@@ -1231,6 +1257,8 @@ class BotHandlers:
             await self.home(user, cid, mid)
         elif data == "u:me":
             await self.profile(user, cid, mid)
+        elif data == "u:name" and self.name_locked_until(user) is not None:
+            await self.show(cid, mid, T.NAME_LOCKED(self.name_locked_until(user) or 0), kb(back("u:me", tr("‹ پروفایل من"))))
         elif data == "u:name":
             await self.store.set_user_state(uid, "await_display_name", {}, ttl=900)
             await self.show(cid, mid, tr("✍️ نام فعلی: <b>{p0}</b>\nنام جدید را بفرستید یا /cancel.", p0=T.e(user.display_name)))
