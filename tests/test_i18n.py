@@ -130,3 +130,39 @@ class LanguageFlowTests(Base):
         await self.cb(65, "t:ok")
         await self.text(65, "Omar")
         self.assertIn("pay:go:", json.dumps(self.api.sent[-1][2]))
+
+
+# v1.3.2: Persian and Arabic sentences never start with a Latin word (it breaks right-to-left layout).
+_SENTENCE_START = re.compile(r"(?:^|\n|[.!؟?]\s+|•\s*|<blockquote>)\s*((?:<[^>]+>|[^\w\s<{/@])*\s*)([A-Za-z][A-Za-z0-9_.\-]*)")
+_RTL = re.compile(r"[\u0600-\u06FF]")
+
+
+def latin_sentence_starts(text: str) -> list[str]:
+    if not _RTL.search(text):
+        return []
+    return [text[m.start(2):m.start(2) + 40] for m in _SENTENCE_START.finditer(text)
+            if _RTL.search(text[m.start(2):m.start(2) + 60])]
+
+
+class RtlSentenceTests(unittest.TestCase):
+    def _sources(self):
+        import ast
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parents[1] / "src" / "tonpay"
+        for path in [*root.glob("bot/*.py"), *root.glob("services/*.py"), *root.glob("payments/*.py"), root / "app.py"]:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    yield path.name, node.value
+                elif isinstance(node, ast.JoinedStr):
+                    yield path.name, "".join(v.value if isinstance(v, ast.Constant) else "{x}" for v in node.values)
+
+    def test_persian_sources_and_admin_panel(self):
+        bad = [(name, hit) for name, text in self._sources() for hit in latin_sentence_starts(text)
+               if not text.startswith(("\U0001f310 <b>", "🌐 <b>"))]  # the 4-language picker is exempt
+        self.assertEqual(bad, [])
+
+    def test_arabic_translations(self):
+        bad = [hit for value in ar.T.values() for hit in latin_sentence_starts(value)]
+        self.assertEqual(bad, [])
+

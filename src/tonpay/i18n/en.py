@@ -6,7 +6,7 @@ T: dict[str, str] = {
     ("👋 <b>به CrypTon Manage خوش آمدید</b>\n\n<b>این ربات چه میکند؟</b>\nپرداخت ارز دیجیتال بین دو نفر در تلگرام را <b>قابلاثبات</b> "
      "میکند: دریافتکننده با کیف پول تأییدشدهٔ خودش لینک پرداخت میسازد، پرداختکننده با نام خودش پول را مستقیم به همان "
      "آدرس میفرستد و ربات پرداخت را روی بلاکچین بررسی میکند و برای هر دو طرف رسید با کد رهگیری صادر میکند.\n"
-     "\n<b>ارزها:</b> TON، USDT روی شبکهٔ TON، TRX و USDT روی شبکهٔ ترون.\n"
+     "\n<b>ارزها:</b> ارز TON، تتر (USDT) روی شبکهٔ TON، ارز TRX و تتر (USDT) روی شبکهٔ ترون.\n"
      "<blockquote>ربات پولی نگه نمیدارد، به کیف پول شما دسترسی ندارد و کارمزدی نمیگیرد؛ فقط شبکه کارمزد میگیرد.</blockquote>\n"
      "راهنمای کامل: /help"):
         ("👋 <b>Welcome to CrypTon Manage</b>\n\n<b>What does this bot do?</b>\nIt makes crypto payments between two people "
@@ -106,7 +106,7 @@ T: dict[str, str] = {
          "payment link.\n• To <b>pay</b>: open the link the receiver gave you."),
     "🏠 <b>منوی اصلی</b>\n👤 {p0} · <code>{p1}</code>\n\nبرای پرداخت، لینک دریافت‌کننده را باز کنید. راهنما: /help":
         "🏠 <b>Main menu</b>\n👤 {p0} · <code>{p1}</code>\n\nTo pay, open the receiver's link. Guide: /help",
-    ("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>Telegram ID:</b> <code>{p1}</code>\n<b>نام کاربری "
+    ("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری "
      "تلگرام:</b> {p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)\n<b>قوانین:</b> {p6}\n\n"
      "<blockquote>نام شما در رسید طرف مقابل نمایش داده می‌شود.</blockquote>"):
         ("👤 <b>My profile</b>\n\n<b>Name in the bot:</b> {p0}\n<b>Telegram ID:</b> <code>{p1}</code>\n<b>Telegram "
@@ -486,7 +486,7 @@ T: dict[str, str] = {
     "ورود دستی":
         "Manual entry",
     ("🧾 <b>آمادهٔ پرداخت</b>\n\n<b>مبلغ:</b> <code>{p0}</code> {p6}\n<b>به آدرس:</b>\n<code>{p1}</code>\n"
-     "<b>Comment:</b> <code>{p2}</code>\n<b>کد پیگیری:</b> <code>{p3}</code>\n<b>مهلت:</b> تا {p4}\n\n{p7}\n\n"
+     "<b>متن پیام (Comment):</b> <code>{p2}</code>\n<b>کد پیگیری:</b> <code>{p3}</code>\n<b>مهلت:</b> تا {p4}\n\n{p7}\n\n"
      "<blockquote>{p5}\nکارمزد را شبکهٔ TON می‌گیرد، نه ربات. پس از پرداخت، «بررسی وضعیت» را بزنید.</blockquote>"):
         ("🧾 <b>Ready to pay</b>\n\n<b>Amount:</b> <code>{p0}</code> {p6}\n<b>To address:</b>\n<code>{p1}</code>\n"
          "<b>Comment:</b> <code>{p2}</code>\n<b>Tracking code:</b> <code>{p3}</code>\n<b>Deadline:</b> {p4}\n\n{p7}\n"
@@ -507,7 +507,7 @@ T: dict[str, str] = {
         ("Tracking code: <code>{p0}</code>\nAmount: <b>{p1} {p3}</b>\nTo: <code>{p2}</code>\nIf the widget is not "
          "shown, use the buttons below."),
     ("📋 <b>پرداخت دستی با هر کیف پول TON</b>\n\n<b>آدرس:</b>\n<code>{p0}</code>\n<b>مبلغ دقیق:</b> "
-     "<code>{p1}</code> {p4}\n<b>Comment:</b> <code>{p2}</code>\n\n<b>لینک انتقال:</b>\n<code>{p3}</code>\n\n"
+     "<code>{p1}</code> {p4}\n<b>متن پیام (Comment):</b> <code>{p2}</code>\n\n<b>لینک انتقال:</b>\n<code>{p3}</code>\n\n"
      "<blockquote>روی هر مقدار بزنید تا کپی شود. بدون Comment، پرداخت فقط وقتی به نام شما ثبت می‌شود که از کیف "
      "پول تأییدشدهٔ خودتان باشد.</blockquote>"):
         ("📋 <b>Manual payment with any TON wallet</b>\n\n<b>Address:</b>\n<code>{p0}</code>\n<b>Exact amount:</b> "
@@ -546,7 +546,7 @@ T: dict[str, str] = {
         "This currency is not enabled right now.",
     "💵 پرداخت USDT با Tonkeeper":
         "💵 Pay USDT with Tonkeeper",
-    ("<blockquote>⚠️ فقط USDT اصلی روی شبکهٔ TON پذیرفته می‌شود. USDT روی شبکه‌های دیگر (مثلاً TRON یا اتریوم) یا "
+    ("<blockquote>⚠️ فقط USDT اصلی روی شبکهٔ TON پذیرفته میشود. ارز USDT روی شبکههای دیگر (مثلاً TRON یا اتریوم) یا "
      "توکن جعلی هم‌نام به این آدرس نمی‌رسد یا پرداخت حساب نمی‌شود.</blockquote>"):
         ("<blockquote>⚠️ Only genuine USDT on the TON network is accepted. USDT on other networks (such as TRON or "
          "Ethereum) or a fake token with the same name does not reach this address or is not counted as "
@@ -608,7 +608,7 @@ T: dict[str, str] = {
      "پرداخت با هم اشتباه نشوند."):
         ("You already have another open payment to this TRON address; complete it first or wait until it "
          "expires, so the two payments are not confused."),
-    ("\n\n<b>🔴 شبکهٔ ترون (TRON)</b>\n• ارزها: TRX و USDT روی TRC-20 (فقط قرارداد رسمی Tether).\n• "
+    ("\n\n<b>🔴 شبکهٔ ترون (TRON)</b>\n• ارزها: ارز TRX و تتر (USDT) روی TRC-20 (فقط قرارداد رسمی Tether).\n• "
      "تأیید کیف پول ترون: کمی USDT (حدود 0.1) را از همان کیف پول به خودش بفرستید؛ کارمزد شبکه با TRX "
      "پرداخت میشود.\n• پرداخت USDT روی ترون متن پیام ندارد؛ فقط از کیف پول ترون تأییدشدهٔ خودتان به نام "
      "شما ثبت میشود."):
@@ -693,4 +693,7 @@ T: dict[str, str] = {
          "• Their numeric Telegram ID\n\n<blockquote>Only your own payments are searched.</blockquote>"),
     "<a href=\"{p0}\">🔍 مشاهدهٔ تراکنش در اکسپلورر</a>":
         "<a href=\"{p0}\">🔍 View transaction in explorer</a>",
+    # v1.3.2: Persian-first label for the transaction id
+    "<b>شناسهٔ تراکنش:</b> <code>{p0}</code>":
+        "<b>Transaction ID:</b> <code>{p0}</code>",
 }

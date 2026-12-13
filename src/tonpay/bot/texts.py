@@ -101,7 +101,7 @@ def WELCOME() -> str:
               "پرداخت ارز دیجیتال بین دو نفر در تلگرام را <b>قابل‌اثبات</b> می‌کند: دریافت‌کننده با کیف پول تأییدشدهٔ "
               "خودش لینک پرداخت می‌سازد، پرداخت‌کننده با نام خودش پول را مستقیم به همان آدرس می‌فرستد و ربات پرداخت "
               "را روی بلاکچین بررسی می‌کند و برای هر دو طرف رسید با کد رهگیری صادر می‌کند.\n"
-              "\n<b>ارزها:</b> TON، USDT روی شبکهٔ TON، TRX و USDT روی شبکهٔ ترون.\n"
+              "\n<b>ارزها:</b> ارز TON، تتر (USDT) روی شبکهٔ TON، ارز TRX و تتر (USDT) روی شبکهٔ ترون.\n"
               "<blockquote>ربات پولی نگه نمی‌دارد، به کیف پول شما دسترسی ندارد و کارمزدی نمی‌گیرد؛ فقط شبکه کارمزد "
               "می‌گیرد.</blockquote>\nراهنمای کامل: /help")
 
@@ -147,7 +147,7 @@ def home_text(user: User) -> str:
 def profile_text(user: User, wallets: list[Wallet]) -> str:
     verified = sum(1 for w in wallets if w.status == "verified")
     uname = f"@{e(user.username)}" if user.username else "—"
-    return (tr("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>Telegram ID:</b> <code>{p1}</code>\n<b>نام کاربری تلگرام:</b> "
+    return (tr("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری تلگرام:</b> "
                "{p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)\n<b>قوانین:</b> {p6}\n\n<blockquote>نام شما در "
                "رسید طرف مقابل نمایش داده می‌شود.</blockquote>",
                p0=e(user.display_name or "—"), p1=user.telegram_id, p2=uname, p3=day(user.registered_at), p4=len(wallets), p5=verified,
@@ -345,7 +345,7 @@ def recipient_card(owner: User | None, address_raw: str, verified: bool, fixed_a
                         "دیگر به این آدرس نمیرسد. برای USDT فقط USDT اصلی (قرارداد رسمی Tether روی TRC-20) حساب "
                         "میشود.</blockquote>"))
     elif asset != "TON":
-        lines.append(tr("<blockquote>⚠️ فقط USDT اصلی روی شبکهٔ TON پذیرفته میشود. USDT روی شبکههای دیگر (مثلاً TRON یا اتریوم) یا "
+        lines.append(tr("<blockquote>⚠️ فقط USDT اصلی روی شبکهٔ TON پذیرفته میشود. ارز USDT روی شبکههای دیگر (مثلاً TRON یا اتریوم) یا "
                         "توکن جعلی همنام به این آدرس نمیرسد یا پرداخت حساب نمیشود.</blockquote>"))
     lines.append(tr("\n<blockquote>نام دریافت‌کننده انتخابی خود اوست؛ مطمئن شوید همان کسی است که می‌خواهید به او "
                  "پول بدهید.</blockquote>"))
@@ -368,7 +368,8 @@ def checkout_text(it: Intent, payer_has_verified: bool) -> str:
         how = tr("<b>پرداخت USDT:</b> با دکمهٔ «💵 پرداخت USDT با Tonkeeper» یا هر کیف پولی که USDT روی شبکهٔ TON دارد، دقیقاً "
                   "همین مبلغ USDT را به همین آدرس بفرستید و Comment را بنویسید. برای کارمزد شبکه کمی TON هم در کیف پول لازم "
                   "است.")
-    return (tr("🧾 <b>آمادهٔ پرداخت</b>\n\n<b>مبلغ:</b> <code>{p0}</code> {p6}\n<b>به آدرس:</b>\n<code>{p1}</code>\n<b>Comment:</b> "
+    return (tr("🧾 <b>آمادهٔ پرداخت</b>\n\n<b>مبلغ:</b> <code>{p0}</code> {p6}\n<b>به "
+               "آدرس:</b>\n<code>{p1}</code>\n<b>متن پیام (Comment):</b> "
                "<code>{p2}</code>\n<b>کد پیگیری:</b> <code>{p3}</code>\n<b>مهلت:</b> تا {p4}\n\n{p7}\n\n<blockquote>{p5}\nکارمزد را "
                "شبکهٔ TON میگیرد، نه ربات. پس از پرداخت، «بررسی وضعیت» را بزنید.</blockquote>",
                p0=amt(it.amount_nano, it.asset), p1=e(friendly(it.recipient_address_raw)), p2=e(it.comment),
@@ -384,7 +385,8 @@ def intent_caption(it: Intent) -> str:
 
 def manual_pay_text(it: Intent, ton_link: str) -> str:
     return tr("📋 <b>پرداخت دستی با هر کیف پول TON</b>\n\n<b>آدرس:</b>\n<code>{p0}</code>\n<b>مبلغ دقیق:</b> <code>{p1}</code> {p4}\n"
-              "<b>Comment:</b> <code>{p2}</code>\n\n<b>لینک انتقال:</b>\n<code>{p3}</code>\n\n<blockquote>روی هر مقدار بزنید تا کپی "
+              "<b>متن پیام (Comment):</b> <code>{p2}</code>\n\n<b>لینک "
+              "انتقال:</b>\n<code>{p3}</code>\n\n<blockquote>روی هر مقدار بزنید تا کپی "
               "شود. بدون Comment، پرداخت فقط وقتی به نام شما ثبت میشود که از کیف پول تأییدشدهٔ خودتان باشد.</blockquote>",
               p0=e(friendly(it.recipient_address_raw)), p1=amt(it.amount_nano, it.asset), p2=e(it.comment),
               p3=e(ton_link), p4=unit(it.asset))
@@ -442,7 +444,7 @@ def receipt(it: Intent, *, for_recipient: bool, explorer_tx_url: str, payer: Use
     lines.append(tr("<b>زمان ثبت روی بلاکچین:</b> {p0}", p0=ts(it.chain_time)))
     if it.matched_tx_hash:
         url = explorer_tx_url.replace("{hash}", it.matched_tx_hash)  # no str.format on config values
-        lines.append(f"<b>tx_hash:</b> <code>{e(it.matched_tx_hash)}</code>")
+        lines.append(tr("<b>شناسهٔ تراکنش:</b> <code>{p0}</code>", p0=e(it.matched_tx_hash)))
         lines.append(tr("<a href=\"{p0}\">🔍 مشاهدهٔ تراکنش در اکسپلورر</a>", p0=e(url)))
     if it.status_reason and not paid:
         lines.append(tr("<b>توضیح:</b> {p0}", p0=e(it.status_reason)))
@@ -486,7 +488,8 @@ def HELP() -> str:
                "تاریخچه و جستجوی پرداخت‌ها: /payments · لغو: /cancel") + tr(HELP_TRON)
 
 
-HELP_TRON = N_("\n\n<b>🔴 شبکهٔ ترون (TRON)</b>\n• ارزها: TRX و USDT روی TRC-20 (فقط قرارداد رسمی Tether).\n• تأیید کیف پول ترون: کمی "
+HELP_TRON = N_("\n\n<b>🔴 شبکهٔ ترون (TRON)</b>\n• ارزها: ارز TRX و تتر (USDT) روی TRC-20 (فقط "
+               "قرارداد رسمی Tether).\n• تأیید کیف پول ترون: کمی "
                "USDT (حدود 0.1) را از همان کیف پول به خودش بفرستید؛ کارمزد شبکه با TRX پرداخت میشود.\n• پرداخت USDT روی ترون "
                "متن پیام ندارد؛ فقط از کیف پول ترون تأییدشدهٔ خودتان به نام شما ثبت میشود.")
 

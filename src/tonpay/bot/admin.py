@@ -25,7 +25,7 @@ from .keyboards import btn, kb
 log = logging.getLogger(__name__)
 PAGE = 8
 HOME = kb([btn("👥 کاربران", "ad:u"), btn("💳 پرداخت‌ها", "ad:p")],
-          [btn("🔌 Providerها و Token", "ad:pr"), btn("⚙️ سیستم", "ad:sys")],
+          [btn("🔌 سرویس‌های بلاکچین (Provider و Token)", "ad:pr"), btn("⚙️ سیستم", "ad:sys")],
           [btn("📢 کانال اجباری", "ad:ch"), btn("📜 Audit Log", "ad:au")])
 
 
@@ -98,7 +98,7 @@ class AdminPanel:
                 [btn("⚠️ مشکوک‌ها", "ad:ul:suspicious"), btn("⛔ مسدودها", "ad:ul:blocked")], [btn("🏠", "ad:home")]))
         elif a == "us":
             await self.store.set_user_state(uid, "ad_search_user")
-            await self.send(cid, "Telegram ID یا @username را بفرستید:")
+            await self.send(cid, "شناسهٔ عددی تلگرام یا @username را بفرستید:")
         elif a == "ul":
             users = await self.store.admin_list_users(arg, 0, 20)
             await self.user_list(cid, users, f"کاربران {arg}")
@@ -164,14 +164,14 @@ class AdminPanel:
         elif a == "prv":
             await self.provider_view(cid, int(arg))
         elif a == "pra":
-            await self.send(cid, "نوع Provider:", kb([btn("Toncenter v3 (پیشنهادی)", "ad:prak:toncenter_v3")],
-                                                     [btn("TonAPI v2 (فقط کمکی)", "ad:prak:tonapi_v2")]))
+            await self.send(cid, "نوع Provider:", kb([btn("سرویس Toncenter v3 (پیشنهادی)", "ad:prak:toncenter_v3")],
+                                                     [btn("سرویس TonAPI v2 (فقط کمکی)", "ad:prak:tonapi_v2")]))
         elif a == "prak":
             await self.store.set_user_state(uid, "ad_prov_name", {"kind": arg})
             await self.send(cid, "نام یکتا (حروف/اعداد/-/_) را بفرستید:")
         elif a == "prk":
             await self.store.set_user_state(uid, "ad_prov_key", {"id": int(arg)})
-            await self.send(cid, "Token جدید را بفرستید (پیام شما بلافاصله حذف می‌شود). برای حذف Token: <code>-</code>")
+            await self.send(cid, "کلید (Token) جدید را بفرستید (پیام شما بلافاصله حذف می‌شود). برای حذف Token: <code>-</code>")
         elif a == "prt":
             await self.provider_test(uid, cid, int(arg))
         elif a in ("prp", "prf"):
@@ -247,7 +247,7 @@ class AdminPanel:
                                  f"({registry.DEFAULT_URLS.get(data['kind'], '')}):")
         elif state == "ad_prov_url":
             await self.store.set_user_state(uid, "ad_prov_newkey", {**data, "url": None if text.strip() == "-" else text.strip()})
-            await self.send(cid, "API Token را بفرستید (پیام بلافاصله حذف می‌شود) یا <code>-</code> برای بدون Token:")
+            await self.send(cid, "کلید دسترسی (API Token) را بفرستید (پیام بلافاصله حذف می‌شود) یا <code>-</code> برای بدون Token:")
         elif state == "ad_prov_newkey":
             await self.api.delete_message(cid, int(m["message_id"]))
             key = None if text.strip() == "-" else text.strip()
@@ -264,13 +264,13 @@ class AdminPanel:
             await self.api.delete_message(cid, int(m["message_id"]))
             row = await self.store.get_provider(int(data["id"]))
             if row is None:
-                await self.send(cid, "Provider یافت نشد.")
+                await self.send(cid, "سرویس یافت نشد.")
                 return
             key = None if text.strip() == "-" else text.strip()
             await registry.set_provider_key(self.store, self.box, row, key)
             await self.store.audit(uid, "provider.set_token", "provider", str(row.id), {"removed": key is None})
             await self.bump_providers()
-            await self.send(cid, "✅ Token ذخیره شد (رمزنگاری‌شده). پیام حاوی Token حذف شد.")
+            await self.send(cid, "✅ کلید (Token) رمزنگاری و ذخیره شد و پیام حاوی آن حذف شد.")
 
     # ---------------------------------------------------------------- views
     async def channel_menu(self, cid: int) -> None:
@@ -330,7 +330,7 @@ class AdminPanel:
         ws = await self.store.list_wallets(tg_id, include_removed=True)
         obs = await self.store.list_wallet_observations(tg_id)
         pays = await self.store.list_user_payments(tg_id, 5)
-        lines = [f"👤 <b>{T.e(u.tg_name)}</b>", f"Telegram ID: <code>{u.telegram_id}</code>",
+        lines = [f"👤 <b>{T.e(u.tg_name)}</b>", f"شناسهٔ تلگرام: <code>{u.telegram_id}</code>",
                  f"نام نمایشی: {T.e(u.display_name or '—')} (انتخابی)", f"ثبت‌نام: {T.ts(u.registered_at)}",
                  f"وضعیت: {u.status} · ربات بلاک شده: {'بله' if u.bot_blocked else 'خیر'}",
                  f"قوانین: {T.ts(u.terms_accepted_at) if u.terms_accepted_at else 'پذیرفته‌نشده'}", "", "<b>کیف پول‌ها:</b>"]
@@ -372,10 +372,10 @@ class AdminPanel:
                  f"مبلغ: {format_amount(it.amount_nano, it.asset, symbol=True)} · دریافتی: "
                  f"{format_amount(it.received_nano, it.asset) if it.received_nano is not None else '—'}",
                  f"شبکه: {it.network} · Comment: <code>{T.e(it.comment)}</code>",
-                 f"tx_hash: <code>{T.e(it.matched_tx_hash or '—')}</code>",
-                 f"Provider: {T.e(it.provider or '—')} · زمان بلاکچین: {T.ts(it.chain_time)}",
+                 f"هش تراکنش (tx_hash): <code>{T.e(it.matched_tx_hash or '—')}</code>",
+                 f"سرویس (Provider): {T.e(it.provider or '—')} · زمان بلاکچین: {T.ts(it.chain_time)}",
                  f"ایجاد: {T.ts(it.created_at)} · ارسال: {T.ts(it.submitted_at)} · انقضا: {T.ts(it.expires_at)}",
-                 f"علت/توضیح: {T.e(it.status_reason or '—')}", "", "<b>گزارش‌های sent_transaction:</b>"]
+                 f"علت/توضیح: {T.e(it.status_reason or '—')}", "", "<b>گزارش‌های ارسال تراکنش (sent_transaction):</b>"]
         lines += [f"• msg_hash <code>{r.msg_hash}</code>\n  wallet <code>{T.e(T.friendly(r.wallet_address_raw, False))}</code>"
                   f" · {r.status} · {T.ts(r.received_at)} {T.e(r.detail or '')}" for r in reps] or ["—"]
         lines.append("<b>زمان‌بندی رویدادها:</b>")
@@ -415,7 +415,7 @@ class AdminPanel:
 
     async def providers(self, cid: int) -> None:
         rows_db = await self.store.list_providers()
-        lines = ["🔌 <b>Providerهای بلاکچین</b>"]
+        lines = ["🔌 <b>سرویس‌های بلاکچین (Provider)</b>"]
         rows = []
         for r in rows_db:
             health = "🟢" if r.consecutive_failures == 0 and r.last_success_at else ("🔴" if r.consecutive_failures >= 3 else "🟡")
@@ -423,15 +423,15 @@ class AdminPanel:
                          f"Token {T.e(r.api_key_hint or '—')}")
             rows.append([btn(f"⚙️ {r.name}", f"ad:prv:{r.id}")])
         rows.append([btn("➕ افزودن Provider", "ad:pra"), btn("🏠", "ad:home")])
-        await self.send(cid, "\n".join(lines) if rows_db else "Providerی تعریف نشده است.", kb(*rows))
+        await self.send(cid, "\n".join(lines) if rows_db else "هیچ سرویس بلاکچینی (Provider) تعریف نشده است.", kb(*rows))
 
     async def provider_view(self, cid: int, pid: int) -> None:
         r = await self.store.get_provider(pid)
         if r is None:
             await self.send(cid, "یافت نشد.")
             return
-        lines = [f"🔌 <b>{T.e(r.name)}</b> ({r.kind})", f"URL: <code>{T.e(r.base_url)}</code>",
-                 f"Token: {T.e(r.api_key_hint or 'ندارد')} (نمایش کامل ممکن نیست)",
+        lines = [f"🔌 <b>{T.e(r.name)}</b> ({r.kind})", f"نشانی سرویس (URL): <code>{T.e(r.base_url)}</code>",
+                 f"کلید (Token): {T.e(r.api_key_hint or 'ندارد')} (نمایش کامل ممکن نیست)",
                  f"نقش: {r.role} · اولویت: {r.priority} · وضعیت: {'فعال' if r.enabled else 'غیرفعال'} · RPS: {r.rps}",
                  f"آخرین موفقیت: {T.ts(r.last_success_at)}", f"آخرین خطا: {T.ts(r.last_error_at)} {T.e(r.last_error or '')}",
                  f"درخواست‌ها: {r.total_requests} · خطاها: {r.total_errors} · Rate-limit: {r.rate_limited} · "
@@ -471,28 +471,29 @@ class AdminPanel:
             db = f"🔴 {T.e(exc)}"
         hb = await self.store.get_setting("worker_heartbeat")
         hb_age = self.clock() - float(hb) if hb else None
-        worker = "🔴 بدون Heartbeat" if hb_age is None else ("🟢" if hb_age < 60 else f"🔴 {hb_age:.0f}s پیش")
+        worker = "🔴 بدون Heartbeat" if hb_age is None else ("🟢" if hb_age < 60 else f"🔴 {hb_age:.0f}ثانیه پیش")
         lag = await self.store.get_setting("indexer_lag_seconds")
-        lag_line = "Indexer: —"
+        lag_line = "تأخیر ایندکسر: —"
         if isinstance(lag, dict) and isinstance(lag.get("lag"), int):
             icon = "🟢" if lag["lag"] <= 60 else "🔴"
-            lag_line = f"Indexer ({T.e(lag.get('provider', '?'))}): {icon} عقب‌ماندگی {lag['lag']}s"
+            lag_line = f"تأخیر ایندکسر ({T.e(lag.get('provider', '?'))}): {icon} عقب‌ماندگی {lag['lag']}s"
         c = await self.store.admin_counts()
         by = c.get("by_status", {})
         provs = await self.store.list_providers()
         lines = [f"⚙️ <b>وضعیت سیستم</b> · نسخه {__version__}",
-                 f"Bot: 🟢 uptime {int(self.clock() - self.started_at)}s", f"Worker: {worker}", f"Database: {db}", lag_line,
-                 "Providerها: " + (", ".join(f"{p.name}:{'🟢' if p.consecutive_failures == 0 else '🔴'}"
+                 f"ربات: 🟢 مدت فعالیت {int(self.clock() - self.started_at)} ثانیه",
+                 f"پردازشگر (Worker): {worker}", f"پایگاه داده: {db}", lag_line,
+                 "سرویس‌ها: " + (", ".join(f"{p.name}:{'🟢' if p.consecutive_failures == 0 else '🔴'}"
                                              for p in provs if p.enabled) or "—"),
                  f"در انتظار (باز): {sum(by.get(s, 0) for s in ('created', 'awaiting_payment', 'submitted', 'pending_verification'))}",
                  f"بررسی دستی: {by.get('manual_review', 0)} · ناشناس: {by.get('anonymous', 0)} · تکراری: {by.get('duplicate', 0)}",
                  f"گزارش‌های در حال تأیید: {c.get('pending_reports', 0)}",
-                 f"صف کار: {c.get('jobs_queued', 0)} (Retry: {c.get('jobs_retrying', 0)}, Dead: {c.get('jobs_dead', 0)})",
+                 f"صف کار: {c.get('jobs_queued', 0)} (تلاش دوباره: {c.get('jobs_retrying', 0)}، متوقف: {c.get('jobs_dead', 0)})",
                  f"اعلان در انتظار: {c.get('notif_pending', 0)} · ناموفق: {c.get('notif_failed', 0)}",
                  f"خطاهای ۲۴ ساعت اخیر: {c.get('errors_24h', 0)} · کاربران: {c.get('users', 0)}"]
         await self.send(cid, "\n".join(lines), kb(
-            [btn("📜 Logها", "ad:sl"), btn("🔁 صف Retry", "ad:sq"), btn("📨 اعلان ناموفق", "ad:sn")],
-            [btn("📤 Export CSV", "ad:se"), btn("💾 Backup", "ad:sb"), btn("🔄 Providerها", "ad:spr")],
+            [btn("📜 گزارش خطاها (Log)", "ad:sl"), btn("🔁 صف Retry", "ad:sq"), btn("📨 اعلان ناموفق", "ad:sn")],
+            [btn("📤 Export CSV", "ad:se"), btn("💾 Backup", "ad:sb"), btn("🔄 بازخوانی سرویس‌ها", "ad:spr")],
             [btn("🏠", "ad:home")]))
 
     async def export(self, uid: int, cid: int) -> None:
@@ -511,16 +512,16 @@ class AdminPanel:
 
     async def backup(self, uid: int, cid: int) -> None:
         if self.backup_runner is None:
-            await self.send(cid, "Backup از داخل ربات در این استقرار فعال نیست؛ از scripts/backup.sh استفاده کنید.")
+            await self.send(cid, "پشتیبان‌گیری (Backup) از داخل ربات در این استقرار فعال نیست؛ از scripts/backup.sh استفاده کنید.")
             return
         await self.store.audit(uid, "backup.start", "system", None)
         try:
             result = await self.backup_runner()
             await self.store.audit(uid, "backup.done", "system", None, {"result": result[:200]})
-            await self.send(cid, f"💾 Backup رمزنگاری‌شده ساخته شد:\n<code>{T.e(result)}</code>")
+            await self.send(cid, f"💾 نسخهٔ پشتیبان رمزنگاری‌شده ساخته شد:\n<code>{T.e(result)}</code>")
         except Exception as exc:  # noqa: BLE001
             await self.store.audit(uid, "backup.failed", "system", None, {"error": str(exc)[:200]})
-            await self.send(cid, f"❌ Backup ناموفق: {T.e(str(exc)[:300])}")
+            await self.send(cid, f"❌ پشتیبان‌گیری ناموفق بود: {T.e(str(exc)[:300])}")
 
 
 def _csv_safe(v: Any) -> Any:
