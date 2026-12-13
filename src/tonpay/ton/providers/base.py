@@ -126,7 +126,12 @@ class ProviderPool:
         candidates = [h for h in self.available(finality_capable=finality_capable)
                       if not exclude or h.name not in exclude]
         if not candidates:
-            raise AllProvidersFailed("no provider available (all disabled, excluded or circuit open)")
+            now = time.monotonic()
+            why = ", ".join(
+                f"{h.name}: " + ("circuit open" if h.stats.open_until > now else
+                                 "no finality" if finality_capable and not h.provider.reports_finality else "excluded")
+                for h in self.handles) or "no provider configured"
+            raise AllProvidersFailed(f"no provider available ({why})")
         for h in candidates:
             for attempt in range(self.retries + 1):
                 if h.bucket is None:  # set in __post_init__; never rely on assert (python -O)
@@ -136,8 +141,8 @@ class ProviderPool:
                 try:
                     result = await getattr(h.provider, op)(*args)
                 except ProviderError as exc:
-                    await self._record_failure(h, exc)
-                    errors.append(f"{h.name}: {exc}")
+                    await self._record_failure(h, exc, op)
+                    errors.append(f"{h.name}: {exc}" + (f" (HTTP {exc.status})" if exc.status else ""))
                     if exc.rate_limited:
                         h.stats.rate_limited += 1
                     if not exc.retryable or attempt >= self.retries:
@@ -146,10 +151,17 @@ class ProviderPool:
                     await self._sleep(min(delay, 10.0) + random.uniform(0, 0.2))  # noqa: S311
                     continue
                 except Exception as exc:  # noqa: BLE001 - parsing/network bugs must fail over
-                    await self._record_failure(h, ProviderError(f"unexpected: {type(exc).__name__}: {exc}"))
-                    errors.append(f"{h.name}: unexpected {type(exc).__name__}")
+                    # v1.3.2: keep the real cause (type + message + where it was raised); before, the log only
+                    # said "unexpected RuntimeError". The traceback goes to the log once per failure.
+                    detail = f"{type(exc).__name__}: {str(exc)[:200] or '(no message)'}"
+                    log.warning("provider call raised an unexpected error",
+                                extra={"ctx": {"provider": h.name, "op": op, "error": detail}}, exc_info=True)
+                    await self._record_failure(h, ProviderError(f"unexpected {detail}"), op)
+                    errors.append(f"{h.name}: unexpected {detail}")
                     break
                 await self._record_success(h)
+                if errors:
+                    log.info("provider failover succeeded", extra={"ctx": {"op": op, "used": h.name, "after": errors[:3]}})
                 return result, h.name
         raise AllProvidersFailed("; ".join(errors)[:900])
 
@@ -159,14 +171,17 @@ class ProviderPool:
         if self.health_sink:
             await self.health_sink(h, True, None)
 
-    async def _record_failure(self, h: ProviderHandle, exc: ProviderError) -> None:
+    async def _record_failure(self, h: ProviderHandle, exc: ProviderError, op: str = "") -> None:
         h.stats.errors += 1
         h.stats.consecutive_failures += 1
         h.stats.last_error_at = time.time()
         h.stats.last_error = str(exc)[:300]
         if h.stats.consecutive_failures >= self.breaker_threshold:
             h.stats.open_until = time.monotonic() + self.breaker_cooldown
-            log.warning("provider circuit opened", extra={"ctx": {"provider": h.name}})
+            log.warning("provider circuit opened", extra={"ctx": {
+                "provider": h.name, "op": op, "failures": h.stats.consecutive_failures,
+                "cooldown_s": self.breaker_cooldown, "last_error": h.stats.last_error,
+                "status": exc.status}})
         if self.health_sink:
             await self.health_sink(h, False, str(exc)[:300])
 

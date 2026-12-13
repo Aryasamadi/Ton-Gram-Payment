@@ -74,16 +74,27 @@ class MicroCheck:
     wallet: Wallet | None = None
     tx_hash: str | None = None
 
-def find_proof(txs: list[ChainTx], *, address_raw: str, amount_nano: int, not_before: float) -> ChainTx | None:
+# A TON block is final within seconds. A transaction from a provider that reports no finality (TonAPI) counts
+# for the wallet ownership proof only once it is this old; payments are never confirmed this way.
+FALLBACK_FINAL_AGE = 120
+
+
+def find_proof(txs: list[ChainTx], *, address_raw: str, amount_nano: int, not_before: float,
+               aged_final_before: float | None = None) -> ChainTx | None:
     """Return the first final, successful, owner-initiated transaction of address_raw (made after
-    not_before) that sends exactly amount_nano in one outgoing message."""
+    not_before) that sends exactly amount_nano in one outgoing message.
+
+    ``aged_final_before`` (fallback provider only): a non-emulated transaction with no finality data counts
+    as final when its block time is before this moment."""
     for tx in sorted(txs, key=lambda t: t.lt):
         if not same_address(tx.account_raw, address_raw) or tx.utime < not_before - CLOCK_SKEW:
             continue
         m = tx.in_msg
         if m is None or not m.is_external_in:
             continue  # incoming transfer or bounce: anyone can cause it, so it proves nothing
-        if not tx.is_final() or tx.aborted is not False or tx.compute_success is not True:
+        final = tx.is_final() or (aged_final_before is not None and not tx.emulated and tx.mc_block_seqno is None
+                                  and 0 < tx.utime <= aged_final_before)
+        if not final or tx.aborted is not False or tx.compute_success is not True:
             continue
         if tx.action_success is False:
             continue
@@ -127,13 +138,25 @@ class MicroPayVerifier:
             return MicroCheck("used", tr("این درخواست قبلاً استفاده شده است"))
         if ch.address_raw.startswith("T"):
             return await self._check_tron(user_id, ch, now)
+        aged: float | None = None
         try:
             txs, prov = await self.pool.call("account_transactions", ch.address_raw, 0, 50,
-                                        int(ch.created_at - CLOCK_SKEW), finality_capable=True)
+                                             int(ch.created_at - CLOCK_SKEW), finality_capable=True)
         except AllProvidersFailed as exc:
-            log.warning("micro-payment check: providers unavailable: %s", exc)
-            return MicroCheck("unavailable", tr("اتصال به بلاکچین موقتاً برقرار نیست؛ کمی بعد دوباره بررسی کنید"))
-        proof = find_proof(txs, address_raw=ch.address_raw, amount_nano=ch.amount_nano, not_before=ch.created_at)
+            # v1.3.2: the finality-capable provider (Toncenter) is unavailable. For this wallet ownership proof only,
+            # ask the other providers; their records carry no finality data, so a transaction counts only once it
+            # is FALLBACK_FINAL_AGE old. Payments are never confirmed this way.
+            log.warning("micro-payment check: finality-capable providers unavailable, trying fallback: %s", exc)
+            try:
+                txs, prov = await self.pool.call(
+                    "account_transactions", ch.address_raw, 0, 50, int(ch.created_at - CLOCK_SKEW),
+                    exclude={h.name for h in self.pool.handles if h.provider.reports_finality})
+            except AllProvidersFailed as exc2:
+                log.warning("micro-payment check: all providers unavailable: %s", exc2)
+                return MicroCheck("unavailable", tr("اتصال به بلاکچین موقتاً برقرار نیست؛ کمی بعد دوباره بررسی کنید"))
+            aged = now - FALLBACK_FINAL_AGE
+        proof = find_proof(txs, address_raw=ch.address_raw, amount_nano=ch.amount_nano, not_before=ch.created_at,
+                           aged_final_before=aged)
         if proof is None:
             if ch.expires_at <= now:
                 await self.store.fail_challenge(ch.id, "expired")
@@ -144,8 +167,12 @@ class MicroPayVerifier:
             return MicroCheck("expired", tr("تراکنش پس از پایان مهلت ارسال شده است؛ یک درخواست جدید بسازید"))
         out = next(o for o in proof.out_msgs if o.value_nano == ch.amount_nano and not o.is_external_in)
         comment_ok = normalize_comment(out.comment) == normalize_comment(ch.id)
+        # v1.3.2: the proof is the on-chain transaction, made inside the window (checked above). Consume the
+        # challenge "as of" that moment, so a payment made in time still verifies when the check runs late
+        # (e.g. after a provider outage). Single use is still enforced by the store (used_at IS NULL).
+        at = min(now, ch.expires_at - 1)
         wallet = await self.store.consume_challenge_verify_wallet(
-            ch.id, user_id, now, ch.address_raw, parse_address(ch.address_raw)[0].friendly(bounceable=False), None,
+            ch.id, user_id, at, ch.address_raw, parse_address(ch.address_raw)[0].friendly(bounceable=False), None,
             method=PURPOSE)
         if wallet is None:
             return MicroCheck("used", tr("این درخواست قبلاً استفاده شده یا منقضی شده است"))
@@ -182,8 +209,9 @@ class MicroPayVerifier:
         if proof.block_ts > ch.expires_at + CLOCK_SKEW:
             await self.store.fail_challenge(ch.id, "paid after expiry")
             return MicroCheck("expired", tr("تراکنش پس از پایان مهلت ارسال شده است؛ یک درخواست جدید بسازید"))
-        wallet = await self.store.consume_challenge_verify_wallet(ch.id, user_id, now, address, address, None,
-                                                                  method=PURPOSE)
+        # in-time payment, late check: consume "as of" the window (see the TON path)
+        wallet = await self.store.consume_challenge_verify_wallet(ch.id, user_id, min(now, ch.expires_at - 1), address,
+                                                                  address, None, method=PURPOSE)
         if wallet is None:
             return MicroCheck("used", tr("این درخواست قبلاً استفاده شده یا منقضی شده است"))
         await self.store.audit(user_id, "wallet.verified", "wallet", str(wallet.id),

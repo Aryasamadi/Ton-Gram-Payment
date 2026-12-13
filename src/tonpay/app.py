@@ -114,7 +114,13 @@ async def run_bot(settings: Settings) -> None:
             if v != version:
                 version = v
                 new_pool = await build_pool(store, box)
-                old, engine.pool, verifier.pool = engine.pool, new_pool, new_pool
+                # v1.3.2 fix: EVERY holder of the pool switches to the new one before the old one is closed.
+                # The wallet micro-payment verifier kept the first pool forever; after the first reload it
+                # called a closed HTTP client ("unexpected RuntimeError") and never reached the fallback.
+                old = engine.pool
+                engine.pool = verifier.pool = handlers.micropay.pool = new_pool
+                log.info("bot provider pool reloaded: %s", [h.name for h in new_pool.handles])
+                await asyncio.sleep(1)  # let calls already running on the old pool finish
                 await old.aclose()
                 # v1.3.2: a TronGrid key changed in the admin panel takes effect without a restart.
                 new_tron = await make_tron_from_store(settings, store, box)
@@ -122,7 +128,6 @@ async def run_bot(settings: Settings) -> None:
                 handlers.micropay.tron = new_tron
                 if old_tron is not None:
                     await old_tron.aclose()
-                log.info("bot provider pool reloaded")
 
     reload_task = asyncio.create_task(reload_pool_loop())
     if settings.mode == "webhook":

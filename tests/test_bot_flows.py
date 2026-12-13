@@ -581,6 +581,45 @@ class MicroPayVerifyTests(Base):
         await self.cb(10, f"w:mpc:{ch.id}")  # another user cannot redeem user 8's challenge
         self.assertEqual((await self.store.get_wallet(w10.id)).status, "unverified")
 
+    async def test_fallback_provider_completes_verification_when_primary_is_down(self):
+        """v1.3.3 field bug: Toncenter fails; the second (no-finality) provider must be used and the wallet
+        verified, but only once the transaction is old enough to be final by time."""
+        from tonpay.services.micropay import FALLBACK_FINAL_AGE
+        addr, w, ch = await self._setup()
+        t = self._send(addr, ch.amount_nano, final=False)  # TonAPI-style record: no masterchain seqno
+        self.chain.down = True  # primary (finality-capable) provider is down
+        backup = FakeChain("tonapi")
+        backup.reports_finality = False
+        backup.txs = list(self.chain.txs)
+        self.bot.micropay.pool = ProviderPool([ProviderHandle(self.chain, role="primary", rps=1000),
+                                               ProviderHandle(backup, role="fallback", rps=1000)],
+                                              sleep=_nosleep, retries_per_provider=0)
+        await self.cb(8, f"w:mpc:{ch.id}")  # too fresh: not proven yet, but no "connection" error either
+        self.assertEqual((await self.store.get_wallet(w.id)).status, "unverified")
+        self.assertIn("account_txs", backup.calls, "the second provider must actually be called")
+        self.assertNotIn("اتصال به بلاکچین", self.api.last_text())
+        self.clock.advance(FALLBACK_FINAL_AGE + 1)
+        await self.cb(8, f"w:mpc:{ch.id}")
+        w2 = await self.store.get_wallet(w.id)
+        self.assertEqual((w2.status, w2.method), ("verified", "micro_payment"))
+        self.assertIn(t.hash_hex, self.api.last_text())
+
+    async def test_payment_in_time_verifies_even_if_checked_after_the_window(self):
+        """An outage must not cost the user their proof: a payment made inside the window still counts later."""
+        addr, w, ch = await self._setup()
+        self.clock.advance(60)
+        self._send(addr, ch.amount_nano)  # paid well inside the window
+        self.clock.advance(self.s.micropay_ttl_seconds)  # the user could only check after the window
+        await self.cb(8, f"w:mpc:{ch.id}")
+        self.assertEqual((await self.store.get_wallet(w.id)).status, "verified")
+
+    async def test_bot_reload_switches_micropay_to_the_new_pool(self):
+        """Regression: after a provider reload the verifier kept the old, closed pool forever."""
+        import inspect
+        from tonpay import app
+        src = inspect.getsource(app)
+        self.assertIn("handlers.micropay.pool = new_pool", src)
+
 
 class UxRedesignTests(Base):
     """v1.0.8 UX: onboarding gate, editable screens, pagination, confirmations, identity in history."""
