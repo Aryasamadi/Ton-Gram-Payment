@@ -839,12 +839,15 @@ class PgStore(Store):
             rows = []
         return [_intent(r) for r in rows[:limit]]
 
-    async def admin_list_payments(self, status: str | None, offset: int, limit: int) -> tuple[list[Intent], int]:
+    async def admin_list_payments_in(self, statuses: list[str] | None, offset: int, limit: int) -> tuple[list[Intent], int]:
+        # Uses payment_intents_status_idx (status, created_at DESC). The total is a separate COUNT on the same
+        # index: count(*) OVER () would materialise every matching row just to return four of them.
+        offset = max(0, min(offset, 10_000))  # deep OFFSET pages are never needed in a 4-per-page admin view
         rows = await self.pool.fetch(
-            """SELECT *, count(*) OVER () AS total FROM payment_intents WHERE ($1::text IS NULL OR status=$1)
-               ORDER BY created_at DESC OFFSET $2 LIMIT $3""", status, offset, limit)
-        total = int(rows[0]["total"]) if rows else int(await self.pool.fetchval(
-            "SELECT count(*) FROM payment_intents WHERE ($1::text IS NULL OR status=$1)", status))
+            """SELECT * FROM payment_intents WHERE ($1::text[] IS NULL OR status = ANY($1))
+               ORDER BY created_at DESC OFFSET $2 LIMIT $3""", statuses, offset, limit)
+        total = int(await self.pool.fetchval(
+            "SELECT count(*) FROM payment_intents WHERE ($1::text[] IS NULL OR status = ANY($1))", statuses))
         return [_intent(r) for r in rows], total
 
     async def admin_counts(self) -> dict[str, Any]:

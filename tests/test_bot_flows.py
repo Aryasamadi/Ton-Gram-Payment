@@ -383,7 +383,7 @@ class AdminTests(Base):
         """v1.3.2: admin buttons edit the same message; every screen leads back to the panel."""
         await self.text(999, "/admin")
         n = len(self.api.edited)
-        for data in ("ad:u", "ad:p", "ad:pr", "ad:sys", "ad:ch", "ad:au", "ad:sl", "ad:sq", "ad:sn", "ad:pf:all:0",
+        for data in ("ad:u", "ad:p", "ad:p:1", "ad:pfind", "ad:pr", "ad:sys", "ad:ch", "ad:au", "ad:sl", "ad:sq", "ad:sn", "ad:pf:all:0",
                      "ad:ul:blocked:0", "ad:pra"):
             await self.cb(999, data)
             mk = json.dumps(self.api.sent[-1][2])
@@ -403,6 +403,32 @@ class AdminTests(Base):
         self.assertEqual((await self.store.get_user(71)).status, "active")
         await self.cb(999, "ad:ubok:999")  # an admin can never be blocked, even with a forged callback
         self.assertNotEqual((await self.store.get_user(999)).status, "blocked")
+
+    async def test_payments_menu_is_two_pages_of_four_in_a_2x2_grid(self):
+        """v1.4.0: short titles, two pages, four buttons per page laid out 2x2, plus one navigation row."""
+        for page in ("ad:p:0", "ad:p:1"):
+            await self.cb(999, page)
+            rows = self.api.sent[-1][2]["inline_keyboard"]
+            self.assertEqual([len(r) for r in rows[:2]], [2, 2], page)
+            for r in rows[:2]:
+                for b in r:
+                    self.assertLessEqual(len(b["text"]), 22, b["text"])
+        await self.cb(999, "ad:p:0")
+        self.assertIn("ad:p:1", json.dumps(self.api.sent[-1][2]))
+
+    async def test_payment_list_is_four_per_page_2x2(self):
+        _, link = await self.make_receiver()
+        for _ in range(6):
+            it, _c = await self.engine.create_intent(await self.store.get_user(1), link, 10 ** 9)
+            await self.store.transition(it.id, S.EXPIRED.value, "test", "test")
+        await self.cb(999, "ad:pf:end:0")
+        rows = self.api.sent[-1][2]["inline_keyboard"]
+        self.assertEqual(json.dumps(rows).count('"ad:pv:'), 4)
+        self.assertEqual([len(r) for r in rows[:2]], [2, 2])
+        self.assertIn("ad:pf:end:4", json.dumps(rows))
+        self.assertIn("6 مورد", self.api.last_text())
+        await self.cb(999, "ad:pf:end:4")
+        self.assertEqual(json.dumps(self.api.sent[-1][2]).count('"ad:pv:'), 2)
 
     async def test_admin_lists_are_six_per_page(self):
         for u in range(300, 314):

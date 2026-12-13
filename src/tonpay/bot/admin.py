@@ -37,6 +37,20 @@ HOME = kb([btn("👥 کاربران", "ad:u"), btn("💳 پرداخت‌ها", "
           [btn("📜 سابقهٔ عملیات", "ad:au")])
 
 
+# v1.4.0: the payments menu groups the 13 statuses into 7 short filters (plus search), shown on two pages of
+# four buttons in a 2x2 grid. Group keys stay short so callback data stays well under 64 bytes.
+PAY_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "open": ("⏳ باز", ("created", "awaiting_payment", "submitted", "pending_verification")),
+    "rev": ("🔎 بررسی دستی", ("manual_review",)),
+    "ok": ("✅ موفق", ("confirmed", "overpaid")),
+    "all": ("📋 همه", ()),
+    "bad": ("⚠️ مشکل‌دار", ("underpaid", "duplicate", "bounced")),
+    "anon": ("👤 ناشناس", ("anonymous",)),
+    "end": ("⌛ منقضی/ناموفق", ("expired", "failed")),
+}
+PAY_MENU_PAGES = (("open", "rev", "ok", "all"), ("bad", "anon", "end", "find"))
+LIST_PAGE = 4  # payment records per page (2x2 grid)
+
 USER_STATUS = {"active": "✅ فعال", "suspicious": "⚠️ مشکوک", "blocked": "⛔ مسدود"}
 ROLE = {"primary": "اصلی", "fallback": "جایگزین"}
 
@@ -189,28 +203,17 @@ class AdminPanel:
             await self.pay_list(cid, items, f"پرداخت‌های کاربر {arg}", back_to=f"ad:uv:{arg}")
         # payments
         elif a == "p":
-            rows = [[btn("🔎 کد رهگیری", "ad:ps:tracking"), btn("🔎 هش تراکنش", "ad:ps:tx")],
-                    [btn("🔎 هش پیام (msg_hash)", "ad:ps:msg"), btn("🔎 شناسهٔ کاربر", "ad:ps:user")]]
-            sts = [s for s in S]
-            for i in range(0, len(sts), 3):
-                rows.append([btn(label(s.value), f"ad:pf:{s.value}:0") for s in sts[i:i + 3]])
-            rows.append([btn("📋 همهٔ پرداخت‌ها", "ad:pf:all:0")])
-            await self.send(cid, "💳 <b>مدیریت پرداخت‌ها</b>\n\nجستجو کنید یا یک وضعیت را انتخاب کنید.", kb(*rows))
+            await self.pay_menu(cid, int(arg) if arg in ("0", "1") else 0)
+        elif a == "pfind":
+            await self.send(cid, "🔎 <b>جستجوی پرداخت</b>\n\nبر اساس چه چیزی؟",
+                            kb([btn("کد رهگیری", "ad:ps:tracking"), btn("هش تراکنش", "ad:ps:tx")],
+                               [btn("هش پیام", "ad:ps:msg"), btn("شناسهٔ کاربر", "ad:ps:user")], [btn("‹ پرداخت‌ها", "ad:p:1")]))
         elif a == "ps":
             await self.store.set_user_state(uid, "ad_search_pay", {"field": arg})
             what = {"tracking": "کد رهگیری", "tx": "هش تراکنش", "msg": "هش پیام (msg_hash)", "user": "شناسهٔ عددی کاربر"}
-            await self.send(cid, f"🔎 <b>جستجوی پرداخت</b>\n\n{what.get(arg, 'مقدار')} را بفرستید.", kb([btn("✖️ انصراف", "ad:p")]))
+            await self.send(cid, f"🔎 <b>جستجوی پرداخت</b>\n\n{what.get(arg, 'مقدار')} را بفرستید.", kb([btn("✖️ انصراف", "ad:pfind")]))
         elif a == "pf":
-            off = int(arg2 or 0)
-            items, total = await self.store.admin_list_payments(None if arg == "all" else arg, off, PAGE)
-            nav = []
-            if off > 0:
-                nav.append(btn("‹ قبلی", f"ad:pf:{arg}:{max(0, off - PAGE)}"))
-            if off + PAGE < total:
-                nav.append(btn("بعدی ›", f"ad:pf:{arg}:{off + PAGE}"))
-            page_no = f" · صفحهٔ {off // PAGE + 1} از {max(1, (total + PAGE - 1) // PAGE)}" if total > PAGE else ""
-            await self.pay_list(cid, items, f"{label(arg) if arg != 'all' else 'همهٔ پرداخت‌ها'} ({total}){page_no}", nav,
-                                back_to="ad:p")
+            await self.pay_group_list(cid, arg if arg in PAY_GROUPS else "all", int(arg2) if arg2.isdigit() else 0)
         elif a == "pv":
             await self.pay_view(cid, arg)
         elif a == "prc":
@@ -572,6 +575,41 @@ class AdminPanel:
             actions.append(btn("⛔ مسدودسازی", f"ad:ub:{tg_id}"))
         await self.send(cid, "\n".join(lines), kb(actions, [btn("💳 پرداخت‌های این کاربر", f"ad:up:{tg_id}")],
                                                 [btn("‹ کاربران", "ad:u")]))
+
+    async def pay_menu(self, cid: int, page: int) -> None:
+        """Two pages, four buttons each, 2x2. Page 1: the everyday filters; page 2: problems and search."""
+        counts = (await self.store.admin_counts()).get("by_status", {})
+        cells = []
+        for key in PAY_MENU_PAGES[page]:
+            if key == "find":
+                cells.append(btn("🔎 جستجو", "ad:pfind"))
+                continue
+            title, sts = PAY_GROUPS[key]
+            n = sum(counts.values()) if not sts else sum(counts.get(s, 0) for s in sts)
+            cells.append(btn(f"{title} ({n})", f"ad:pf:{key}:0"))
+        nav = [btn("دیگر فیلترها ›", "ad:p:1")] if page == 0 else [btn("‹ فیلترهای اصلی", "ad:p:0")]
+        await self.send(cid, f"💳 <b>پرداخت‌ها</b> · صفحهٔ {page + 1} از 2\n\nیک فیلتر را انتخاب کنید.",
+                        kb(cells[:2], cells[2:], nav))
+
+    async def pay_group_list(self, cid: int, key: str, off: int) -> None:
+        title, sts = PAY_GROUPS[key]
+        items, total = await self.store.admin_list_payments_in(list(sts) or None, off, LIST_PAGE)
+        pages = max(1, (total + LIST_PAGE - 1) // LIST_PAGE)
+        cells = [btn(f"{x.tracking_code[-6:]} · {format_amount(x.amount_nano, x.asset, symbol=True)}", f"ad:pv:{x.id}")
+                 for x in items]
+        rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]
+        nav = []
+        if off > 0:
+            nav.append(btn("‹ قبلی", f"ad:pf:{key}:{max(0, off - LIST_PAGE)}"))
+        if off + LIST_PAGE < total:
+            nav.append(btn("بعدی ›", f"ad:pf:{key}:{off + LIST_PAGE}"))
+        if nav:
+            rows.append(nav)
+        rows.append([btn("‹ پرداخت‌ها", "ad:p:0" if key in PAY_MENU_PAGES[0] else "ad:p:1")])
+        lines = [f"💳 <b>{T.e(title)}</b> · {total} مورد" + (f" · صفحهٔ {off // LIST_PAGE + 1} از {pages}" if pages > 1 else "")]
+        lines += [f"<code>{T.e(x.tracking_code)}</code> · {format_amount(x.amount_nano, x.asset, symbol=True)} · "
+                  f"{T.e(label(x.status))}" for x in items] or ["", "موردی نیست."]
+        await self.send(cid, "\n".join(lines), kb(*rows))
 
     async def pay_list(self, cid: int, items: list[Intent], title: str, nav: list[dict[str, Any]] | None = None,
                        back_to: str = "ad:p") -> None:
