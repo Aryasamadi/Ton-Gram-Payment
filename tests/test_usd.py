@@ -126,3 +126,27 @@ class UsdFlowTests(Base):
         await self.cb(1, f"pay:go:{link.id}")
         self.assertFalse([x for x in self.store.intents.values() if x.payer_user_id == 1])
         self.assertIn("قیمت لحظه", json.dumps(self.api.alerts, ensure_ascii=False))
+
+
+class UsdPreviewTests(Base):
+    """v1.8.0: payer and link creator see the USD value of the amount at the current rate."""
+
+    async def test_link_creator_and_payer_see_usd(self):
+        self.engine.prices = FakePrices({"TON": 2})
+        _, link = await self.make_receiver()
+        self.assertIn("$2.00", [t for c, t, _ in self.api.sent if c == 2][-1])  # «link created»: 1 TON at $2
+        await self.text(1, f"/start {link.code}")
+        self.assertIn("$2.00", self.api.last_text())
+
+    async def test_profile_shows_today_income_and_no_extras(self):
+        _, link = await self.make_receiver()
+        await self.text(1, f"/start {link.code}")
+        await self.cb(1, f"pay:go:{link.id}")
+        it = [x for x in self.store.intents.values() if x.payer_user_id == 1][-1]
+        it.status, it.received_nano, it.usd_rate, it.confirmed_at = "confirmed", TON, "3", self.clock()
+        await self.cb(2, "u:me")
+        body = self.api.last_text()
+        self.assertIn("1 TON", body)
+        self.assertIn("$3.00", body)
+        self.assertNotIn("قوانین", body)
+        self.assertNotIn("موجودی لحظه", body)

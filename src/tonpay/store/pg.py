@@ -892,6 +892,13 @@ class PgStore(Store):
                WHERE system_settings.value IS DISTINCT FROM EXCLUDED.value RETURNING 1""", key, value)
         return r is not None
 
+    async def user_income(self, user_id: int, since: float, until: float) -> list[Intent]:
+        rows = await self.pool.fetch(
+            """SELECT * FROM payment_intents WHERE recipient_user_id=$1 AND status IN ('confirmed','overpaid')
+               AND parent_id IS NULL AND confirmed_at >= $2 AND confirmed_at < $3 LIMIT 5000""",
+            user_id, dt(since), dt(until))
+        return [_intent(r) for r in rows]
+
     async def daily_income(self, since: float, until: float) -> list[Intent]:
         rows = await self.pool.fetch(
             """SELECT * FROM payment_intents WHERE status IN ('confirmed','overpaid') AND parent_id IS NULL
