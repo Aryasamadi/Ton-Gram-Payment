@@ -53,12 +53,6 @@ T: dict[str, str] = {
          "payment link.\n• To <b>pay</b>: open the payment link the receiver sent you."),
     "🏠 <b>منوی اصلی</b>\n👤 {p0} · <code>{p1}</code>\n\nبرای پرداخت، لینک پرداختی را که دریافت‌کننده فرستاده باز کنید. راهنما: /help":
         "🏠 <b>Main menu</b>\n👤 {p0} · <code>{p1}</code>\n\nTo pay, open the payment link the receiver sent you. Guide: /help",
-    ("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری "
-     "تلگرام:</b> {p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)\n<b>قوانین:</b> {p6}\n\n"
-     "<blockquote>نام شما در رسید طرف مقابل نمایش داده می‌شود.</blockquote>"):
-        ("👤 <b>My profile</b>\n\n<b>Name in the bot:</b> {p0}\n<b>Telegram ID:</b> <code>{p1}</code>\n<b>Telegram "
-         "username:</b> {p2}\n<b>Member since:</b> {p3}\n<b>Wallets:</b> {p4} ({p5} verified)\n<b>Terms:</b> {p6}\n\n"
-         "<blockquote>Your name is shown on the other side's receipt.</blockquote>"),
     "👛 <b>کیف پول‌های من</b>":
         "👛 <b>My wallets</b>",
     ("👛 <b>جزئیات کیف پول</b>\n\n<b>آدرس:</b>\n<code>{p0}</code>\n\n<b>وضعیت:</b> {p1}\n<b>روش تأیید:</b> {p2}\n"
@@ -162,10 +156,6 @@ T: dict[str, str] = {
         "<b>Address status:</b> ",
     "\n\nهنوز پرداختی ندارید.":
         "\n\nYou have no payments yet.",
-    "✅ پذیرفته‌شده":
-        "✅ Accepted",
-    "⛔️ پذیرفته‌نشده":
-        "⛔️ Not accepted",
     " · صفحهٔ {p0} از {p1}":
         " · page {p0} of {p1}",
     "بله ⭐":
@@ -1247,8 +1237,6 @@ T: dict[str, str] = {
         "🔄 Refresh",
     "\n\n<b>💰 داراییها</b>\nهنوز کیف پول تأییدشدهای ندارید.":
         "\n\n<b>💰 Assets</b>\nYou have no verified wallet yet.",
-    "\n\n<b>💰 داراییها</b> (موجودی لحظهای کیف پولهای تأییدشده)":
-        "\n\n<b>💰 Assets</b> (live balance of verified wallets)",
     "<b>جمع تقریبی:</b> {p0}":
         "<b>Approximate total:</b> {p0}",
     "📊 <b>خلاصهٔ دریافتیهای {p0}</b>":
@@ -1347,4 +1335,14 @@ T: dict[str, str] = {
         "Cancelled (time ran out)",
     "بدون سفارش":
         "No order",
+    ("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری تلگرام:</b> {p2}\n"
+     "<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)"):
+        ("👤 <b>My profile</b>\n\n<b>Name in the bot:</b> {p0}\n<b>Telegram ID:</b> <code>{p1}</code>\n<b>Telegram username:</b> {p2}\n"
+         "<b>Member since:</b> {p3}\n<b>Wallets:</b> {p4} ({p5} verified)"),
+    "\n\n<b>💰 داراییها</b>":
+        "\n\n<b>💰 Assets</b>",
+    " (≈ {p0} به نرخ فعلی)":
+        " (≈ {p0} at the current rate)",
+    "\n<b>دریافتی امروز:</b> {p0}":
+        "\n<b>Received today:</b> {p0}",
 }

@@ -730,6 +730,9 @@ class MemoryStore(Store):
             self.settings[key] = value
             return True
 
+    async def user_income(self, user_id: int, since: float, until: float) -> list[Intent]:
+        return [x for x in await self.daily_income(since, until) if x.recipient_user_id == user_id]
+
     async def daily_income(self, since: float, until: float) -> list[Intent]:
         return [_c(x) for x in self.intents.values() if x.status in ("confirmed", "overpaid") and x.parent_id is None
                 and x.recipient_user_id is not None and x.confirmed_at is not None and since <= x.confirmed_at < until]

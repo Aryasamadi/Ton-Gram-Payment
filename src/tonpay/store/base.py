@@ -331,6 +331,10 @@ class Store(ABC):
         """Atomically set ``key`` to ``value`` unless it already has that value. True for the one caller that set it."""
 
     @abstractmethod
+    async def user_income(self, user_id: int, since: float, until: float) -> list[Intent]:
+        """v1.8.0: the user's confirmed income (confirmed/overpaid, top-level) confirmed in [since, until)."""
+
+    @abstractmethod
     async def daily_income(self, since: float, until: float) -> list[Intent]:
         """v1.7.0 daily summary: confirmed/overpaid top-level payments confirmed in [since, until), all users."""
 

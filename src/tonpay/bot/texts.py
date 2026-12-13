@@ -139,21 +139,30 @@ def home_text(user: User) -> str:
                p0=e(user.display_name or user.tg_name), p1=user.telegram_id))
 
 
-def profile_text(user: User, wallets: list[Wallet]) -> str:
+def profile_text(user: User, wallets: list[Wallet], today: str = "") -> str:
+    """v1.8.0: only what the user needs: name, ID, @username, member since, wallets, today's income."""
     verified = sum(1 for w in wallets if w.status == "verified")
     uname = f"@{e(user.username)}" if user.username else "—"
-    return (tr("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری تلگرام:</b> "
-               "{p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)\n<b>قوانین:</b> {p6}\n\n<blockquote>نام شما در "
-               "رسید طرف مقابل نمایش داده می‌شود.</blockquote>",
-               p0=e(user.display_name or "—"), p1=user.telegram_id, p2=uname, p3=day(user.registered_at), p4=len(wallets), p5=verified,
-               p6=tr('✅ پذیرفته‌شده') if user.terms_accepted_at else tr('⛔️ پذیرفته‌نشده')))
+    text = tr("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری تلگرام:</b> "
+              "{p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)",
+              p0=e(user.display_name or "—"), p1=user.telegram_id, p2=uname, p3=day(user.registered_at), p4=len(wallets),
+              p5=verified)
+    return text + (tr("\n<b>دریافتی امروز:</b> {p0}", p0=today) if today else "")
+
+
+def income_text(totals: dict[str, int], usd: object) -> str:
+    """«1 TON + 5 USDT (≈ $7.00)» or «—» when nothing was received."""
+    parts = [format_amount(v, a, symbol=True) for a, v in sorted(totals.items()) if v > 0]
+    if not parts:
+        return "—"
+    return " + ".join(parts) + (f" (≈ {fmt_usd(usd)})" if usd is not None else "")  # type: ignore[arg-type]
 
 
 def assets_text(rows: list[tuple[Wallet, dict[str, int | None]]], rates: dict[str, object]) -> str:
     """v1.7.0: «My assets» block of the profile: the live balance of each verified wallet, with its USD value."""
     if not rows:
         return tr("\n\n<b>💰 داراییها</b>\nهنوز کیف پول تأییدشدهای ندارید.")
-    lines = [tr("\n\n<b>💰 داراییها</b> (موجودی لحظهای کیف پولهای تأییدشده)")]
+    lines = [tr("\n\n<b>💰 داراییها</b>")]
     total = Decimal(0)
     for w, bal in rows:
         lines.append(f"<code>{e(short_addr(w.address_friendly))}</code>")
@@ -314,10 +323,16 @@ def link_view(x: PaymentLink, url: str, paid_count: int) -> str:
                p5=e(url)))
 
 
-def link_created(url: str, x: PaymentLink) -> str:
+def link_created(url: str, x: PaymentLink, usd_now: str = "") -> str:
     return (tr("✅ <b>لینک پرداخت ساخته شد</b>\n\n<b>مبلغ:</b> {p0}\n<b>لینک:</b>\n{p1}\n\n<blockquote>این لینک را منتشر کنید. آدرس "
                "دریافت آن ثابت است و تغییر نمی‌کند.</blockquote>",
-               p0=e(link_amount(x)), p1=e(url)))
+               p0=e(link_amount(x)) + usd_now, p1=e(url)))
+
+
+def usd_now(units: int | None, asset: str, rate: object) -> str:
+    """v1.8.0: « (≈ $1.00 now)» at the current rate, for amounts that are not paid yet; empty without a rate."""
+    v = usd_value(units, asset, rate) if units and rate is not None else None  # type: ignore[arg-type]
+    return tr(" (≈ {p0} به نرخ فعلی)", p0=fmt_usd(v)) if v is not None else ""
 
 
 def LINK_INVALID() -> str:
@@ -347,7 +362,7 @@ def ASK_LINK_ASSET() -> str:
 
 # ------------------------------------------------------------------ paying
 def recipient_card(owner: User | None, address_raw: str, verified: bool, fixed_amount: int | None,
-                   asset: str = "TON") -> str:
+                   asset: str = "TON", usd: str = "") -> str:
     name = e(owner.display_name) if owner and owner.display_name else "—"
     lines = [
         tr("💳 <b>پرداخت {p0}</b>\n", p0=unit(asset)),
@@ -359,7 +374,7 @@ def recipient_card(owner: User | None, address_raw: str, verified: bool, fixed_a
                                  tr("⚠️ تأییدنشده — آدرس را با دریافت‌کننده چک کنید")),
     ]
     if fixed_amount:
-        lines.append(tr("<b>مبلغ:</b> <code>{p0}</code> {p1}", p0=amt(fixed_amount, asset), p1=unit(asset)))
+        lines.append(tr("<b>مبلغ:</b> <code>{p0}</code> {p1}", p0=amt(fixed_amount, asset), p1=unit(asset)) + usd)
     if is_tron_asset(asset):
         lines.append(tr("<blockquote>⚠️ این آدرس روی شبکهٔ ترون (TRON) است. فقط از کیف پول ترون بفرستید؛ انتقال از شبکهٔ "
                         "دیگر به این آدرس نمیرسد. برای USDT فقط USDT اصلی (قرارداد رسمی Tether روی TRC-20) حساب "
@@ -376,7 +391,7 @@ def ask_pay_amount(asset: str = "TON") -> str:
     return tr("💰 مبلغ را به {p0} بفرستید (مثلاً <code>2.5</code>) یا /cancel.", p0=unit(asset))
 
 
-def checkout_text(it: Intent, payer_has_verified: bool) -> str:
+def checkout_text(it: Intent, payer_has_verified: bool, usd: str = "") -> str:
     comment_note = (tr("اگر از <b>کیف پول تأییدشدهٔ خودتان</b> پرداخت کنید، Comment لازم نیست.")
                     if payer_has_verified else
                     tr("⚠️ در خانهٔ «Comment» کیف پول <b>دقیقاً همین کد</b> را بنویسید: <code>{p0}</code> (روی آن بزنید تا کپی "
@@ -395,14 +410,14 @@ def checkout_text(it: Intent, payer_has_verified: bool) -> str:
                "<code>{p2}</code>\n<b>کد پیگیری:</b> <code>{p3}</code>\n<b>مهلت:</b> تا {p4}\n\n{p7}\n\n<blockquote>{p5}\nکارمزد را "
                "شبکهٔ TON میگیرد، نه ربات. پس از پرداخت، «بررسی وضعیت» را بزنید.</blockquote>",
                p0=amt(it.amount_nano, it.asset), p1=e(friendly(it.recipient_address_raw)), p2=e(it.comment),
-               p3=e(it.tracking_code), p4=ts(it.expires_at), p5=comment_note, p6=unit(it.asset), p7=how))
+               p3=e(it.tracking_code), p4=ts(it.expires_at), p5=comment_note, p6=unit(it.asset) + usd, p7=how))
 
 
-def intent_caption(it: Intent) -> str:
+def intent_caption(it: Intent, usd: str = "") -> str:
     return tr("کد پیگیری: <code>{p0}</code>\nمبلغ: <b>{p1} {p3}</b>\nبه: <code>{p2}</code>\nاگر Widget نمایش داده نمیشود، از دکمههای "
               "زیر استفاده کنید.",
               p0=e(it.tracking_code), p1=amt(it.amount_nano, it.asset), p2=e(friendly(it.recipient_address_raw)),
-              p3=unit(it.asset))
+              p3=unit(it.asset) + usd)
 
 
 def manual_pay_text(it: Intent, ton_link: str) -> str:

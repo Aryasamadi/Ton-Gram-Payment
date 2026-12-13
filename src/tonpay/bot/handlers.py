@@ -28,7 +28,7 @@ from ..security.ratelimit import RateLimiter
 from ..services.micropay import MicroPayVerifier
 from ..services.wallet_verify import WalletVerifier
 from ..store.base import DuplicateError, Store
-from ..services.prices import fmt_usd
+from ..services.prices import fmt_usd, usd_value
 from ..services.report import build_report, income_caption
 from ..store.models import Cursor, Intent, PaymentLink, User
 from ..telegram.client import BotApi, TelegramError
@@ -451,9 +451,32 @@ class BotHandlers:
     async def home(self, user: User, cid: int, mid: int | None) -> None:
         await self.show(cid, mid, T.home_text(user), kb(*home_rows()))
 
+    async def today_income(self, uid: int) -> str:
+        """v1.8.0: today's (UTC) confirmed income, per currency, with the USD value at payment time."""
+        g = time.gmtime(self.clock())
+        start = calendar.timegm((g.tm_year, g.tm_mon, g.tm_mday, 0, 0, 0))
+        totals: dict[str, int] = {}
+        usd = Decimal(0)
+        known = True
+        for it in await self.store.user_income(uid, start, start + 86400):
+            got = int(it.received_nano if it.received_nano is not None else it.amount_nano)
+            totals[it.asset] = totals.get(it.asset, 0) + got
+            v = usd_value(got, it.asset, it.usd_rate)
+            if v is None:
+                known = False
+            else:
+                usd += v
+        return T.income_text(totals, usd if known else None)
+
+    async def usd_now(self, units: int | None, asset: str) -> str:
+        """v1.8.0: «(≈ $x at the current rate)» for an amount still to be paid; empty when no rate is available."""
+        if not units or self.engine.prices is None:
+            return ""
+        return T.usd_now(units, asset, await self.engine.prices.usd_rate(asset))
+
     async def profile(self, user: User, cid: int, mid: int | None) -> None:
         ws = await self.store.list_wallets(user.telegram_id)
-        text = T.profile_text(user, ws)
+        text = T.profile_text(user, ws, await self.today_income(user.telegram_id))
         if self.balances is not None:
             # v1.7.0: live balances of the verified wallets (read-only), with USD values at the current rate.
             verified = [w for w in ws if w.status == "verified"][:5]
@@ -790,7 +813,8 @@ class BotHandlers:
         await self.store.set_user_state(user.telegram_id, None)
         await self.store.audit(user.telegram_id, "link.create", "link", str(link.id),
                                {"wallet": w.address_raw, "amount": amount, "asset": asset_code, "usd_cents": usd_cents})
-        await self.send(cid, T.link_created(self.link_url(link.code), link),
+        await self.send(cid, T.link_created(self.link_url(link.code), link,
+                                            await self.usd_now(link.fixed_amount_nano, link.asset)),
                         kb([btn(tr("🔗 مدیریت این لینک"), f"l:v:{link.id}")], [btn(tr("🏠 منوی اصلی"), "m:home")]))
 
     # ----------------------------------------------------------------- paying
@@ -813,7 +837,8 @@ class BotHandlers:
         owner = await self.store.get_user(link.owner_user_id)
         w = await self.store.get_wallet(link.wallet_id)
         verified = bool(w and w.status == "verified" and w.address_raw == link.recipient_address_raw)
-        card = T.recipient_card(owner, link.recipient_address_raw, verified, link.fixed_amount_nano, link.asset)
+        card = T.recipient_card(owner, link.recipient_address_raw, verified, link.fixed_amount_nano, link.asset,
+                                usd=await self.usd_now(link.fixed_amount_nano, link.asset))
         if link.usd_price_cents is not None:
             # v1.7.0: a USD price: the asset amount is computed at the current rate when the payer continues.
             await self.send(cid, card + "\n" + tr("<b>قیمت:</b> {p0}", p0=fmt_usd(Decimal(link.usd_price_cents) / 100)),
@@ -858,10 +883,10 @@ class BotHandlers:
             return
         if it.asset != "TON":
             has_verified = any(w.status == "verified" for w in await self.store.list_wallets(user.telegram_id))
-            await self.send(cid, T.checkout_text(it, has_verified), markup)
+            await self.send(cid, T.checkout_text(it, has_verified, await self.usd_now(it.amount_nano, it.asset)), markup)
             return
         try:
-            msg = await self.api.send_widget(cid, CHECKOUT_HTML, caption=T.intent_caption(it),
+            msg = await self.api.send_widget(cid, CHECKOUT_HTML, caption=T.intent_caption(it, await self.usd_now(it.amount_nano, it.asset)),
                                              chat_data=self.engine.chat_data(it), reply_markup=markup)
         except TelegramError as exc:
             if not exc.widget_not_allowed:
@@ -870,7 +895,7 @@ class BotHandlers:
             log.warning("widget not allowed for chat %s: %s", cid, exc.description)
             await self.store.add_system_event("WARNING", "widgets", f"sendWidget refused (pay): {exc.description}")
             has_verified = any(w.status == "verified" for w in await self.store.list_wallets(user.telegram_id))
-            await self.send(cid, T.checkout_text(it, has_verified), markup)
+            await self.send(cid, T.checkout_text(it, has_verified, await self.usd_now(it.amount_nano, it.asset)), markup)
             return
         await self.store.set_widget_message(it.id, cid, int(msg["message_id"]))
 
