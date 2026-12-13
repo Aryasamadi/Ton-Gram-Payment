@@ -10,11 +10,13 @@ The API key (optional but strongly recommended) is sent in the ``TRON-PRO-API-KE
 """
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 import httpx
 
 from ..assets import USDT_TRON_CONTRACT
+from ..security.crypto import mask_secret
 from ..security.redact import register_secret
 from ..ton.providers.base import AsyncTokenBucket, ProviderError
 from ..ton.providers.http import request_json
@@ -118,6 +120,41 @@ class TronGrid:
 
     async def aclose(self) -> None:
         await self.client.aclose()
+
+
+TRONGRID_KEY_SETTING = "trongrid_api_key_enc"  # v1.3.2: key set from the admin panel (AES-GCM, never plaintext)
+TRONGRID_KEY_CONTEXT = "trongrid-api-key"
+
+
+async def stored_trongrid_key(store: Any, box: Any) -> tuple[str | None, str | None]:
+    """(key, hint) of the TronGrid key saved from the admin panel, or (None, None). The ciphertext is kept
+    in system_settings as base64 next to a masked hint; a key that cannot be decrypted is ignored."""
+    cfg = await store.get_setting(TRONGRID_KEY_SETTING)
+    if not isinstance(cfg, dict) or not isinstance(cfg.get("enc"), str):
+        return None, None
+    try:
+        key = box.decrypt(base64.b64decode(cfg["enc"]), TRONGRID_KEY_CONTEXT)
+    except Exception:  # noqa: BLE001 - wrong master key or tampered row: fall back to the environment
+        return None, None
+    register_secret(key)
+    return key, str(cfg.get("hint") or "")
+
+
+async def save_trongrid_key(store: Any, box: Any, key: str | None, actor: int | None = None) -> None:
+    if key:
+        enc = base64.b64encode(box.encrypt(key, TRONGRID_KEY_CONTEXT)).decode("ascii")
+        await store.set_setting(TRONGRID_KEY_SETTING, {"enc": enc, "hint": mask_secret(key)}, actor)
+    else:
+        await store.set_setting(TRONGRID_KEY_SETTING, {}, actor)
+
+
+async def make_tron_from_store(settings: Any, store: Any, box: Any, transport: Any = None) -> TronGrid | None:
+    """Like ``make_tron``, but a key saved from the admin panel wins over TRONGRID_API_KEY."""
+    if not ({"TRX", "USDT_TRON"} & set(settings.enabled_assets)):
+        return None
+    key, _ = await stored_trongrid_key(store, box)
+    return TronGrid(settings.trongrid_base_url, key or settings.trongrid_api_key, rps=settings.trongrid_rps,
+                    transport=transport)
 
 
 def make_tron(settings: Any, transport: Any = None) -> TronGrid | None:

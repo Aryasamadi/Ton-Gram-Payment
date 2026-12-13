@@ -22,7 +22,7 @@ from .store.pg import PgStore
 from .telegram.client import BotApi, TelegramError
 from .tools.backup import create_backup
 from .ton.providers.registry import bootstrap_from_env, build_pool
-from .tron.trongrid import make_tron
+from .tron.trongrid import make_tron_from_store
 from .version import VERSION
 from .webhook import make_webhook_app
 from .worker import Worker
@@ -65,7 +65,7 @@ async def run_bot(settings: Settings) -> None:
         raise RuntimeError("BOT_TOKEN id does not match getMe")
     await bootstrap_from_env(store, box, settings)
     pool = await build_pool(store, box)
-    tron = make_tron(settings)
+    tron = await make_tron_from_store(settings, store, box)
     engine = PaymentEngine(store, pool, settings, tron=tron)
     verifier = WalletVerifier(store, pool, settings, bot_username=settings.bot_username)
 
@@ -116,6 +116,12 @@ async def run_bot(settings: Settings) -> None:
                 new_pool = await build_pool(store, box)
                 old, engine.pool, verifier.pool = engine.pool, new_pool, new_pool
                 await old.aclose()
+                # v1.3.2: a TronGrid key changed in the admin panel takes effect without a restart.
+                new_tron = await make_tron_from_store(settings, store, box)
+                old_tron, engine.tron = engine.tron, new_tron
+                handlers.micropay.tron = new_tron
+                if old_tron is not None:
+                    await old_tron.aclose()
                 log.info("bot provider pool reloaded")
 
     reload_task = asyncio.create_task(reload_pool_loop())
@@ -152,9 +158,9 @@ async def run_bot(settings: Settings) -> None:
     drain.cancel()
     for r in runners:
         await r.cleanup()
-    await pool.aclose()
-    if tron is not None:
-        await tron.aclose()
+    await engine.pool.aclose()  # the current pool (the first one is replaced on every provider reload)
+    if engine.tron is not None:
+        await engine.tron.aclose()
     await api.aclose()
     await store.close()
 
