@@ -123,7 +123,7 @@ class PgStore(Store):
         # v1.8.1: a stuck statement or lock must fail fast instead of holding the bot's reply hostage
         # (observed on the free host: simple statements timing out after ~22s, callbacks expiring).
         pool = await asyncpg.create_pool(
-            dsn, min_size=min_size, max_size=max_size, init=_init_conn, command_timeout=15, timeout=5,
+            dsn, min_size=min_size, max_size=max_size, init=_init_conn, command_timeout=15, timeout=30,
             max_inactive_connection_lifetime=300,
             server_settings={"statement_timeout": "10000", "lock_timeout": "3000",
                              "idle_in_transaction_session_timeout": "10000"})
