@@ -120,8 +120,13 @@ class PgStore(Store):
     async def connect(cls, dsn: str, *, min_size: int = 1, max_size: int = 10) -> "PgStore":
         if asyncpg is None:
             raise RuntimeError("asyncpg is not installed")
-        pool = await asyncpg.create_pool(dsn, min_size=min_size, max_size=max_size, init=_init_conn,
-                                         command_timeout=30)
+        # v1.8.1: a stuck statement or lock must fail fast instead of holding the bot's reply hostage
+        # (observed on the free host: simple statements timing out after ~22s, callbacks expiring).
+        pool = await asyncpg.create_pool(
+            dsn, min_size=min_size, max_size=max_size, init=_init_conn, command_timeout=15, timeout=5,
+            max_inactive_connection_lifetime=300,
+            server_settings={"statement_timeout": "10000", "lock_timeout": "3000",
+                             "idle_in_transaction_session_timeout": "10000"})
         return cls(pool)
 
     async def close(self) -> None:
@@ -135,7 +140,7 @@ class PgStore(Store):
             """INSERT INTO webhook_events(update_id, kind, user_id, status) VALUES ($1,$2,$3,'processing')
                ON CONFLICT (update_id) DO UPDATE SET attempts = webhook_events.attempts + 1,
                  status = CASE WHEN webhook_events.status = 'done' THEN 'done' ELSE 'processing' END
-               RETURNING status, attempts""", update_id, kind[:40], user_id)
+               RETURNING status, attempts""", update_id, kind[:40], user_id, timeout=5)
         return 0 if r["status"] == "done" else int(r["attempts"])
 
     async def finish_update(self, update_id: int, ok: bool, error: str | None = None) -> None:

@@ -166,13 +166,28 @@ async def run_bot(settings: Settings) -> None:
                                                                      f"({exc.description})"[:500])
                 await asyncio.sleep(3)
                 continue
+            # v1.8.1: one slow update (e.g. a database stall) must not hold every later user's reply
+            # hostage. Updates from the same user stay in order; different users run in parallel.
+            # Offset/retry semantics are unchanged: on any failure the offset does not advance and
+            # Telegram re-sends the batch; already-done updates are deduplicated by begin_update.
+            groups: dict[Any, list[dict[str, Any]]] = {}
             for u in updates or []:
-                try:
-                    await handlers.handle_update(u)
-                except Exception:  # noqa: BLE001
-                    log.exception("update processing failed; will retry")
-                    await asyncio.sleep(2)
-                    break  # do not advance offset: Telegram re-sends the update
+                body = next((v for k, v in u.items() if k != "update_id" and isinstance(v, dict)), {})
+                key = (body.get("from") or {}).get("id", u.get("update_id"))
+                groups.setdefault(key, []).append(u)
+
+            async def _run_group(items: list[dict[str, Any]]) -> None:
+                for item in items:
+                    await handlers.handle_update(item)
+
+            results = await asyncio.gather(*(_run_group(g) for g in groups.values()),
+                                           return_exceptions=True)
+            failed = [r for r in results if isinstance(r, BaseException)]
+            if failed:
+                log.exception("update processing failed; will retry", exc_info=failed[0])
+                await asyncio.sleep(2)
+                continue  # do not advance offset: Telegram re-sends the updates
+            for u in updates or []:
                 offset = max(offset, int(u["update_id"]) + 1)
     reload_task.cancel()
     drain.cancel()

@@ -1219,13 +1219,27 @@ class BotHandlers:
         cid = int((msg.get("chat") or {}).get("id") or frm.get("id"))
         mid = int(msg["message_id"]) if isinstance(msg.get("message_id"), int) and not msg.get("widget") else None
         user = await self._user(frm)
-        ctx: dict[str, Any] = {"text": None, "alert": False}
+        ctx: dict[str, Any] = {"text": None, "alert": False, "answered": False}
         token = _CALLBACK.set(ctx)
+
+        async def _watchdog() -> None:
+            # v1.8.1: never leave the button spinner hanging behind a slow database/provider call.
+            # Telegram accepts one answer per callback; a late toast is sacrificed, the screen still
+            # updates when the body finishes.
+            await asyncio.sleep(2.5)
+            if not ctx["answered"]:
+                ctx["answered"] = True
+                await self.api.answer_callback(q["id"], None, False)
+
+        watcher = asyncio.create_task(_watchdog())
         try:
             await self._callback_body(user, data, msg, cid, mid)
         finally:
+            watcher.cancel()
             _CALLBACK.reset(token)
-            await self.api.answer_callback(q["id"], ctx["text"], ctx["alert"])
+            if not ctx["answered"]:
+                ctx["answered"] = True
+                await self.api.answer_callback(q["id"], ctx["text"], ctx["alert"])
 
     async def notice(self, cid: int, text: str, alert: bool = True) -> None:
         """Short notice, warning or error. From a button: a popup (alert) or a toast at the top of the chat,
