@@ -30,7 +30,7 @@ PYTHONPATH=src python -m unittest discover -s tests -t . -v
 # با PostgreSQL:
 docker run -d --name pgtest -e POSTGRES_PASSWORD=t -p 5432:5432 postgres:16-alpine
 export TEST_DATABASE_URL=postgresql://postgres:t@localhost:5432/postgres DATABASE_URL=$TEST_DATABASE_URL
-PYTHONPATH=src python -m tonpay migrate && PYTHONPATH=src python -m unittest discover -s tests -t . -v
+PYTHONPATH=src python -m tongrampayment migrate && PYTHONPATH=src python -m unittest discover -s tests -t . -v
 ```
 
 ## خوانش گزارش
