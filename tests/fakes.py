@@ -8,12 +8,12 @@ import os
 from dataclasses import replace
 from typing import Any
 
-from tonpay.config import Settings
-from tonpay.payments.jetton import OP_TRANSFER_NOTIFICATION, build_notification_body
-from tonpay.ton.address import Address
-from tonpay.ton.cell import boc_to_base64
-from tonpay.ton.models import AccountState, ChainMsg, ChainTx
-from tonpay.ton.providers.base import ProviderError
+from tongrampayment.config import Settings
+from tongrampayment.payments.jetton import OP_TRANSFER_NOTIFICATION, build_notification_body
+from tongrampayment.ton.address import Address
+from tongrampayment.ton.cell import boc_to_base64
+from tongrampayment.ton.models import AccountState, ChainMsg, ChainTx
+from tongrampayment.ton.providers.base import ProviderError
 
 _counter = itertools.count(1)
 FAKE_MC_SEQNO = 123456
