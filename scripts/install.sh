@@ -21,13 +21,20 @@ if [[ ! -f .env ]]; then
   [[ "$admins" =~ ^[0-9]+(,[0-9]+)*$ ]] || die "ADMIN_IDS must be numeric IDs"
   set_kv ADMIN_IDS "$admins"
   read -r -p "Public domain for HTTPS webhook (empty = polling mode): " domain
+  # Validated before it reaches sed or the Caddyfile: a hostname only (no scheme, path, port or spaces).
+  [[ -z "$domain" || "$domain" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$ ]] \
+    || die "Domain must be a plain hostname such as pay.example.com (no https://, path or port)"
   if [[ -n "$domain" ]]; then
     set_kv PUBLIC_DOMAIN "$domain"; set_kv WEBHOOK_PUBLIC_URL "https://$domain"; set_kv BOT_MODE webhook
   else
     set_kv BOT_MODE polling
   fi
   read -r -s -p "Toncenter API key (recommended, input hidden, empty to skip): " tk; echo
-  [[ -n "$tk" ]] && set_kv TONCENTER_API_KEY "$tk"; unset tk
+  if [[ -n "$tk" ]]; then
+    [[ "$tk" =~ ^[A-Za-z0-9_-]{16,128}$ ]] || die "Toncenter API key has an unexpected format"
+    set_kv TONCENTER_API_KEY "$tk"
+  fi
+  unset tk
   chmod 600 .env
   log ".env created (mode 600). Back up MASTER_KEY and BACKUP_PASSPHRASE in a password manager NOW."
 fi
