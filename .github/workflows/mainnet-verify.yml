@@ -50,7 +50,7 @@ jobs:
         run: '[[ "$IN_AMOUNT" =~ ^[0-9]+$ ]] && test "$IN_AMOUNT" -le 50000000'
       - name: Verify with production rules against live mainnet data
         run: |
-          python -m tonpay verify-tx --msg-hash "$IN_MSG_HASH" --wallet "$IN_WALLET" --recipient "$IN_RECIPIENT" \
+          python -m tongrampayment verify-tx --msg-hash "$IN_MSG_HASH" --wallet "$IN_WALLET" --recipient "$IN_RECIPIENT" \
             --amount-nano "$IN_AMOUNT" --comment "$IN_COMMENT" | tee mainnet-verify.json
           exit "${PIPESTATUS[0]}"
       - uses: actions/upload-artifact@v7
