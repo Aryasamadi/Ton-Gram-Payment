@@ -5,13 +5,13 @@ import unittest
 
 from tests.test_bot_flows import Base
 from tests.tron_fakes import FakeTron, tron_addr
-from tonpay.bot import texts as T
-from tonpay.i18n import set_lang
-from tonpay.store.models import Intent
-from tonpay.assets import USDT_TRON_CONTRACT, USDT_TRON_CONTRACT_HEX, format_amount, get_asset, label
-from tonpay.payments.engine import PaymentError
-from tonpay.tron.address import TronAddressError, base58_to_hex, hex_to_base58, validate_tron_address
-from tonpay.tron.transfers import parse_transfers
+from tongrampayment.bot import texts as T
+from tongrampayment.i18n import set_lang
+from tongrampayment.store.models import Intent
+from tongrampayment.assets import USDT_TRON_CONTRACT, USDT_TRON_CONTRACT_HEX, format_amount, get_asset, label
+from tongrampayment.payments.engine import PaymentError
+from tongrampayment.tron.address import TronAddressError, base58_to_hex, hex_to_base58, validate_tron_address
+from tongrampayment.tron.transfers import parse_transfers
 
 USDT = 10 ** 6
 TRX = 10 ** 6
@@ -324,7 +324,7 @@ class TronGridKeyAdminTests(Base):
     """v1.3.2: the TronGrid API key (TRX and USDT on TRON) is set from the admin panel, encrypted at rest."""
 
     async def test_admin_sets_encrypted_key_message_deleted_and_never_shown(self):
-        from tonpay.tron.trongrid import TRONGRID_KEY_SETTING, make_tron_from_store, stored_trongrid_key
+        from tongrampayment.tron.trongrid import TRONGRID_KEY_SETTING, make_tron_from_store, stored_trongrid_key
         secret = "a1b2c3d4-0000-1111-2222-333344445555"
         await self.text(999, "/admin")
         await self.cb(999, "ad:pr")
@@ -346,7 +346,7 @@ class TronGridKeyAdminTests(Base):
             await client.aclose()
 
     async def test_bad_key_rejected_and_removal_needs_confirmation(self):
-        from tonpay.tron.trongrid import save_trongrid_key, stored_trongrid_key
+        from tongrampayment.tron.trongrid import save_trongrid_key, stored_trongrid_key
         await self.cb(999, "ad:tgks")
         await self.text(999, "not a key!")
         self.assertEqual(await stored_trongrid_key(self.store, self.box), (None, None))
@@ -357,7 +357,7 @@ class TronGridKeyAdminTests(Base):
         self.assertEqual(await stored_trongrid_key(self.store, self.box), (None, None))
 
     async def test_non_admin_cannot_touch_the_key(self):
-        from tonpay.tron.trongrid import stored_trongrid_key
+        from tongrampayment.tron.trongrid import stored_trongrid_key
         await self.cb(1, "ad:tgks")
         await self.text(1, "x" * 32)
         self.assertEqual(await stored_trongrid_key(self.store, self.box), (None, None))
