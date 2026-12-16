@@ -515,7 +515,7 @@ class BotHandlers:
             return []
         await asyncio.wait(tasks, timeout=budget)
         out = []
-        for t, fb in zip(tasks, fallbacks):
+        for t, fb in zip(tasks, fallbacks, strict=True):
             if t.done() and not t.cancelled() and t.exception() is None:
                 out.append(t.result())
             else:
@@ -548,12 +548,13 @@ class BotHandlers:
             # froze «My profile» for a minute. A balance not read in time is shown as «—», never as 0.
             rows = list(zip(verified, await self._bounded(
                 [self.balances.wallet(w.chain, w.address_friendly) for w in verified],
-                [_UNREAD_BALANCE.get(w.chain, {}) for w in verified], self.BALANCE_BUDGET_SECONDS)))
+                [_UNREAD_BALANCE.get(w.chain, {}) for w in verified], self.BALANCE_BUDGET_SECONDS), strict=True))
             rates: dict[str, object] = {}
             if self.engine.prices is not None:
                 assets = sorted({a for _, b in rows for a in b})
                 rates = dict(zip(assets, await self._bounded([self.engine.prices.usd_rate(a) for a in assets],
-                                                             [None] * len(assets), self.USD_BUDGET_SECONDS)))
+                                                             [None] * len(assets), self.USD_BUDGET_SECONDS),
+                                 strict=True))
             text += T.assets_text(rows, rates)
         await self.show(cid, mid, text, kb([btn(tr("🔄 بهروزرسانی"), "u:me")], [btn(tr("✍️ تغییر نام"), "u:name")], back()))
 
