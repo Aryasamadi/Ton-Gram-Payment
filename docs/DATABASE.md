@@ -1,6 +1,6 @@
 # پایگاه داده (PostgreSQL 16)
 
-Migrationها در `migrations/NNNN_*.sql` نسخه‌بندی شده‌اند و با `python -m tonpay migrate` اعمال می‌شوند. اجرای آن‌ها
+Migrationها در `migrations/NNNN_*.sql` نسخه‌بندی شده‌اند و با `python -m tongrampayment migrate` اعمال می‌شوند. اجرای آن‌ها
 Advisory Lock دارد، Checksum هر فایل ثبت می‌شود و تغییر فایلی که قبلاً اعمال شده با خطا متوقف می‌شود. سرویس `migrate`
 در Compose پیش از Bot و Worker اجرا می‌شود و در CI با `migrate --check` بررسی می‌شود.
 
@@ -28,9 +28,22 @@ Advisory Lock دارد، Checksum هر فایل ثبت می‌شود و تغیی
 
 ## سیاست نگهداری و دسترسی
 - **داده‌های مالی** (`payment_intents`، `transactions`، `sent_reports`، `payment_events`، `audit_logs`) حذف نمی‌شوند.
-- **داده‌های عملیاتی** با `SELECT tonpay_purge_operational(90);` پاکسازی می‌شوند: `webhook_events` موفق، `system_events`،
+- **داده‌های عملیاتی** با `SELECT tongrampayment_purge_operational(90);` پاکسازی می‌شوند: `webhook_events` موفق، `system_events`،
   Jobهای تمام‌شده، challengeهای منقضی و stateهای گفتگو. می‌توانید آن را با cron اجرا کنید:
-  `docker compose exec db psql -U tonpay -c "SELECT tonpay_purge_operational(90)"`.
+  `docker compose exec db psql -U tongrampayment -c "SELECT tongrampayment_purge_operational(90)"`.
 - محتوای پیام‌های کاربران ذخیره نمی‌شود؛ فقط متادیتای آپدیت (نوع و شناسه).
 - پایگاه داده فقط در شبکهٔ داخلی Docker در دسترس است (پورت آن Publish نشده). Backupها رمزنگاری می‌شوند.
 - داده‌های شخصی: Telegram ID، username، نام و آدرس‌های کیف پول. آدرس‌ها ذاتاً روی بلاکچین عمومی‌اند.
+
+
+## جداول تازهٔ 1.5 تا 1.7
+| جدول / ستون | مهاجرت | کاربرد |
+|---|---|---|
+| `payment_messages` | 0010 | آخرین نتیجه‌ای که به هر کاربر دربارهٔ هر پرداخت گفته شده (یک پیام برای هر نتیجه) |
+| `pending_links` | 0011 | لینک پرداختی که پرداخت‌کننده باز کرده (یک ساعت) |
+| `payment_intents.usd_rate`، `usd_price_cents`؛ `payment_links.usd_price_cents` | 0012 | نرخ دلار در لحظهٔ تأیید (یک‌بار، تغییرناپذیر)؛ قیمت دلاری لینک |
+| ایندکس `payment_intents_confirmed_idx` | 0013 | خلاصهٔ روزانه بر اساس زمان تأیید |
+| `history_hidden` | 0014 | پرداخت‌هایی که هر کاربر از تاریخچهٔ خودش پاک کرده (رکورد پرداخت حذف نمی‌شود) |
+| `broadcasts` | 0014 | صف و پیشرفت پیام‌های همگانی |
+
+| `users.name_changed_at` و ایندکس یکتای `users_display_name_unique` | 0015 | نام یکتا (بدون توجه به حروف بزرگ و کوچک و فاصله) و تغییر نام هر ۱۴ روز |

@@ -8,13 +8,13 @@ import unittest
 
 import httpx
 
-from tonpay.payments.engine import PaymentEngine
-from tonpay.store.models import Intent
-from tonpay.telegram.widgets import CHECKOUT_HTML, SIGN_HTML, check_widget, compressed_size
-from tonpay.ton.comment import build_comment_payload
-from tonpay.ton.providers.base import AllProvidersFailed, ProviderError, ProviderHandle, ProviderPool
-from tonpay.ton.providers.toncenter import ToncenterV3, parse_transaction
-from tonpay.ton.models import configure_finality
+from tongrampayment.payments.engine import PaymentEngine
+from tongrampayment.store.models import Intent
+from tongrampayment.telegram.widgets import CHECKOUT_HTML, SIGN_HTML, check_widget, compressed_size
+from tongrampayment.ton.comment import build_comment_payload
+from tongrampayment.ton.providers.base import AllProvidersFailed, ProviderError, ProviderHandle, ProviderPool
+from tongrampayment.ton.providers.toncenter import ToncenterV3, parse_transaction
+from tongrampayment.ton.models import configure_finality
 from tests.fakes import FakeChain, h64, rand_addr
 
 R = rand_addr("r")
@@ -192,6 +192,37 @@ class PoolTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(AllProvidersFailed):
             await pool.call("account_transactions", R.raw, 0, 10)
         self.assertEqual(a.calls.count("account_txs"), 2, "circuit must stop calls")
+
+    async def test_unexpected_error_keeps_real_cause_and_fails_over(self):
+        """v1.3.3: a non-ProviderError (e.g. RuntimeError from a closed HTTP client) is recorded with its type and
+        message, and the next provider is used."""
+        a, b = FakeChain("a"), FakeChain("b")
+
+        async def boom(*_a, **_k):
+            raise RuntimeError("Cannot send a request, as the client has been closed.")
+        a.account_transactions = boom
+        pool = ProviderPool([ProviderHandle(a, role="primary", rps=1000), ProviderHandle(b, role="fallback", rps=1000)],
+                            sleep=_nosleep, retries_per_provider=0)
+        with self.assertLogs("tongrampayment.ton.providers.base", "INFO") as logs:
+            _, used = await pool.call("account_transactions", R.raw, 0, 10)
+        self.assertEqual(used, "b")
+        self.assertIn("client has been closed", pool.handles[0].stats.last_error)
+        text = " ".join(logs.output) + " ".join(str(getattr(r, "ctx", "")) for r in logs.records)
+        self.assertIn("RuntimeError", text)
+        self.assertIn("client has been closed", text)
+
+    async def test_empty_pool_message_names_each_provider(self):
+        a, b = FakeChain("a"), FakeChain("b")
+        b.reports_finality = False
+        pool = ProviderPool([ProviderHandle(a, rps=1000), ProviderHandle(b, role="fallback", rps=1000)],
+                            sleep=_nosleep, retries_per_provider=0, breaker_threshold=1)
+        a.down = True
+        with self.assertRaises(AllProvidersFailed):
+            await pool.call("account_transactions", R.raw, 0, 10, finality_capable=True)
+        with self.assertRaises(AllProvidersFailed) as ctx:
+            await pool.call("account_transactions", R.raw, 0, 10, finality_capable=True)
+        self.assertIn("a: circuit open", str(ctx.exception))
+        self.assertIn("b: no finality", str(ctx.exception))
 
     async def test_finality_capable_filter(self):
         a = FakeChain("a")

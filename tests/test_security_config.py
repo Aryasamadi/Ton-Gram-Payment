@@ -6,11 +6,11 @@ import io
 import logging
 import unittest
 
-from tonpay.config import ConfigError, Settings
-from tonpay.security.crypto import CryptoError, SecretBox, generate_master_key, mask_secret
-from tonpay.security.ratelimit import RateLimiter
-from tonpay.security.redact import RedactingFilter, redact, register_secret
-from tonpay.tools.backup import BackupError, Encryptor, decrypt_stream
+from tongrampayment.config import ConfigError, Settings
+from tongrampayment.security.crypto import CryptoError, SecretBox, generate_master_key, mask_secret
+from tongrampayment.security.ratelimit import RateLimiter
+from tongrampayment.security.redact import RedactingFilter, redact, register_secret
+from tongrampayment.tools.backup import BackupError, Encryptor, decrypt_stream
 
 TOKEN = "123456789:AAH" + "x" * 32
 
@@ -94,7 +94,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(s.bot_id, 123456789)
         self.assertEqual(s.sign_domain, "bot123456789")
         self.assertEqual(s.admin_ids, frozenset({1, 2}))
-        self.assertFalse(s.allow_comment_only_confirmation)
+        self.assertTrue(s.allow_comment_only_confirmation)  # v1.6.0: automatic confirmation by default
         self.assertIn(TOKEN, s.secrets())
         self.assertEqual(s.report_review_after_seconds, 10800)
         self.assertGreaterEqual(s.deferred_wait_seconds, s.report_review_after_seconds)
@@ -102,18 +102,34 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(s.finality_mc_margin, 1)
         self.assertIsNone(s.toncenter_finalized_value)
         self.assertEqual(s.indexer_lag_margin_seconds, 10)
+        self.assertEqual((s.micropay_base_nano, s.micropay_step_nano), (100_000_000, 1_000))
+        self.assertEqual(Settings.from_env(env(MICROPAY_STEP_NANO="10000")).micropay_step_nano, 10_000)
         self.assertEqual(Settings.from_env(env(TONCENTER_FINALIZED_VALUE="2")).toncenter_finalized_value, 2)
+        # every supported asset is on by default (v1.3.0 USDT on TON, v1.3.1 TRX and USDT TRC-20)
+        self.assertEqual(s.enabled_assets, frozenset({"TON", "USDT_TON", "TRX", "USDT_TRON"}))
+        self.assertEqual(s.trongrid_base_url, "https://api.trongrid.io")
+        self.assertIsNone(s.trongrid_api_key)
+        tk = Settings.from_env(env(TRONGRID_API_KEY="a1b2c3d4-0000-1111-2222-333344445555"))
+        self.assertIn("a1b2c3d4-0000-1111-2222-333344445555", tk.secrets())  # redacted from logs
+        self.assertEqual(Settings.from_env(env(ENABLED_ASSETS="TON")).enabled_assets, frozenset({"TON"}))
 
     def test_rejections(self):
         for over in ({"BOT_TOKEN": "bad"}, {"MASTER_KEY": "x"}, {"ADMIN_IDS": ""}, {"ADMIN_IDS": "a,b"},
-                     {"DATABASE_URL": "mysql://x"}, {"TON_NETWORK_ID": "-3"}, {"ENABLE_USDT": "true"},
+                     {"DATABASE_URL": "mysql://x"}, {"TON_NETWORK_ID": "-3"}, {"ENABLED_ASSETS": "TON,DOGE"},
+                     {"ENABLED_ASSETS": "USDT_TON"}, {"TRONGRID_BASE_URL": "http://api.trongrid.io"},
+                     {"TRON_MICROPAY_STEP_UNITS": "7"},
                      {"BOT_MODE": "webhook"}, {"BOT_MODE": "webhook", "WEBHOOK_PUBLIC_URL": "http://x",
                                                "WEBHOOK_SECRET": "x" * 32},
-                     {"MIN_AMOUNT_NANO": "10", "MAX_AMOUNT_NANO": "5"},
+                     {"MIN_AMOUNT_NANO": "10", "MAX_AMOUNT_NANO": "5"}, {"MIN_AMOUNT_NANO": "10000000"},
+                     # v1.3.2: these were range-checked only after the error check and slipped through
+                     {"TX_VALID_SECONDS": "5"}, {"PAYMENT_INTENT_TTL_SECONDS": "10"}, {"LISTEN_PORT": "0"},
+                     {"MAX_OPEN_INTENTS_PER_USER": "0"}, {"TRON_LAG_MARGIN_SECONDS": "-1"}, {"RETENTION_DAYS": "1"},
+                     {"DB_POOL_MAX": "1"}, {"DB_POOL_MAX": "1000"},
                      {"REPORT_REVIEW_AFTER_SECONDS": "20000", "DEFERRED_MATCH_WAIT_SECONDS": "10000"},
                      {"REPORT_REVIEW_AFTER_SECONDS": "60"}, {"INCOMPLETE_DATA_REVIEW_SECONDS": "1"},
                      {"FINALITY_MC_MARGIN": "0"}, {"TONCENTER_FINALIZED_VALUE": "abc"},
-                     {"INDEXER_LAG_MARGIN_SECONDS": "-1"}):
+                     {"INDEXER_LAG_MARGIN_SECONDS": "-1"}, {"MICROPAY_STEP_NANO": "5000"},
+                     {"MICROPAY_BASE_NANO": "1000"}):
             with self.assertRaises(ConfigError, msg=str(over)):
                 Settings.from_env(env(**over))
 
@@ -154,3 +170,24 @@ class BackupFormatTests(unittest.TestCase):
     def test_short_passphrase(self):
         with self.assertRaises(BackupError):
             Encryptor("short", io.BytesIO())
+
+
+class PollingTimeoutTests(unittest.IsolatedAsyncioTestCase):
+    """v1.5.2 field bug: the HTTP timeout (20 s) was shorter than the 25 s long poll, so no update ever arrived."""
+
+    async def test_get_updates_waits_longer_than_the_poll(self):
+        import httpx
+
+        from tongrampayment.telegram.client import BotApi
+        seen = {}
+
+        def handler(request):
+            seen[request.url.path.rsplit("/", 1)[-1]] = request.extensions.get("timeout")
+            return httpx.Response(200, json={"ok": True, "result": []})
+
+        api = BotApi("1:x", transport=httpx.MockTransport(handler))
+        await api.call("getUpdates", offset=0, timeout=25)
+        await api.call("getMe")
+        await api.aclose()
+        self.assertGreater(seen["getUpdates"]["read"], 25)
+        self.assertLessEqual(seen["getMe"]["read"], 20)

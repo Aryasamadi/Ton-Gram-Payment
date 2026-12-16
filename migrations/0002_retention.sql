@@ -1,6 +1,6 @@
 -- Retention helper: purges operational noise; never touches financial records
 -- (payment_intents, transactions, sent_reports, payment_events, audit_logs are kept).
-CREATE OR REPLACE FUNCTION tonpay_purge_operational(keep_days INTEGER DEFAULT 90) RETURNS void
+CREATE OR REPLACE FUNCTION tongrampayment_purge_operational(keep_days INTEGER DEFAULT 90) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
     DELETE FROM webhook_events WHERE received_at < now() - make_interval(days => keep_days) AND status = 'done';

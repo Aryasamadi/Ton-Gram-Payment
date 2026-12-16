@@ -6,12 +6,12 @@ import os
 import unittest
 from dataclasses import replace
 
-from tonpay.payments.engine import PaymentEngine, PaymentError
-from tonpay.payments.states import PaymentStatus as S
-from tonpay.services.notifier import refund_hint
-from tonpay.store.memory import MemoryStore
-from tonpay.store.models import Cursor, PaymentLink
-from tonpay.ton.providers.base import ProviderHandle, ProviderPool
+from tongrampayment.payments.engine import PaymentEngine, PaymentError
+from tongrampayment.payments.states import PaymentStatus as S
+from tongrampayment.services.notifier import refund_hint
+from tongrampayment.store.memory import MemoryStore
+from tongrampayment.store.models import Cursor, PaymentLink
+from tongrampayment.ton.providers.base import ProviderHandle, ProviderPool
 from tests.fakes import Clock, FakeChain, h64, msg, rand_addr, settings, tx, widget_payment
 
 TON = 10 ** 9
@@ -231,7 +231,7 @@ class EngineScenarios(EngineBase):
 
 
 class ScannerScenarios(EngineBase):
-    async def test_comment_only_goes_to_manual_review_by_default(self):
+    async def test_comment_only_goes_to_manual_review_when_auto_off(self):
         it = await self.new_intent()
         self.chain.add(tx(account=self.recipient_addr,
                           in_msg=msg(src=rand_addr("tk").raw, dst=self.recipient_addr, value=TON, comment=it.comment)))
@@ -266,6 +266,175 @@ class ScannerScenarios(EngineBase):
                           in_msg=msg(src=rand_addr("y").raw, dst=self.recipient_addr, value=TON, comment="hello")))
         await self.eng.scan_account(self.recipient_addr)
         self.assertNotEqual((await self.store.get_intent(it.id)).status, S.CONFIRMED.value)
+
+    # ---- v1.4.1 field case: payer typed their name in the Comment instead of the tracking code
+    async def test_name_in_comment_links_known_payer_for_review_not_anonymous(self):
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("tg-wallet").raw, dst=self.recipient_addr, value=TON,
+                                     comment="AriaSamadi")))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        self.assertEqual(x.status, S.MANUAL_REVIEW.value)            # linked, never auto-confirmed
+        self.assertEqual(x.payer_user_id, 1)                         # bot identity kept on the record
+        self.assertEqual(x.payer_identity, "unproven")
+        self.assertIsNotNone(x.matched_tx_hash)                      # admin can approve it from the panel
+        self.assertEqual(x.received_nano, TON)
+        self.assertTrue(x.status_reason.startswith("linked_for_review"))
+        self.assertFalse([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value])
+        kinds = {(n.kind, n.user_id) for n in await self.all_notifs()}
+        self.assertIn(("recipient_notice", 2), kinds)
+        self.assertIn(("payer_notice", 1), kinds)
+
+    async def test_no_comment_exact_amount_single_order_links_for_review(self):
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("w2").raw, dst=self.recipient_addr, value=TON, comment=None)))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        self.assertEqual(x.status, S.MANUAL_REVIEW.value)
+        self.assertEqual(x.payer_user_id, 1)
+
+    async def test_wrong_amount_without_code_stays_anonymous(self):
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("w3").raw, dst=self.recipient_addr, value=TON + 1, comment="Aria")))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual((await self.store.get_intent(it.id)).status, S.CREATED.value)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    # ---- v2.0.0: a direct transfer (no payment link, no order) between two bot users names the sender
+    async def _verified_sender(self, uid: int = 1, name: str = "Aria"):
+        await self.store.register_user(uid, name)
+        wallet = rand_addr(f"verified-sender-{uid}").raw
+        await self.store.add_wallet(uid, wallet, "x", label=None, status="verified", method="sign_data",
+                                    public_key_hex="11" * 32)
+        return wallet
+
+    async def test_direct_transfer_from_verified_bot_user_names_the_sender(self):
+        wallet = await self._verified_sender()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=wallet, dst=self.recipient_addr, value=2 * TON, comment=None)))
+        await self.eng.scan_account(self.recipient_addr)
+        rec = [i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]
+        self.assertEqual(len(rec), 1)
+        x = rec[0]
+        self.assertEqual((x.payer_user_id, x.payer_name_snapshot, x.payer_identity), (1, "Aria", "wallet_verified"))
+        self.assertEqual((x.recipient_user_id, x.recipient_name_snapshot), (2, "Shop"))
+        self.assertEqual((x.received_nano, x.sender_address_raw), (2 * TON, wallet))
+        kinds = {(n.kind, n.user_id) for n in await self.all_notifs() if n.intent_id == x.id}
+        self.assertEqual(kinds, {("recipient_notice", 2)})  # never a receipt for the sender
+
+    async def test_direct_transfer_from_unverified_wallet_stays_anonymous(self):
+        await self.store.register_user(1, "Aria")
+        wallet = rand_addr("unverified-sender").raw
+        await self.store.add_wallet(1, wallet, "x", label=None, status="unverified", method="manual")
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=wallet, dst=self.recipient_addr, value=TON, comment="hi")))
+        await self.eng.scan_account(self.recipient_addr)
+        x = [i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value][0]
+        self.assertIsNone(x.payer_user_id)
+        self.assertEqual(x.payer_identity, "anonymous")
+
+    async def test_direct_transfer_from_wallet_verified_by_two_users_stays_anonymous(self):
+        wallet = await self._verified_sender()
+        await self.store.upsert_user(3, "third", "Third", None)
+        await self.store.register_user(3, "Third")
+        await self.store.add_wallet(3, wallet, "x", label=None, status="verified", method="sign_data",
+                                    public_key_hex="22" * 32)
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=wallet, dst=self.recipient_addr, value=TON, comment=None)))
+        await self.eng.scan_account(self.recipient_addr)
+        x = [i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value][0]
+        self.assertIsNone(x.payer_user_id)  # ambiguous owner: never guessed
+
+    async def test_two_open_orders_without_code_stay_anonymous(self):
+        a = await self.new_intent()
+        await self.store.upsert_user(3, "other", "Other", None)
+        other = await self.store.get_user(3)
+        b, _ = await self.eng.create_intent(other, self.link, TON)
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("w4").raw, dst=self.recipient_addr, value=TON, comment="hi")))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual((await self.store.get_intent(a.id)).status, S.CREATED.value)
+        self.assertEqual((await self.store.get_intent(b.id)).status, S.CREATED.value)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    # ---- v1.6.0: automatic confirmation, nobody reviews payments
+    async def test_default_comment_payment_is_confirmed_automatically(self):
+        self.eng.s = settings(allow_comment_only_confirmation=True)  # the production default since v1.6.0
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("tk2").raw, dst=self.recipient_addr, value=TON, comment=it.comment)))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        self.assertEqual(x.status, S.CONFIRMED.value)
+        kinds = {(n.kind, n.user_id) for n in await self.all_notifs()}
+        self.assertIn(("payer_receipt", 1), kinds)
+        self.assertIn(("recipient_receipt", 2), kinds)
+        self.assertNotIn(("admin_alert", 999), kinds)
+
+    async def test_default_name_in_comment_exact_amount_is_confirmed(self):
+        self.eng.s = settings(allow_comment_only_confirmation=True)
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("tgw2").raw, dst=self.recipient_addr, value=TON, comment="AriaSamadi")))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        self.assertEqual((x.status, x.payer_user_id), (S.CONFIRMED.value, 1))
+
+    async def test_linked_review_can_be_approved_by_admin(self):
+        it = await self.new_intent()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("w5").raw, dst=self.recipient_addr, value=TON, comment="Aria")))
+        await self.eng.scan_account(self.recipient_addr)
+        x = await self.store.get_intent(it.id)
+        stored = await self.store.get_tx(x.matched_tx_hash)
+        self.assertEqual(stored.intent_id, x.id)
+
+    # ---- v1.4.2 field case: Telegram Wallet relayer delivers the recipient's OWN signed outgoing transfer
+    def _relayed_own_send(self, *, in_value=331153, out_value=166000000, opcode=0x53133357, comment=None, outs=True):
+        from dataclasses import replace as _r
+        m_in = _r(msg(src=rand_addr("relayer").raw, dst=self.recipient_addr, value=in_value, comment=comment),
+                  opcode=opcode)
+        out = (msg(src=self.recipient_addr, dst=rand_addr("elsewhere").raw, value=out_value, comment="TPYW1WKYBRYT"),)
+        return tx(account=self.recipient_addr, in_msg=m_in, out_msgs=out if outs else ())
+
+    async def test_relayed_own_wallet_send_is_not_an_anonymous_deposit(self):
+        self.chain.add(self._relayed_own_send())
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertFalse([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value])
+        self.assertFalse([n for n in await self.all_notifs() if n.user_id == 2])
+
+    async def test_real_small_deposit_with_unknown_opcode_but_no_outgoing_stays_anonymous(self):
+        self.chain.add(self._relayed_own_send(outs=False))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    async def test_plain_transfer_with_outgoing_is_still_a_deposit(self):
+        self.chain.add(self._relayed_own_send(opcode=0, in_value=TON, out_value=TON))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    async def test_incoming_larger_than_outgoing_is_still_a_deposit(self):
+        self.chain.add(self._relayed_own_send(in_value=2 * TON, out_value=TON // 10))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+
+    # ---- v1.4.3 field case: wallet ownership micro-payment (sender == recipient)
+    async def test_self_transfer_is_not_an_anonymous_deposit(self):
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=self.recipient_addr, dst=self.recipient_addr, value=106_943_000, comment=None)))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertFalse([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value])
+        self.assertFalse([n for n in await self.all_notifs() if n.user_id == 2])
+
+    async def test_third_party_deposit_still_alerts(self):
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=rand_addr("third").raw, dst=self.recipient_addr, value=106_943_000)))
+        await self.eng.scan_account(self.recipient_addr)
+        self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
+        self.assertTrue([n for n in await self.all_notifs() if n.user_id == 2])
 
     async def test_tracking_code_paid_to_other_recipient_not_attributed(self):
         it = await self.new_intent()
@@ -528,6 +697,7 @@ class IndexerLagAndFinalityScenarios(EngineBase):
 
 def load_tests(loader, tests, pattern):  # noqa: D103 - include PostgreSQL variant when configured
     suite = unittest.TestSuite()
+    suite.addTests(loader.loadTestsFromTestCase(OwnWalletActionUnitTests))
     for cls in (EngineScenarios, ScannerScenarios, TimeoutScenarios, DeferredMatchScenarios,
                 IndexerLagAndFinalityScenarios):
         suite.addTests(loader.loadTestsFromTestCase(cls))
@@ -537,3 +707,22 @@ def load_tests(loader, tests, pattern):  # noqa: D103 - include PostgreSQL varia
                 IndexerLagAndFinalityScenarios)):
             suite.addTests(loader.loadTestsFromTestCase(cls))
     return suite
+
+
+class OwnWalletActionUnitTests(unittest.TestCase):
+    def test_tonapi_op_code_is_parsed(self):
+        from tongrampayment.ton.providers.tonapi import _opcode
+        self.assertEqual(_opcode("0x53133357"), 0x53133357)
+        self.assertIsNone(_opcode(None))
+        self.assertIsNone(_opcode("zz"))
+
+    def test_comment_or_missing_opcode_is_never_an_own_action(self):
+        from dataclasses import replace as _r
+
+        from tongrampayment.payments.engine import is_own_wallet_action
+        a, b = rand_addr("a").raw, rand_addr("b").raw
+        out = (msg(src=a, dst=b, value=10),)
+        self.assertFalse(is_own_wallet_action(tx(account=a, in_msg=msg(src=b, dst=a, value=1), out_msgs=out)))
+        m = _r(msg(src=b, dst=a, value=1), opcode=0x53133357)
+        self.assertTrue(is_own_wallet_action(tx(account=a, in_msg=m, out_msgs=out)))
+        self.assertFalse(is_own_wallet_action(tx(account=a, in_msg=_r(m, comment="hi"), out_msgs=out)))

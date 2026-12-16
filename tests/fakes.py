@@ -8,10 +8,12 @@ import os
 from dataclasses import replace
 from typing import Any
 
-from tonpay.config import Settings
-from tonpay.ton.address import Address
-from tonpay.ton.models import AccountState, ChainMsg, ChainTx
-from tonpay.ton.providers.base import ProviderError
+from tongrampayment.config import Settings
+from tongrampayment.payments.jetton import OP_TRANSFER_NOTIFICATION, build_notification_body
+from tongrampayment.ton.address import Address
+from tongrampayment.ton.cell import boc_to_base64
+from tongrampayment.ton.models import AccountState, ChainMsg, ChainTx
+from tongrampayment.ton.providers.base import ProviderError
 
 _counter = itertools.count(1)
 FAKE_MC_SEQNO = 123456
@@ -30,7 +32,10 @@ def h64(seed: str | None = None) -> str:
 def settings(**over: Any) -> Settings:
     base = dict(bot_token="123456789:" + "A" * 35, bot_id=123456789, database_url="postgresql://x",
                 master_key=base64.b64encode(b"k" * 32).decode(), master_key_id="k1",
-                admin_ids=frozenset({999}), mode="polling")
+                admin_ids=frozenset({999}), mode="polling",
+                # Scenario tests check the review path explicitly; the production default (v1.6.0) is True and is
+                # covered by the "automatic confirmation" tests, which opt in.
+                allow_comment_only_confirmation=False)
     base.update(over)
     return Settings(**base)  # type: ignore[arg-type]
 
@@ -79,6 +84,8 @@ class FakeChain:
         self.calls: list[str] = []
         self.public_keys: dict[str, bytes] = {}
         self.states: dict[str, AccountState] = {}
+        # (master_raw, owner_raw) -> jetton wallet raw: what the simulated master's get_wallet_address returns.
+        self.jetton_wallets: dict[tuple[str, str], str] = {}
 
     def _chk(self, op: str) -> None:
         self.calls.append(op)
@@ -123,6 +130,13 @@ class FakeChain:
             raise ProviderError("no key", retryable=False)
         return self.public_keys[account_raw]
 
+    async def jetton_wallet_address(self, master_raw: str, owner_raw: str) -> str:
+        self._chk("jetton_wallet")
+        key = (master_raw, owner_raw)
+        if key not in self.jetton_wallets:
+            raise ProviderError("simulated: jetton wallet unknown", retryable=True)
+        return self.jetton_wallets[key]
+
     async def aclose(self) -> None:
         return None
 
@@ -149,3 +163,17 @@ def widget_payment(chain: FakeChain, *, sender: str, recipient: str, value: int,
     if rtx:
         chain.add(rtx)
     return mh, stx, rtx
+
+
+def usdt_payment(chain: FakeChain, *, recipient: str, recipient_jetton_wallet: str, payer: str, amount: int,
+                 comment: str | None, from_wallet: str | None = None, final: bool = True,
+                 utime: int = 1_800_000_000, payload_in_ref: bool = True) -> ChainTx:
+    """SIMULATED USDT arrival: the recipient's TON wallet receives transfer_notification from ``from_wallet``
+    (defaults to the genuine jetton wallet). The TON value is only the forward amount."""
+    body = boc_to_base64(build_notification_body(amount=amount, sender_raw=payer, comment=comment,
+                                                 payload_in_ref=payload_in_ref))
+    src = from_wallet or recipient_jetton_wallet
+    m = ChainMsg(h64(), None, src, recipient, 1, False, False, None, OP_TRANSFER_NOTIFICATION, False, body)
+    t = tx(account=recipient, in_msg=m, final=final, utime=utime)
+    chain.add(t)
+    return t

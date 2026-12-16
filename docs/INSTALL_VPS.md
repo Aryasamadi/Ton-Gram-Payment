@@ -9,10 +9,14 @@
 
 ## نصب
 ```bash
-sudo mkdir -p /opt/tonpay-bot && sudo chown $USER /opt/tonpay-bot
-cd /opt/tonpay-bot && unzip ~/tonpay-bot-1.0.3.zip
+sudo mkdir -p /opt/ton-gram-payment && sudo chown "$USER" /opt/ton-gram-payment
+git clone https://github.com/Aryasamadi/TonGramPay.git /opt/ton-gram-payment
+cd /opt/ton-gram-payment
+chmod +x scripts/*.sh
 ./scripts/install.sh
 ```
+`./scripts/update.sh` نسخهٔ تازه را با `git pull` میگیرد؛ پس نصب از طریق `git clone` پیشنهاد میشود. اگر از فایل ZIP یک Release
+استفاده میکنید، آن را در همین پوشه باز کنید و همان دستورات `chmod` و `install.sh` را اجرا کنید.
 `install.sh` موارد زیر را انجام می‌دهد:
 - `.env` را با `MASTER_KEY`، `WEBHOOK_SECRET`، `POSTGRES_PASSWORD` و `BACKUP_PASSPHRASE` تصادفی و مجوز 600 می‌سازد.
 - Bot Token را به‌صورت مخفی می‌پرسد.
@@ -47,7 +51,7 @@ Restart Policy `unless-stopped` است، Log Rotation با json-file تنظیم 
 read-only و بدون Capability اجرا می‌شوند و کاربر داخل آن‌ها non-root (UID 10001) است.
 
 ## مهاجرت به VPS جدید
-1. روی سرور قدیم: `./scripts/backup.sh`. سپس فایل `backups/tonpay-*.dump.enc` و `.env` را با روشی امن (مثلاً `scp`) منتقل کنید.
+1. روی سرور قدیم: `./scripts/backup.sh`. سپس فایل `backups/tongrampayment-*.dump.enc` و `.env` را با روشی امن (مثلاً `scp`) منتقل کنید.
 2. روی سرور جدید: Docker را نصب کنید، Release را Unzip کنید، `.env` را با مجوز 600 کپی کنید و `mkdir backups` بزنید.
 3. `docker compose up -d db` و سپس `./scripts/restore.sh backups/<file>`.
 4. DNS دامنه را به IP جدید تغییر دهید. اگر از Webhook استفاده می‌کنید، `./scripts/start.sh` آدرس Webhook را دوباره تنظیم می‌کند.
@@ -77,3 +81,33 @@ read-only و بدون Capability اجرا می‌شوند و کاربر داخل
 | دیسک یا سرور از دست رفت | سرور جدید → Restore آخرین Backup (بخش مهاجرت). داده‌های پس از Backup: Worker حساب‌ها را از Cursor بازیابی‌شده دوباره اسکن می‌کند و تراکنش‌های روی زنجیره دوباره کشف می‌شوند؛ `sent_reports`ی که پس از Backup رسیده‌اند از دست رفته‌اند، پس آن پرداخت‌ها به‌صورت «فقط Comment / اثبات‌نشده» به بررسی دستی می‌روند. |
 | Master Key از دست رفت | Tokenهای Provider غیرقابل خواندن می‌شوند. Token جدید را از پنل وارد کنید. سایر داده‌ها سالم‌اند. |
 | BACKUP_PASSPHRASE از دست رفت | Backupهای قبلی غیرقابل بازیابی‌اند. فوراً Passphrase جدید بگذارید و Backup تازه بگیرید. |
+
+## تنظیم برای بار زیاد (از 1.4.0)
+| متغیر | پیشفرض | توضیح |
+|---|---|---|
+| `DB_POOL_MAX` | 10 | اتصالهای PostgreSQL برای هر پروسه (ربات و پردازشگر جدا). مجموع (ربات + پردازشگر) × این عدد باید زیر `max_connections` بماند. |
+| `RETENTION_DAYS` | 90 | دادههای عملیاتی قدیمیتر از این، روزی یک بار پاک میشوند؛ دادههای مالی هرگز. |
+
+- ربات در حالت Webhook حداکثر ۲۰ اتصال همزمان از تلگرام میپذیرد؛ هر Update فقط چند پرسوجوی سبک دارد (نوشتن کاربر فقط
+  هنگام تغییر پروفایل، تنظیم کانال در Cache).
+- اجرای چند پردازشگر (Worker) همزمان امن است: کارها و اعلانها با `FOR UPDATE SKIP LOCKED` برداشته میشوند و هیچ رسیدی دو
+  بار فرستاده نمیشود.
+
+
+
+## دسترسی شبکهٔ سرور (1.7.0)
+برای معادل دلاری و موجودی کیف پول، سرور باید به این نشانی‌ها وصل شود: `api.coingecko.com` و `tonapi.io` (نرخ دلار)،
+`toncenter.com` (موجودی TON و USDT روی TON)، `api.trongrid.io` (موجودی ترون). اگر در دسترس نباشند، ربات کار می‌کند ولی معادل دلاری
+یا موجودی را «—» نشان می‌دهد و لینک‌های دلاری سفارش نمی‌سازند (پیام روشن به پرداخت‌کننده).
+
+## به‌روزرسانی به 1.7.0
+`./scripts/backup.sh` و سپس `./scripts/update.sh`. مهاجرت‌های `0012` تا `0014` خودکار اجرا می‌شوند.
+
+## بهروزرسانی به 1.8.0
+`./scripts/backup.sh` و سپس `./scripts/update.sh`. مهاجرت `0015` خودکار اجرا میشود؛ اگر چند کاربر نام یکسان داشته باشند، نام قدیمیترین
+بدون تغییر میماند و بقیه یک پسوند عددی میگیرند (مثلاً `Aria-89245`).## بهروزرسانی
+`./scripts/update.sh`: ابتدا Backup میگیرد، سپس `git pull --ff-only`، ساخت Image و راهاندازی؛ Migrationها خودکار اجرا میشوند.
+اگر `git pull` شکست بخورد (تغییر محلی یا تاریخچهٔ جداشده)، بهروزرسانی متوقف میشود و نسخهٔ قدیمی دوباره ساخته نمیشود.
+
+**نسخهٔ 2.0.0 با نصبهای 1.x سازگار نیست** (نام پایگاه داده و قالب Backup عوض شده است). در پوشهٔ قدیمی `docker compose down -v`
+و سپس نصب تازه طبق بخش «نصب».

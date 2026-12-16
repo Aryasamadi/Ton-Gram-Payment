@@ -3,17 +3,39 @@ from __future__ import annotations
 
 import os
 
-TABLES = ["notifications", "jobs", "transactions", "sent_reports", "payment_events", "wallet_observations",
-          "payment_intents", "payment_links", "sign_challenges", "wallets", "user_states", "account_cursors",
-          "webhook_events", "system_settings", "system_events", "reconciliation_logs", "providers", "users"]
+TABLES = [
+    "history_hidden",
+    "broadcasts",
+    "pending_links",
+    "payment_messages",
+    "notifications",
+    "jobs",
+    "transactions",
+    "sent_reports",
+    "payment_events",
+    "wallet_observations",
+    "payment_intents",
+    "payment_links",
+    "sign_challenges",
+    "wallets",
+    "user_states",
+    "account_cursors",
+    "webhook_events",
+    "system_settings",
+    "system_events",
+    "reconciliation_logs",
+    "providers",
+    "support_tickets",
+    "users",
+]
 
 _migrated = False
 
 
 async def fresh_pg_store():
     global _migrated
-    from tonpay.db.migrate import migrate
-    from tonpay.store.pg import PgStore
+    from tongrampayment.db.migrate import migrate
+    from tongrampayment.store.pg import PgStore
 
     dsn = os.environ["TEST_DATABASE_URL"]
     if not _migrated:
@@ -31,15 +53,15 @@ class PgMixin:
         return store
 
     async def all_intents(self):
-        from tonpay.store.pg import _intent
+        from tongrampayment.store.pg import _intent
         return [_intent(r) for r in await self.store.pool.fetch("SELECT * FROM payment_intents")]
 
     async def all_notifs(self):
-        from tonpay.store.pg import _notif
+        from tongrampayment.store.pg import _notif
         return [_notif(r) for r in await self.store.pool.fetch("SELECT * FROM notifications")]
 
     async def all_jobs(self):
-        from tonpay.store.pg import _job
+        from tongrampayment.store.pg import _job
         return [_job(r) for r in await self.store.pool.fetch("SELECT * FROM jobs")]
 
     async def tx_count(self):

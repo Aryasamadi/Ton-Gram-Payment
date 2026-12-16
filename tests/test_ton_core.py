@@ -8,14 +8,14 @@ import unittest
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from tonpay.ton.address import Address, AddressError, parse_address, same_address, validate_user_address
-from tonpay.ton.cell import Cell, CellBuilder, CellError, boc_from_base64, boc_to_base64, decode_b64, serialize_boc
-from tonpay.ton.comment import build_comment_payload, normalize_comment, parse_comment_boc
-from tonpay.ton.models import hash_to_hex
-from tonpay.ton.signdata import (SignDataError, SignDataResult, build_signed_message, check_context, parse_sign_data,
+from tongrampayment.ton.address import Address, AddressError, parse_address, same_address, validate_user_address
+from tongrampayment.ton.cell import Cell, CellBuilder, CellError, boc_from_base64, boc_to_base64, decode_b64, serialize_boc
+from tongrampayment.ton.comment import build_comment_payload, normalize_comment, parse_comment_boc
+from tongrampayment.ton.models import hash_to_hex
+from tongrampayment.ton.signdata import (SignDataError, SignDataResult, build_signed_message, check_context, parse_sign_data,
                                  verify_signature)
-from tonpay.ton.stateinit import parse_state_init, state_init_matches
-from tonpay.ton.units import AmountError, format_ton, parse_ton_amount
+from tongrampayment.ton.stateinit import parse_state_init, state_init_matches
+from tongrampayment.ton.units import AmountError, format_ton, parse_ton_amount
 
 DOC_ADDR = "UQBSzBN6cnxDwDjn_IQXqgU8OJXUMcol9pxyL-yLkpKzYpKR"  # from docs.ton.org message-lookup example
 DOC_CELL = ("te6ccgEBAQEAVwAAqg+KfqVUbeTvKqB4h0AcnDgIAZucsOi6TLrfP6FcuPKEeTI6oB3fF/NBjyqtdov/KtutACCLqvfmyV9kH+P"
