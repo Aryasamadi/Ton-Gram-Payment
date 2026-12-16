@@ -1062,9 +1062,9 @@ T: dict[str, str] = {
      "<b>{p2} {p3}</b> به کیف پول شما واریز کرد.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ "
      "سفارشی وصل نیست؛ پس رسید پرداخت نیست.\n\n<b>به کیف پول:</b> <code>{p4}</code>\n<b>زمان:</b> "
      "{p5}"):
-        ("📥 <b>Direct transfer from user {p0}</b>\nUser <b>{p0}</b> sent <b>{p2} {p3}</b> to your wallet "
-         "from wallet <code>{p1}</code>.\nThis transfer was not made through a bot payment link and is "
-         "not linked to any order, so it is not a payment receipt.\n\n<b>To wallet:</b> "
+        ("📥 <b>Direct transfer from user {p0}</b>\nUser <b>{p0}</b>, using wallet <code>{p1}</code>, "
+         "sent <b>{p2} {p3}</b> to your wallet.\nThis transfer was not made through a bot payment link "
+         "and is not linked to any order, so it is not a payment receipt.\n\n<b>To wallet:</b> "
          "<code>{p4}</code>\n<b>Time:</b> {p5}"),
     ("📥 <b>واریز مستقیم به کیف پول شما</b>\nمبلغ <b>{p0} {p1}</b> از کیف پول <code>{p2}</code> به "
      "کیف پول شما رسید.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ سفارشی وصل نیست. فرستنده "
