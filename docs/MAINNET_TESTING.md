@@ -34,7 +34,7 @@ GitHub Actions جای تعامل واقعی با Telegram Client و کیف پو�
 معنای عددی فیلد `finality` در Toncenter v3 مستند نشده است. سیستم بدون آن هم ایمن کار می‌کند: تراکنش فقط وقتی نهایی
 حساب می‌شود که در یک بلوک Masterchain باشد و همان Indexer دست‌کم `FINALITY_MC_MARGIN` بلوک Masterchain بعد از آن را هم
 ثبت کرده باشد. برای سخت‌گیری بیشتر، مقدار عددی را از دادهٔ واقعی کالیبره کنید:
-1. Workflow *Provider integration* (یا `python -m tonpay provider-smoke --account <آدرس گیرنده>`) را اجرا کنید.
+1. Workflow *Provider integration* (یا `python -m tongrampayment provider-smoke --account <آدرس گیرنده>`) را اجرا کنید.
 2. در خروجی، برای تراکنش‌های قدیمی (چند دقیقه پیش) مقدار `finality_int` را ببینید؛ باید برای همه یکسان باشد.
 3. همان مقدار را در `TONCENTER_FINALIZED_VALUE` قرار دهید و سرویس را Restart کنید. اگر مقادیر یکسان نبودند، آن را خالی بگذارید
    و `FINALITY_MC_MARGIN` را به 2 یا 3 افزایش دهید.
