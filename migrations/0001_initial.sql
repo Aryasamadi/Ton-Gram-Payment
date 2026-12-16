@@ -1,5 +1,5 @@
--- TonPay Bot schema v1. Money amounts are NUMERIC(40,0) nanoton; never floating point.
--- Statuses are constrained with CHECKs that mirror src/tonpay/payments/states.py.
+-- Ton Gram Payment schema v1. Money amounts are NUMERIC(40,0) nanoton; never floating point.
+-- Statuses are constrained with CHECKs that mirror src/tongrampayment/payments/states.py.
 
 CREATE TABLE users (
     telegram_id      BIGINT PRIMARY KEY,

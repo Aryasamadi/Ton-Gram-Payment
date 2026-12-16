@@ -1,15 +1,16 @@
-# TonPay Bot stack: PostgreSQL + one-shot migrations + bot + monitor worker (+ optional Caddy for HTTPS).
+# Ton Gram Payment stack: PostgreSQL + one-shot migrations + bot + monitor worker (+ optional Caddy for HTTPS).
 # All secrets come from .env (never committed). Start: ./scripts/start.sh
+name: ton-gram-payment
 x-logging: &logging
   driver: json-file
   options: { max-size: "20m", max-file: "5" }   # log rotation
 
 x-app: &app
-  image: ${TONPAY_IMAGE:-tonpay-bot:local}
+  image: ${APP_IMAGE:-ton-gram-payment:local}
   build: .
   env_file: .env
   environment:
-    DATABASE_URL: postgresql://tonpay:${POSTGRES_PASSWORD}@db:5432/tonpay
+    DATABASE_URL: postgresql://tongrampayment:${POSTGRES_PASSWORD}@db:5432/tongrampayment
   restart: unless-stopped
   logging: *logging
   read_only: true
@@ -21,12 +22,12 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: tonpay
-      POSTGRES_USER: tonpay
+      POSTGRES_DB: tongrampayment
+      POSTGRES_USER: tongrampayment
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tonpay -d tonpay"]
+      test: ["CMD-SHELL", "pg_isready -U tongrampayment -d tongrampayment"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -48,7 +49,7 @@ services:
     ports: ["127.0.0.1:${LISTEN_PORT:-8080}:8080"]
     volumes: [./backups:/backups]
     healthcheck:
-      test: ["CMD", "python", "-m", "tonpay", "healthcheck", "bot"]
+      test: ["CMD", "python", "-m", "tongrampayment", "healthcheck", "bot"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -61,7 +62,7 @@ services:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
     healthcheck:
-      test: ["CMD", "python", "-m", "tonpay", "healthcheck", "worker"]
+      test: ["CMD", "python", "-m", "tongrampayment", "healthcheck", "worker"]
       interval: 30s
       timeout: 10s
       retries: 3

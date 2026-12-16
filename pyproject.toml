@@ -3,9 +3,11 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "tonpay-bot"
-version = "1.0.2"
-description = "Telegram bot for identifying and verifying TON payments with Telegram widgets"
+name = "ton-gram-payment"
+version = "2.0.0"
+description = "Ton Gram Payment: Telegram bot for identity-verified crypto payments (TON, TRON)"
+readme = "README.md"
+license = {text = "MIT"}
 requires-python = ">=3.11"
 dependencies = [
   "httpx>=0.27,<0.29",
@@ -27,7 +29,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B", "S", "UP", "ASYNC"]
-ignore = ["S101", "B008", "UP007", "UP035", "UP037", "UP038", "S608", "E731", "B904", "ASYNC230", "S110", "S603", "S607", "S104"]
+ignore = ["S101", "B008", "UP007", "UP035", "UP037", "S608", "E731", "B904", "ASYNC230", "S110", "S603", "S607", "S104"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "B"]
@@ -37,11 +39,11 @@ python_version = "3.11"
 ignore_missing_imports = true
 warn_unused_ignores = false
 check_untyped_defs = false
-files = ["src/tonpay"]
+files = ["src/tongrampayment"]
 
 [tool.bandit]
 exclude_dirs = ["tests"]
 skips = ["B101", "B608"]
 
 [tool.coverage.run]
-source = ["src/tonpay"]
+source = ["src/tongrampayment"]
