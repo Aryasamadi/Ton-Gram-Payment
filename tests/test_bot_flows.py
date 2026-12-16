@@ -8,22 +8,22 @@ import json
 from dataclasses import replace
 import unittest
 
-from tonpay.webhook import make_webhook_app
-from tonpay.bot.admin import AdminPanel
-from tonpay.assets import get_asset
-from tonpay.bot.handlers import MAX_UPDATE_ATTEMPTS, BotHandlers
-from tonpay.payments.engine import PaymentEngine
-from tonpay.payments.states import PaymentStatus as S
-from tonpay.security.crypto import SecretBox, generate_master_key
-from tonpay.services.notifier import Notifier
-from tonpay.services.wallet_verify import WalletVerifier
-from tonpay.store.memory import MemoryStore
-from tonpay.store.models import Cursor, Notification
-from tonpay.telegram.client import TelegramError
-from tonpay.ton.models import AccountState
-from tonpay.ton.units import format_ton
-from tonpay.ton.providers.base import ProviderHandle, ProviderPool
-from tonpay.ton.signdata import SignDataResult, build_signed_message
+from tongrampayment.webhook import make_webhook_app
+from tongrampayment.bot.admin import AdminPanel
+from tongrampayment.assets import get_asset
+from tongrampayment.bot.handlers import MAX_UPDATE_ATTEMPTS, BotHandlers
+from tongrampayment.payments.engine import PaymentEngine
+from tongrampayment.payments.states import PaymentStatus as S
+from tongrampayment.security.crypto import SecretBox, generate_master_key
+from tongrampayment.services.notifier import Notifier
+from tongrampayment.services.wallet_verify import WalletVerifier
+from tongrampayment.store.memory import MemoryStore
+from tongrampayment.store.models import Cursor, Notification
+from tongrampayment.telegram.client import TelegramError
+from tongrampayment.ton.models import AccountState
+from tongrampayment.ton.units import format_ton
+from tongrampayment.ton.providers.base import ProviderHandle, ProviderPool
+from tongrampayment.ton.signdata import SignDataResult, build_signed_message
 from tests.fakes import Clock, FakeChain, h64, msg, rand_addr, settings, tx, widget_payment
 from tests.test_ton_core import make_wallet
 
@@ -94,7 +94,7 @@ class FakeApi:
         return {"status": self.members.get((chat_id, user_id), "left"), "user": {"id": user_id}}
 
     async def get_me(self):
-        return {"id": 123456789, "username": "TonPayTestBot"}
+        return {"id": 123456789, "username": "TonGramPaymentTestBot"}
 
     def last_text(self) -> str:
         return self.sent[-1][1] if self.sent else ""
@@ -109,11 +109,11 @@ class Base(unittest.IsolatedAsyncioTestCase):
         self.clock = Clock()
         self.chain = FakeChain()
         self.pool = ProviderPool([ProviderHandle(self.chain, rps=1000)], sleep=_nosleep, retries_per_provider=0)
-        self.s = settings(bot_username="TonPayTestBot", admin_ids=frozenset({999}))
+        self.s = settings(bot_username="TonGramPaymentTestBot", admin_ids=frozenset({999}))
         self.store = MemoryStore(self.clock)
         self.api = FakeApi()
         self.engine = PaymentEngine(self.store, self.pool, self.s, clock=self.clock)
-        self.verifier = WalletVerifier(self.store, self.pool, self.s, clock=self.clock, bot_username="TonPayTestBot")
+        self.verifier = WalletVerifier(self.store, self.pool, self.s, clock=self.clock, bot_username="TonGramPaymentTestBot")
         self.box = SecretBox(generate_master_key())
         self.admin = AdminPanel(self.api, self.store, self.engine, self.s, self.box, clock=self.clock)
         self.bot = BotHandlers(self.api, self.store, self.engine, self.verifier, self.s, self.admin, clock=self.clock)
@@ -177,7 +177,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
 class PaymentFlowTests(Base):
     async def test_full_widget_payment_with_receipts(self):
         addr, link = await self.make_receiver()
-        self.assertIn(f"https://t.me/TonPayTestBot?start={link.code}", self.api.last_text())
+        self.assertIn(f"https://t.me/TonGramPaymentTestBot?start={link.code}", self.api.last_text())
         await self.text(1, f"/start {link.code}", username="payer")
         await self.cb(1, f"pay:go:{link.id}")
         w = self.api.widgets[-1]
@@ -268,7 +268,7 @@ class PaymentFlowTests(Base):
 
     async def test_invalid_amount_and_address(self):
         _, link = await self.make_receiver()
-        s2 = settings(bot_username="TonPayTestBot")
+        s2 = settings(bot_username="TonGramPaymentTestBot")
         self.assertTrue(s2.require_verified_recipient)
         await self.store.set_link_status(link.id, None, "active")
         await self.text(1, "/wallets")
@@ -382,7 +382,7 @@ class SupportTicketTests(Base):
         self.assertEqual((await self.store.get_user_state(82))[0], "await_ticket")  # a closed ticket frees the user
 
     async def test_man_is_a_menu_command(self):
-        from tonpay.app import COMMANDS
+        from tongrampayment.app import COMMANDS
         self.assertIn("man", [c for c, _ in COMMANDS])
 
 
@@ -639,7 +639,7 @@ class MicroPayVerifyTests(Base):
     async def test_fallback_provider_completes_verification_when_primary_is_down(self):
         """v1.3.3 field bug: Toncenter fails; the second (no-finality) provider must be used and the wallet
         verified, but only once the transaction is old enough to be final by time."""
-        from tonpay.services.micropay import FALLBACK_FINAL_AGE
+        from tongrampayment.services.micropay import FALLBACK_FINAL_AGE
         addr, w, ch = await self._setup()
         t = self._send(addr, ch.amount_nano, final=False)  # TonAPI-style record: no masterchain seqno
         self.chain.down = True  # primary (finality-capable) provider is down
@@ -671,7 +671,7 @@ class MicroPayVerifyTests(Base):
     async def test_bot_reload_switches_micropay_to_the_new_pool(self):
         """Regression: after a provider reload the verifier kept the old, closed pool forever."""
         import inspect
-        from tonpay import app
+        from tongrampayment import app
         src = inspect.getsource(app)
         self.assertIn("handlers.micropay.pool = new_pool", src)
 
@@ -764,7 +764,7 @@ class UxRedesignTests(Base):
         await self.text(43, "/help")
         body = self.api.last_text()
         self.assertIn("امکانات", body)
-        self.assertIn("CrypTon Manage", body)
+        self.assertIn("Ton Gram Payment", body)
         self.assertLess(len(body.encode("utf-16-le")) // 2, 4096)
         self.assertNotIn("m:help", json.dumps([m for _, _, m in self.api.sent]))
 
@@ -826,7 +826,7 @@ class UxRedesignTests(Base):
 
     async def test_signin_and_status_commands_are_gone(self):
         """v1.3.2: /signin and /status were removed; the name changes from the profile page."""
-        from tonpay.app import COMMANDS
+        from tongrampayment.app import COMMANDS
         self.assertNotIn("signin", [c for c, _ in COMMANDS])
         self.assertNotIn("status", [c for c, _ in COMMANDS])
         await self.onboard(48, "Nima")
@@ -1079,7 +1079,7 @@ class OneMessagePerPaymentTests(Base):
         await self.store.add_notifications(it.id, [("payer_receipt", 1), ("recipient_receipt", 2),
                                                    ("payer_notice", 1), ("recipient_notice", 2)])
         n0 = len(self.api.sent)
-        with self.assertLogs("tonpay.services.notifier", level="INFO") as logs:
+        with self.assertLogs("tongrampayment.services.notifier", level="INFO") as logs:
             await Notifier(self.api, self.store, self.s, clock=self.clock).run_once()
         sent = [(c, x) for c, x, _ in self.api.sent[n0:]]
         self.assertEqual(sorted(c for c, _ in sent), [1, 2])
@@ -1096,7 +1096,7 @@ class OneMessagePerPaymentTests(Base):
         self.assertEqual(self.api.sent[n0:], [])
 
     async def test_anonymous_message_is_short_and_says_not_a_receipt(self):
-        from tonpay.bot import texts as TT
+        from tongrampayment.bot import texts as TT
         it = await self._order()
         x = replace(it, status="anonymous", received_nano=TON, sender_address_raw=rand_addr("third").raw)
         body = TT.payment_message(x, for_recipient=True, payer=None)
@@ -1182,7 +1182,7 @@ class StaleLinkTests(Base):
         self.assertIn("گزارش امروز", self._last())  # v1.8.0: the main menu with its small report
 
     async def test_start_is_logged_with_what_arrived(self):
-        with self.assertLogs("tonpay.bot.handlers", level="INFO") as logs:
+        with self.assertLogs("tongrampayment.bot.handlers", level="INFO") as logs:
             await self.text(1, f"/start {self.OLD}")
         self.assertTrue(any("start received" in r for r in logs.output))
         self.assertTrue(any("payment link not found" in r for r in logs.output))
@@ -1207,7 +1207,7 @@ class ClearStatusMessageTests(Base):
     """v1.8.0: every status reads plainly: no internal reason codes, no "identity unknown" next to a known name."""
 
     async def test_expired_order_is_plain_and_has_no_internal_text(self):
-        from tonpay.bot import texts as TT
+        from tongrampayment.bot import texts as TT
         _, link = await self.make_receiver()
         await self.text(1, f"/start {link.code}")
         await self.cb(1, f"pay:go:{link.id}")
