@@ -9,10 +9,14 @@
 
 ## نصب
 ```bash
-sudo mkdir -p /opt/ton-gram-payment && sudo chown $USER /opt/ton-gram-payment
-cd /opt/ton-gram-payment && unzip ~/ton-gram-payment-1.4.0.zip
+sudo mkdir -p /opt/ton-gram-payment && sudo chown "$USER" /opt/ton-gram-payment
+git clone https://github.com/Aryasamadi/TonGramPay.git /opt/ton-gram-payment
+cd /opt/ton-gram-payment
+chmod +x scripts/*.sh
 ./scripts/install.sh
 ```
+`./scripts/update.sh` نسخهٔ تازه را با `git pull` میگیرد؛ پس نصب از طریق `git clone` پیشنهاد میشود. اگر از فایل ZIP یک Release
+استفاده میکنید، آن را در همین پوشه باز کنید و همان دستورات `chmod` و `install.sh` را اجرا کنید.
 `install.sh` موارد زیر را انجام می‌دهد:
 - `.env` را با `MASTER_KEY`، `WEBHOOK_SECRET`، `POSTGRES_PASSWORD` و `BACKUP_PASSPHRASE` تصادفی و مجوز 600 می‌سازد.
 - Bot Token را به‌صورت مخفی می‌پرسد.
@@ -101,4 +105,9 @@ read-only و بدون Capability اجرا می‌شوند و کاربر داخل
 
 ## بهروزرسانی به 1.8.0
 `./scripts/backup.sh` و سپس `./scripts/update.sh`. مهاجرت `0015` خودکار اجرا میشود؛ اگر چند کاربر نام یکسان داشته باشند، نام قدیمیترین
-بدون تغییر میماند و بقیه یک پسوند عددی میگیرند (مثلاً `Aria-89245`).
+بدون تغییر میماند و بقیه یک پسوند عددی میگیرند (مثلاً `Aria-89245`).## بهروزرسانی
+`./scripts/update.sh`: ابتدا Backup میگیرد، سپس `git pull --ff-only`، ساخت Image و راهاندازی؛ Migrationها خودکار اجرا میشوند.
+اگر `git pull` شکست بخورد (تغییر محلی یا تاریخچهٔ جداشده)، بهروزرسانی متوقف میشود و نسخهٔ قدیمی دوباره ساخته نمیشود.
+
+**نسخهٔ 2.0.0 با نصبهای 1.x سازگار نیست** (نام پایگاه داده و قالب Backup عوض شده است). در پوشهٔ قدیمی `docker compose down -v`
+و سپس نصب تازه طبق بخش «نصب».
