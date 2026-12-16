@@ -603,10 +603,7 @@ _WHY = {
 def payment_message(it: Intent, *, for_recipient: bool, payer: User | None) -> str:
     """v1.6.0: the short message a side receives for a payment outcome. «Details» opens the full one."""
     if it.status == "anonymous":
-        return tr("📥 <b>پولی به آدرس شما رسید که به هیچ سفارشی وصل نیست.</b>\nفرستنده معلوم نیست و این رسید پرداخت "
-                  "نیست.\n\n<b>مبلغ:</b> {p0} {p1}\n<b>از کیف پول:</b> <code>{p2}</code>\n<b>زمان:</b> {p3}",
-                  p0=amt(it.received_nano, it.asset), p1=unit(it.asset) + usd_suffix(it, it.received_nano),
-                  p2=e(friendly(it.sender_address_raw, bounceable=False)), p3=ts(it.chain_time))
+        return direct_deposit_message(it)
     lines = [tr(_HEAD.get(it.status, N_("ℹ️ <b>وضعیت پرداخت تغییر کرد</b>")))]
     if it.status in _WHY:
         lines.append(tr(_WHY[it.status]))
@@ -620,6 +617,28 @@ def payment_message(it: Intent, *, for_recipient: bool, payer: User | None) -> s
     shown = it.received_nano if it.received_nano is not None else it.amount_nano
     lines.append(tr("<b>مبلغ:</b> {p0} {p1}", p0=amt(shown, it.asset), p1=unit(it.asset)) + usd_suffix(it, shown))
     return "\n".join(lines)
+
+
+def direct_deposit_message(it: Intent) -> str:
+    """v2.0.0: money sent straight to the recipient's address, not through a payment link or order.
+
+    The sender is named only when the record carries a bot user who verified control of the sending wallet
+    (see ``PaymentEngine.record_no_order``); otherwise the sender stays unknown. Never a payment receipt."""
+    amount = amt(it.received_nano, it.asset)
+    asset = unit(it.asset) + usd_suffix(it, it.received_nano)
+    sender = e(friendly(it.sender_address_raw, bounceable=False))
+    to = e(friendly(it.recipient_address_raw, bounceable=False))
+    if it.payer_user_id and it.payer_name_snapshot:
+        return tr("📥 <b>واریز مستقیم از کاربر {p0}</b>\nکاربر <b>{p0}</b> با کیف پول <code>{p1}</code> مبلغ "
+                  "<b>{p2} {p3}</b> به کیف پول شما واریز کرد.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ "
+                  "سفارشی وصل نیست؛ پس رسید پرداخت نیست.\n\n<b>به کیف پول:</b> <code>{p4}</code>\n<b>زمان:</b> "
+                  "{p5}",
+                  p0=e(it.payer_name_snapshot), p1=sender, p2=amount, p3=asset, p4=to, p5=ts(it.chain_time))
+    return tr("📥 <b>واریز مستقیم به کیف پول شما</b>\nمبلغ <b>{p0} {p1}</b> از کیف پول <code>{p2}</code> به "
+              "کیف پول شما رسید.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ سفارشی وصل نیست. فرستنده "
+              "عضو ربات نیست یا این کیف پول را در ربات تأیید نکرده است؛ پس فرستنده معلوم نیست و این رسید "
+              "پرداخت نیست.\n\n<b>به کیف پول:</b> <code>{p3}</code>\n<b>زمان:</b> {p4}",
+              p0=amount, p1=asset, p2=sender, p3=to, p4=ts(it.chain_time))
 
 
 def usd_suffix(it: Intent, units: int | None) -> str:

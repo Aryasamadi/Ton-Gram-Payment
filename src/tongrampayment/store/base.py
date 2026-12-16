@@ -262,8 +262,15 @@ class Store(ABC):
 
     @abstractmethod
     async def record_unsolicited(self, tx: ChainTx, recipient_user_id: int | None, reason: str,
-                                 admin_ids: frozenset[int], alert: bool, now: float) -> ApplyResult | None:
-        """Record an incoming transfer that matches no order as an ANONYMOUS payment (idempotent)."""
+                                 admin_ids: frozenset[int], alert: bool, now: float, *,
+                                 sender_user_id: int | None = None,
+                                 sender_name: str | None = None,
+                                 recipient_name: str | None = None) -> ApplyResult | None:
+        """Record an incoming transfer that matches no order (status ``anonymous``: "no order"; idempotent).
+
+        v2.0.0: ``sender_user_id`` is the bot user who verified control of the sending wallet. The record then
+        names that user as the payer (identity ``wallet_verified``) so the recipient is told who sent it; it is
+        still not a payment of any order or link."""
 
     @abstractmethod
     async def get_cursor(self, account_raw: str) -> Cursor | None: ...

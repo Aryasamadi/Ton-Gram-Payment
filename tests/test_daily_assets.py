@@ -78,3 +78,25 @@ class ProfileAssetsTests(Base):
         self.assertIn("3 TON", body)
         self.assertIn("$6.00", body)
         self.assertIn("USDT", body)
+
+    async def test_profile_does_not_wait_for_a_hanging_balance_source(self):
+        """v2.0.0: a balance source that never answers must not hold «My profile»; it shows «—» in time."""
+        import asyncio
+        import time as _time
+
+        class HangingBalances:
+            async def wallet(self, chain, address):
+                await asyncio.sleep(3600)
+
+        await self.onboard(2, "Shop")
+        from tests.fakes import rand_addr
+        a = rand_addr("hang")
+        await self.store.add_wallet(2, a.raw, a.friendly(bounceable=False), label=None, status="verified",
+                                    method="sign_data", public_key_hex="00" * 32)
+        self.bot.balances = HangingBalances()
+        self.bot.BALANCE_BUDGET_SECONDS = 0.05
+        self.engine.prices = FakePrices()
+        t0 = _time.monotonic()
+        await self.cb(2, "u:me")
+        self.assertLess(_time.monotonic() - t0, 2)
+        self.assertIn("—", self.api.last_text())

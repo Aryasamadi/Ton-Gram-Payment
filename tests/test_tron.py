@@ -177,6 +177,19 @@ class TronPaymentTests(TronBase):
         await self.engine.scan_account(addr)
         self.assertEqual((await self.store.get_intent(it.id)).status, "confirmed")
 
+    async def test_trx_direct_transfer_from_verified_bot_user_names_the_sender(self):
+        """v2.0.0: no order, no memo, sender wallet verified by a bot user: the recipient is told who sent it."""
+        addr, link = await self.tron_receiver()
+        w = await self.verified_payer_wallet()
+        self.tron.trx(w, addr, 7 * TRX)
+        await self.engine.scan_account(addr)
+        rec = [x for x in self.store.intents.values() if x.status == "anonymous"]
+        self.assertEqual(len(rec), 1)
+        self.assertEqual((rec[0].payer_user_id, rec[0].payer_name_snapshot, rec[0].asset), (1, "Payer1", "TRX"))
+        body = T.payment_message(rec[0], for_recipient=True, payer=None)
+        self.assertIn("Payer1", body)
+        self.assertIn("از لینک پرداخت ربات انجام نشده", body)
+
     async def test_usdt_underpaid_then_duplicate(self):
         addr, link = await self.tron_receiver(asset="USDT_TRON", amount="10")
         w = await self.verified_payer_wallet()
