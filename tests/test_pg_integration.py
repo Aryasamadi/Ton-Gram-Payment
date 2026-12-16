@@ -19,7 +19,7 @@ class PgConstraintTests(unittest.IsolatedAsyncioTestCase):
         await self.store.upsert_user(2, "b", "B", None)
 
     async def _intent(self, status="created"):
-        from tonpay.store.models import Intent
+        from tongrampayment.store.models import Intent
         code = "TP" + uuid.uuid4().hex[:10].upper()
         return await self.store.create_intent(Intent("", code, code, 2, "0:" + "1" * 64, 10 ** 9, status,
                                                      payer_user_id=1, expires_at=2e9), actor="test")
@@ -135,7 +135,7 @@ class PgConstraintTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(j.created_at, 1_800_000_000.0)
 
     async def test_one_open_intent_per_link_under_race(self):
-        from tonpay.store.models import Intent, PaymentLink
+        from tongrampayment.store.models import Intent, PaymentLink
         w = await self.store.add_wallet(2, "0:" + "3" * 64, "x", label=None, status="unverified", method="manual")
         link = await self.store.create_link(PaymentLink(0, "PAY_" + uuid.uuid4().hex[:16].upper(), 2, w.id, w.address_raw))
 
@@ -147,7 +147,7 @@ class PgConstraintTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len({r.id for r in res}), 1)
 
     async def test_micropay_challenge_one_open_per_address_and_verify(self):
-        from tonpay.store.models import Challenge
+        from tongrampayment.store.models import Challenge
         addr = "0:" + "4" * 64
         now = 1_800_000_000.0
         mk = lambda cid, uid: Challenge(cid, uid, "micro_payment", "p", "-239", now, now + 1800,  # noqa: E731
@@ -166,6 +166,6 @@ class PgConstraintTests(unittest.IsolatedAsyncioTestCase):
                                                                            method="micro_payment"))
 
     async def test_migrations_idempotent(self):
-        from tonpay.db.migrate import migrate
+        from tongrampayment.db.migrate import migrate
         self.assertEqual(await migrate(PG), [])
         self.assertEqual(await migrate(PG, check_only=True), [])
