@@ -1058,10 +1058,23 @@ T: dict[str, str] = {
         "The destination wallet sent the money back.",
     "تراکنش روی بلاکچین ناموفق بود.":
         "The transaction failed on the blockchain.",
-    ("📥 <b>پولی به آدرس شما رسید که به هیچ سفارشی وصل نیست.</b>\nفرستنده معلوم نیست و این رسید پرداخت نیست.\n\n<b>مبلغ:</b> {p0} "
-     "{p1}\n<b>از کیف پول:</b> <code>{p2}</code>\n<b>زمان:</b> {p3}"):
-        ("📥 <b>Money arrived at your address that is not linked to any order.</b>\nThe sender is unknown and this is not a payment "
-         "receipt.\n\n<b>Amount:</b> {p0} {p1}\n<b>From wallet:</b> <code>{p2}</code>\n<b>Time:</b> {p3}"),
+    ("📥 <b>واریز مستقیم از کاربر {p0}</b>\nکاربر <b>{p0}</b> با کیف پول <code>{p1}</code> مبلغ "
+     "<b>{p2} {p3}</b> به کیف پول شما واریز کرد.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ "
+     "سفارشی وصل نیست؛ پس رسید پرداخت نیست.\n\n<b>به کیف پول:</b> <code>{p4}</code>\n<b>زمان:</b> "
+     "{p5}"):
+        ("📥 <b>Direct transfer from user {p0}</b>\nUser <b>{p0}</b> sent <b>{p2} {p3}</b> to your wallet "
+         "from wallet <code>{p1}</code>.\nThis transfer was not made through a bot payment link and is "
+         "not linked to any order, so it is not a payment receipt.\n\n<b>To wallet:</b> "
+         "<code>{p4}</code>\n<b>Time:</b> {p5}"),
+    ("📥 <b>واریز مستقیم به کیف پول شما</b>\nمبلغ <b>{p0} {p1}</b> از کیف پول <code>{p2}</code> به "
+     "کیف پول شما رسید.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ سفارشی وصل نیست. فرستنده "
+     "عضو ربات نیست یا این کیف پول را در ربات تأیید نکرده است؛ پس فرستنده معلوم نیست و این رسید "
+     "پرداخت نیست.\n\n<b>به کیف پول:</b> <code>{p3}</code>\n<b>زمان:</b> {p4}"):
+        ("📥 <b>Direct transfer to your wallet</b>\n<b>{p0} {p1}</b> arrived at your wallet from wallet "
+         "<code>{p2}</code>.\nThis transfer was not made through a bot payment link and is not linked to "
+         "any order. The sender is not a bot user or has not verified this wallet in the bot, so the "
+         "sender is unknown and this is not a payment receipt.\n\n<b>To wallet:</b> "
+         "<code>{p3}</code>\n<b>Time:</b> {p4}"),
     "ℹ️ <b>وضعیت پرداخت تغییر کرد</b>":
         "ℹ️ <b>Payment status changed</b>",
     ("⛔️ <b>این لینک پرداخت معتبر یا فعال نیست.</b>\n\nممکن است لینک قدیمی باشد، حذف یا غیرفعال شده باشد، یا کامل کپی نشده باشد. از "
