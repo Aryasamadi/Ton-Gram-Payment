@@ -18,7 +18,7 @@ jobs:
     name: Static analysis (ruff, bandit, mypy advisory, shellcheck)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements-dev.txt
@@ -40,7 +40,7 @@ jobs:
       matrix:
         python: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: "${{ matrix.python }}", cache: pip }
       - run: pip install -r requirements-dev.txt
@@ -51,7 +51,7 @@ jobs:
           coverage run -m unittest discover -s tests -t . -v 2>&1 | tee unit.log
           coverage report -m | tail -n 40
           coverage xml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: unit-report-py${{ matrix.python }}
@@ -62,34 +62,35 @@ jobs:
   integration:
     name: Integration (real PostgreSQL 16, migrations, SIMULATED chain)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: tonpay
-          POSTGRES_PASSWORD: tonpay-ci-only
-          POSTGRES_DB: tonpay_test
+          POSTGRES_USER: tongrampayment
+          POSTGRES_PASSWORD: tongrampayment-ci-only
+          POSTGRES_DB: tongrampayment_test
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U tonpay" --health-interval 5s --health-timeout 5s --health-retries 20
+          --health-cmd "pg_isready -U tongrampayment" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       PYTHONPATH: src
-      DATABASE_URL: postgresql://tonpay:tonpay-ci-only@localhost:5432/tonpay_test
-      TEST_DATABASE_URL: postgresql://tonpay:tonpay-ci-only@localhost:5432/tonpay_test
+      DATABASE_URL: postgresql://tongrampayment:tongrampayment-ci-only@localhost:5432/tongrampayment_test
+      TEST_DATABASE_URL: postgresql://tongrampayment:tongrampayment-ci-only@localhost:5432/tongrampayment_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements-dev.txt
       - name: Apply migrations
-        run: python -m tonpay migrate
+        run: python -m tongrampayment migrate
       - name: Migrations are complete and unchanged
-        run: python -m tonpay migrate --check
+        run: python -m tongrampayment migrate --check
       - name: Engine scenarios on PostgreSQL + constraint/concurrency tests
         run: |
           set -o pipefail
           python -m unittest discover -s tests -t . -v 2>&1 | tee integration.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: integration-report, path: integration.log }
 
@@ -97,7 +98,7 @@ jobs:
     name: Dependency vulnerabilities
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install pip-audit
@@ -109,12 +110,12 @@ jobs:
     name: Docker image build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t tonpay-bot:ci .
+      - uses: actions/checkout@v7
+      - run: docker build -t ton-gram-payment:ci .
       - name: Smoke (CLI works, image runs as non-root)
         run: |
-          docker run --rm tonpay-bot:ci gen-secrets > /dev/null
-          test "$(docker run --rm --entrypoint id tonpay-bot:ci -u)" = "10001"
+          docker run --rm ton-gram-payment:ci gen-secrets > /dev/null
+          test "$(docker run --rm --entrypoint id ton-gram-payment:ci -u)" = "10001"
       - name: Compose file is valid
         run: cp .env.example .env && sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=x/' .env && docker compose config -q
 
@@ -123,7 +124,7 @@ jobs:
     needs: [static, unit, integration, dependencies, docker]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: ./scripts/release_zip.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: tonpay-bot-zip, path: "dist/*" }
+      - uses: actions/checkout@v7
+      - run: chmod +x scripts/*.sh && ./scripts/release_zip.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: ton-gram-payment-zip, path: "dist/*" }
