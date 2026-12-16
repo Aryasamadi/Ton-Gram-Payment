@@ -17,4 +17,4 @@
 | رسید به دریافت‌کننده نرسید | ربات را بلاک کرده یا Start نکرده است | پنل ⚙️ → 📨 اعلان ناموفق؛ از کاربر بخواهید `/start` بزند |
 | Worker در پنل قرمز است | Container Worker متوقف است | `docker compose ps`، `./scripts/logs.sh worker` |
 | `migration … checksum mismatch` | فایل Migration قبلی ویرایش شده است | هرگز فایل اعمال‌شده را ویرایش نکنید؛ تغییر را در Migration جدید بنویسید |
-| `backup … authentication failed` | Passphrase اشتباه یا فایل خراب | `python -m tonpay backup verify FILE` |
+| `backup … authentication failed` | Passphrase اشتباه یا فایل خراب | `python -m tongrampayment backup verify FILE` |
