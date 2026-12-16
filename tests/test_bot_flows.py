@@ -1098,12 +1098,43 @@ class OneMessagePerPaymentTests(Base):
     async def test_anonymous_message_is_short_and_says_not_a_receipt(self):
         from tongrampayment.bot import texts as TT
         it = await self._order()
-        x = replace(it, status="anonymous", received_nano=TON, sender_address_raw=rand_addr("third").raw)
+        x = replace(it, status="anonymous", received_nano=TON, sender_address_raw=rand_addr("third").raw,
+                    payer_user_id=None, payer_name_snapshot=None, payer_identity="anonymous")
         body = TT.payment_message(x, for_recipient=True, payer=None)
         self.assertTrue(body.startswith("📥"))
         self.assertIn("به هیچ سفارشی وصل نیست", body)
         self.assertIn("رسید پرداخت نیست", body)
+        self.assertIn("فرستنده معلوم نیست", body)
+        self.assertIn("از لینک پرداخت ربات انجام نشده", body)
         self.assertNotIn("Telegram ID", body)
+
+    async def test_direct_transfer_message_names_known_sender_in_every_language(self):
+        """v2.0.0: both sides are bot users and the sender's wallet is verified: say who sent it and that it was not
+        made through a payment link, in all four languages; unknown senders keep the anonymous wording."""
+        from tongrampayment.bot import texts as TT
+        from tongrampayment.i18n import LANGS, set_lang
+        it = await self._order()
+        sender = rand_addr("known-sender").raw
+        known = replace(it, status="anonymous", received_nano=3 * TON, sender_address_raw=sender, payer_user_id=1,
+                        payer_name_snapshot="Aria", payer_identity="wallet_verified")
+        unknown = replace(known, payer_user_id=None, payer_name_snapshot=None, payer_identity="anonymous")
+        expect = {"fa": ("کاربر <b>Aria</b>", "فرستنده معلوم نیست"), "en": ("User <b>Aria</b>", "the sender is unknown"),
+                  "ru": ("Пользователь <b>Aria</b>", "отправитель неизвестен"),
+                  "ar": ("المستخدم <b>Aria</b>", "المرسل غير معروف")}
+        friendly_sender = TT.friendly(sender, bounceable=False)
+        for lang in LANGS:
+            set_lang(lang)
+            try:
+                k_body = TT.payment_message(known, for_recipient=True, payer=None)
+                u_body = TT.payment_message(unknown, for_recipient=True, payer=None)
+            finally:
+                set_lang(None)
+            self.assertIn(expect[lang][0], k_body, lang)
+            self.assertIn(friendly_sender, k_body, lang)
+            self.assertIn("3", k_body, lang)
+            self.assertNotIn(expect[lang][1], k_body, lang)
+            self.assertIn(expect[lang][1], u_body, lang)
+            self.assertIn(friendly_sender, u_body, lang)
 
 
 class PaymentLinkEntryTests(Base):
