@@ -78,6 +78,9 @@ PENDING_LINK_SECONDS = 3600
 # A failing update is retried (Telegram re-delivers it) at most this many times per process, then dropped.
 MAX_UPDATE_ATTEMPTS = 3
 CHANNEL_CACHE_SECONDS = 30.0
+# Balance shown as «—» (unknown) when a wallet could not be read in time (v2.0.0).
+_UNREAD_BALANCE: dict[str, dict[str, int | None]] = {"ton": {"TON": None, "USDT_TON": None},
+                                                     "tron": {"TRX": None, "USDT_TRON": None}}
 # Shown in all four languages because the user has not chosen one yet.
 LANG_PROMPT = ("🌐 <b>زبان را انتخاب کنید</b>\n<b>Choose your language</b>\n"
                "<b>Выберите язык</b>\n<b>اختر اللغة</b>")
@@ -89,6 +92,10 @@ _NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,32}$")
 
 
 class BotHandlers:
+    # v2.0.0: longest wait for optional third-party data (USD rates, balances) while a user waits for a reply.
+    USD_BUDGET_SECONDS = 2.0
+    BALANCE_BUDGET_SECONDS = 4.0
+
     def __init__(self, api: BotApi, store: Store, engine: PaymentEngine, verifier: WalletVerifier,
                  settings: Settings, admin: Any = None, clock: Callable[[], float] = time.time) -> None:
         self.api = api
@@ -500,11 +507,35 @@ class BotHandlers:
                 usd += v
         return T.income_text(totals, usd if known else None)
 
+    @staticmethod
+    async def _bounded(coros: list[Any], fallbacks: list[Any], budget: float) -> list[Any]:
+        """Run ``coros`` concurrently; a result not ready within ``budget`` seconds (or failed) is its fallback."""
+        tasks = [asyncio.ensure_future(c) for c in coros]
+        if not tasks:
+            return []
+        await asyncio.wait(tasks, timeout=budget)
+        out = []
+        for t, fb in zip(tasks, fallbacks):
+            if t.done() and not t.cancelled() and t.exception() is None:
+                out.append(t.result())
+            else:
+                t.cancel()
+                out.append(fb)
+        return out
+
     async def usd_now(self, units: int | None, asset: str) -> str:
-        """v1.8.0: «(≈ $x at the current rate)» for an amount still to be paid; empty when no rate is available."""
+        """v1.8.0: «(≈ $x at the current rate)» for an amount still to be paid; empty when no rate is available.
+
+        v2.0.0: the reply never waits more than ``USD_BUDGET_SECONDS`` for the price service; the USD hint is
+        optional, the screen is not."""
         if not units or self.engine.prices is None:
             return ""
-        return T.usd_now(units, asset, await self.engine.prices.usd_rate(asset))
+        try:
+            rate = await asyncio.wait_for(self.engine.prices.usd_rate(asset), self.USD_BUDGET_SECONDS)
+        except TimeoutError:
+            log.info("usd rate skipped: price service slower than %.1fs", self.USD_BUDGET_SECONDS)
+            return ""
+        return T.usd_now(units, asset, rate)
 
     async def profile(self, user: User, cid: int, mid: int | None) -> None:
         ws = await self.store.list_wallets(user.telegram_id)
@@ -512,11 +543,17 @@ class BotHandlers:
         if self.balances is not None:
             # v1.7.0: live balances of the verified wallets (read-only), with USD values at the current rate.
             verified = [w for w in ws if w.status == "verified"][:5]
-            rows = [(w, await self.balances.wallet(w.chain, w.address_friendly)) for w in verified]
+            # v2.0.0: all wallets are read at the same time and the screen waits at most BALANCE_BUDGET_SECONDS.
+            # Before, up to 5 wallets x 2 requests ran one after another (8 s timeout each), so one slow indexer
+            # froze «My profile» for a minute. A balance not read in time is shown as «—», never as 0.
+            rows = list(zip(verified, await self._bounded(
+                [self.balances.wallet(w.chain, w.address_friendly) for w in verified],
+                [_UNREAD_BALANCE.get(w.chain, {}) for w in verified], self.BALANCE_BUDGET_SECONDS)))
             rates: dict[str, object] = {}
             if self.engine.prices is not None:
-                for a in {a for _, b in rows for a in b}:
-                    rates[a] = await self.engine.prices.usd_rate(a)
+                assets = sorted({a for _, b in rows for a in b})
+                rates = dict(zip(assets, await self._bounded([self.engine.prices.usd_rate(a) for a in assets],
+                                                             [None] * len(assets), self.USD_BUDGET_SECONDS)))
             text += T.assets_text(rows, rates)
         await self.show(cid, mid, text, kb([btn(tr("🔄 بهروزرسانی"), "u:me")], [btn(tr("✍️ تغییر نام"), "u:name")], back()))
 
