@@ -60,6 +60,25 @@ class PriceServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls, ["api.coingecko.com", "tonapi.io"])
         await p.aclose()
 
+    async def test_failed_sources_are_not_retried_on_every_screen(self):
+        """v2.0.0: after both sources failed, the next calls within the back-off do not hit the network again."""
+        calls = []
+
+        def handler(request):
+            calls.append(request.url.host)
+            return httpx.Response(503)
+
+        now = [1000.0]
+        p = PriceService(client=httpx.AsyncClient(transport=httpx.MockTransport(handler)), clock=lambda: now[0])
+        self.assertIsNone(await p.usd_rate("TON"))
+        n = len(calls)
+        self.assertIsNone(await p.usd_rate("TON"))
+        self.assertEqual(len(calls), n)  # inside the back-off: no new request
+        now[0] += 31
+        await p.usd_rate("TON")
+        self.assertGreater(len(calls), n)  # after the back-off it asks again
+        await p.aclose()
+
     async def test_no_source_gives_none(self):
         p = PriceService(client=httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(503))))
         self.assertIsNone(await p.usd_rate("TRX"))
