@@ -8,11 +8,11 @@ from decimal import Decimal
 
 import httpx
 
-from tonpay.bot import texts as T
-from tonpay.bot.handlers import parse_usd_cents
-from tonpay.services.notifier import Notifier
-from tonpay.services.prices import PriceService, fmt_usd, units_for_usd, usd_value
-from tonpay.store.models import Cursor
+from tongrampayment.bot import texts as T
+from tongrampayment.bot.handlers import parse_usd_cents
+from tongrampayment.services.notifier import Notifier
+from tongrampayment.services.prices import PriceService, fmt_usd, units_for_usd, usd_value
+from tongrampayment.store.models import Cursor
 from tests.fakes import msg, rand_addr, tx
 from tests.test_bot_flows import Base
 
