@@ -6,8 +6,8 @@ from decimal import Decimal
 
 import httpx
 
-from tonpay.services.balances import BalanceService
-from tonpay.services.daily import day_bounds, send_daily_summaries
+from tongrampayment.services.balances import BalanceService
+from tongrampayment.services.daily import day_bounds, send_daily_summaries
 from tests.test_bot_flows import Base
 
 TON = 10 ** 9

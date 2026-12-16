@@ -6,11 +6,11 @@ import io
 import logging
 import unittest
 
-from tonpay.config import ConfigError, Settings
-from tonpay.security.crypto import CryptoError, SecretBox, generate_master_key, mask_secret
-from tonpay.security.ratelimit import RateLimiter
-from tonpay.security.redact import RedactingFilter, redact, register_secret
-from tonpay.tools.backup import BackupError, Encryptor, decrypt_stream
+from tongrampayment.config import ConfigError, Settings
+from tongrampayment.security.crypto import CryptoError, SecretBox, generate_master_key, mask_secret
+from tongrampayment.security.ratelimit import RateLimiter
+from tongrampayment.security.redact import RedactingFilter, redact, register_secret
+from tongrampayment.tools.backup import BackupError, Encryptor, decrypt_stream
 
 TOKEN = "123456789:AAH" + "x" * 32
 
@@ -178,7 +178,7 @@ class PollingTimeoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_get_updates_waits_longer_than_the_poll(self):
         import httpx
 
-        from tonpay.telegram.client import BotApi
+        from tongrampayment.telegram.client import BotApi
         seen = {}
 
         def handler(request):

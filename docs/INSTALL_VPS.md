@@ -9,8 +9,8 @@
 
 ## نصب
 ```bash
-sudo mkdir -p /opt/crypton-manage && sudo chown $USER /opt/crypton-manage
-cd /opt/crypton-manage && unzip ~/crypton-manage-1.4.0.zip
+sudo mkdir -p /opt/ton-gram-payment && sudo chown $USER /opt/ton-gram-payment
+cd /opt/ton-gram-payment && unzip ~/ton-gram-payment-1.4.0.zip
 ./scripts/install.sh
 ```
 `install.sh` موارد زیر را انجام می‌دهد:
@@ -47,7 +47,7 @@ Restart Policy `unless-stopped` است، Log Rotation با json-file تنظیم 
 read-only و بدون Capability اجرا می‌شوند و کاربر داخل آن‌ها non-root (UID 10001) است.
 
 ## مهاجرت به VPS جدید
-1. روی سرور قدیم: `./scripts/backup.sh`. سپس فایل `backups/tonpay-*.dump.enc` و `.env` را با روشی امن (مثلاً `scp`) منتقل کنید.
+1. روی سرور قدیم: `./scripts/backup.sh`. سپس فایل `backups/tongrampayment-*.dump.enc` و `.env` را با روشی امن (مثلاً `scp`) منتقل کنید.
 2. روی سرور جدید: Docker را نصب کنید، Release را Unzip کنید، `.env` را با مجوز 600 کپی کنید و `mkdir backups` بزنید.
 3. `docker compose up -d db` و سپس `./scripts/restore.sh backups/<file>`.
 4. DNS دامنه را به IP جدید تغییر دهید. اگر از Webhook استفاده می‌کنید، `./scripts/start.sh` آدرس Webhook را دوباره تنظیم می‌کند.

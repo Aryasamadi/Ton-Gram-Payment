@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import unittest
 
-from tonpay.payments.decisions import decide
-from tonpay.payments.states import REQUIRES_TX, TRANSITIONS, PaymentStatus as S, TransitionError, assert_transition
-from tonpay.payments.verifier import Expected, Outcome, Verdict, consistent, evaluate_incoming, evaluate_sender
-from tonpay.ton.models import configure_finality
+from tongrampayment.payments.decisions import decide
+from tongrampayment.payments.states import REQUIRES_TX, TRANSITIONS, PaymentStatus as S, TransitionError, assert_transition
+from tongrampayment.payments.verifier import Expected, Outcome, Verdict, consistent, evaluate_incoming, evaluate_sender
+from tongrampayment.ton.models import configure_finality
 from tests.fakes import FAKE_MC_SEQNO, h64, msg, rand_addr, tx
 
 R = rand_addr("r").raw

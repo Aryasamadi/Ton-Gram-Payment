@@ -8,13 +8,13 @@ import unittest
 
 import httpx
 
-from tonpay.payments.engine import PaymentEngine
-from tonpay.store.models import Intent
-from tonpay.telegram.widgets import CHECKOUT_HTML, SIGN_HTML, check_widget, compressed_size
-from tonpay.ton.comment import build_comment_payload
-from tonpay.ton.providers.base import AllProvidersFailed, ProviderError, ProviderHandle, ProviderPool
-from tonpay.ton.providers.toncenter import ToncenterV3, parse_transaction
-from tonpay.ton.models import configure_finality
+from tongrampayment.payments.engine import PaymentEngine
+from tongrampayment.store.models import Intent
+from tongrampayment.telegram.widgets import CHECKOUT_HTML, SIGN_HTML, check_widget, compressed_size
+from tongrampayment.ton.comment import build_comment_payload
+from tongrampayment.ton.providers.base import AllProvidersFailed, ProviderError, ProviderHandle, ProviderPool
+from tongrampayment.ton.providers.toncenter import ToncenterV3, parse_transaction
+from tongrampayment.ton.models import configure_finality
 from tests.fakes import FakeChain, h64, rand_addr
 
 R = rand_addr("r")
@@ -203,7 +203,7 @@ class PoolTests(unittest.IsolatedAsyncioTestCase):
         a.account_transactions = boom
         pool = ProviderPool([ProviderHandle(a, role="primary", rps=1000), ProviderHandle(b, role="fallback", rps=1000)],
                             sleep=_nosleep, retries_per_provider=0)
-        with self.assertLogs("tonpay.ton.providers.base", "INFO") as logs:
+        with self.assertLogs("tongrampayment.ton.providers.base", "INFO") as logs:
             _, used = await pool.call("account_transactions", R.raw, 0, 10)
         self.assertEqual(used, "b")
         self.assertIn("client has been closed", pool.handles[0].stats.last_error)

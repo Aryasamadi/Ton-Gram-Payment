@@ -4,12 +4,12 @@ import re
 import unittest
 
 from tests.test_bot_flows import Base
-from tonpay.app import COMMANDS
-from tonpay.bot import texts as T
-from tonpay.i18n import CATALOGS, LANGS, set_lang, tr, tr_in
-from tonpay.i18n import ar, en, ru
-from tonpay.services.notifier import Notifier
-from tonpay.store.models import Notification
+from tongrampayment.app import COMMANDS
+from tongrampayment.bot import texts as T
+from tongrampayment.i18n import CATALOGS, LANGS, set_lang, tr, tr_in
+from tongrampayment.i18n import ar, en, ru
+from tongrampayment.services.notifier import Notifier
+from tongrampayment.store.models import Notification
 from tests.fakes import settings
 
 _PH = re.compile(r"\{p\d+[^{}]*\}")
@@ -72,7 +72,7 @@ class LanguageFlowTests(Base):
         u = await self.store.get_user(60)
         self.assertEqual(u.language, "en")
         texts = " ".join(x[1] for x in self.api.sent[-3:]) + " ".join(x[2] for x in self.api.edited[-3:])
-        self.assertIn("Welcome to CrypTon Manage", texts)
+        self.assertIn("Welcome to Ton Gram Payment", texts)
         self.assertIn("Asset and payment management", texts)
         self.assertNotIn("Your name in the bot", texts)  # v1.3.2: the name is asked at payment time only
 
@@ -89,7 +89,7 @@ class LanguageFlowTests(Base):
         await self.text(62, "/wallets")
         self.assertIn("Мои кошельки", self.api.last_text())
         await self.text(62, "/help")
-        self.assertIn("Справка CrypTon Manage", self.api.last_text())
+        self.assertIn("Справка Ton Gram Payment", self.api.last_text())
         await self.cb(62, "lg:chg:ar")
         await self.text(62, "/payments")
         self.assertIn("سجل المدفوعات", self.api.last_text())
@@ -149,7 +149,7 @@ class RtlSentenceTests(unittest.TestCase):
     def _sources(self):
         import ast
         import pathlib
-        root = pathlib.Path(__file__).resolve().parents[1] / "src" / "tonpay"
+        root = pathlib.Path(__file__).resolve().parents[1] / "src" / "tongrampayment"
         for path in [*root.glob("bot/*.py"), *root.glob("services/*.py"), *root.glob("payments/*.py"), root / "app.py"]:
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
@@ -178,7 +178,7 @@ class PaymentLinkNamingTests(unittest.TestCase):
     def test_no_receive_link_wording_in_any_language(self):
         import ast
         import pathlib
-        root = pathlib.Path(__file__).resolve().parents[1] / "src" / "tonpay"
+        root = pathlib.Path(__file__).resolve().parents[1] / "src" / "tongrampayment"
         found = []
         for path in root.rglob("*.py"):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -207,7 +207,7 @@ class AdminLanguageTests(Base):
                     self.assertNotRegex(shown, r"[\u0600-\u06FF]", f"{lang} {data}")
 
     async def test_new_ticket_alert_reaches_each_admin_in_their_language(self):
-        self.admin.s = settings(bot_username="TonPayTestBot", admin_ids=frozenset({999, 998}))
+        self.admin.s = settings(bot_username="TonGramPaymentTestBot", admin_ids=frozenset({999, 998}))
         await self.store.upsert_user(998, "admin2", "Admin2", None)
         await self.store.set_language(998, "ru")
         await self.store.set_language(999, "en")

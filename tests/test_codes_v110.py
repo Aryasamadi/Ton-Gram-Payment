@@ -1,6 +1,6 @@
 import unittest
 
-from tonpay.payments.codes import LINK_RE, new_link_code
+from tongrampayment.payments.codes import LINK_RE, new_link_code
 
 
 class LinkCodeTests(unittest.TestCase):

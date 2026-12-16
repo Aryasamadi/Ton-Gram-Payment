@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from tonpay.services.micropay import ALLOWED_STEPS_NANO, new_amount_nano, unique_steps
+from tongrampayment.services.micropay import ALLOWED_STEPS_NANO, new_amount_nano, unique_steps
 from tests.fakes import settings
 
 

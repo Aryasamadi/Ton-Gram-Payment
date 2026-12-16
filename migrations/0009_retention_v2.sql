@@ -1,7 +1,7 @@
 -- v1.3.2: retention that actually runs (the worker calls it once a day) and covers the operational tables
 -- that grow with traffic. Financial records (payment_intents, transactions, sent_reports, payment_events,
 -- notifications of payments, audit_logs, support_tickets) are never touched.
-CREATE OR REPLACE FUNCTION tonpay_purge_operational(keep_days INTEGER DEFAULT 90) RETURNS void
+CREATE OR REPLACE FUNCTION tongrampayment_purge_operational(keep_days INTEGER DEFAULT 90) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
     -- update-id dedup rows are only needed while Telegram can still re-deliver an update (hours, not months)

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from tonpay.services.broadcast import broadcast_once
+from tongrampayment.services.broadcast import broadcast_once
 from tests.test_bot_flows import Base
 
 TON = 10 ** 9

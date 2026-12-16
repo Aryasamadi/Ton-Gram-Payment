@@ -3,9 +3,9 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "crypton-manage"
-version = "1.8.0"
-description = "CrypTon Manage: Telegram bot for identity-verified crypto payments (TON, TRON)"
+name = "ton-gram-payment"
+version = "2.0.0"
+description = "Ton Gram Payment: Telegram bot for identity-verified crypto payments (TON, TRON)"
 requires-python = ">=3.11"
 dependencies = [
   "httpx>=0.27,<0.29",
@@ -37,11 +37,11 @@ python_version = "3.11"
 ignore_missing_imports = true
 warn_unused_ignores = false
 check_untyped_defs = false
-files = ["src/tonpay"]
+files = ["src/tongrampayment"]
 
 [tool.bandit]
 exclude_dirs = ["tests"]
 skips = ["B101", "B608"]
 
 [tool.coverage.run]
-source = ["src/tonpay"]
+source = ["src/tongrampayment"]

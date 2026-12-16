@@ -1,4 +1,4 @@
-# CrypTon Manage — ربات تلگرامی پرداخت ارز دیجیتال با هویت قابل‌اثبات
+# Ton Gram Payment — ربات تلگرامی پرداخت ارز دیجیتال با هویت قابل‌اثبات
 
 ربات تلگرامی مستقل برای ثبت کاربران، مدیریت کیف پول‌ها، ساخت لینک پرداخت با **آدرس ثابت دریافت‌کننده**،
 پرداخت از طریق **Telegram Widgets** (کیف پول داخلی تلگرام / Telegram Money)، **تأیید مستقل روی بلاکچین TON** و
@@ -36,7 +36,7 @@
 
 ## شروع سریع (VPS لینوکس)
 ```bash
-unzip crypton-manage-1.8.0.zip && cd crypton-manage
+unzip ton-gram-payment-1.8.0.zip && cd ton-gram-payment
 ./scripts/install.sh        # .env را با Secretهای تصادفی می‌سازد و سرویس‌ها را بالا می‌آورد
 ./scripts/logs.sh           # مشاهدهٔ Log
 ```
@@ -63,8 +63,8 @@ unzip crypton-manage-1.8.0.zip && cd crypton-manage
 
 ## ساختار پروژه
 ```
-crypton-manage/
-├── src/tonpay/            # نام داخلی بستهٔ Python (برای سازگاری استقرار تغییر نکرد)
+ton-gram-payment/
+├── src/tongrampayment/            # نام داخلی بستهٔ Python (برای سازگاری استقرار تغییر نکرد)
 │   ├── ton/            # آدرس، Cell/BoC، Comment، StateInit، signData، Providerها (Toncenter v3, TonAPI v2)
 │   ├── tron/           # آدرس ترون، کلاینت TronGrid، خواندن انتقال‌ها
 │   ├── i18n/           # ترجمه‌های انگلیسی، روسی و عربی
@@ -87,9 +87,9 @@ crypton-manage/
 
 ## دستورات CLI
 ```
-python -m tonpay bot | worker | migrate [--check] | healthcheck bot|worker
-python -m tonpay backup create | restore FILE | verify FILE
-python -m tonpay gen-secrets | rotate-master-key
-python -m tonpay provider-smoke --account ADDR          # فقط خواندنی، داده واقعی
-python -m tonpay verify-tx --msg-hash .. --wallet .. --recipient .. --amount-nano .. --comment ..
+python -m tongrampayment bot | worker | migrate [--check] | healthcheck bot|worker
+python -m tongrampayment backup create | restore FILE | verify FILE
+python -m tongrampayment gen-secrets | rotate-master-key
+python -m tongrampayment provider-smoke --account ADDR          # فقط خواندنی، داده واقعی
+python -m tongrampayment verify-tx --msg-hash .. --wallet .. --recipient .. --amount-nano .. --comment ..
 ```

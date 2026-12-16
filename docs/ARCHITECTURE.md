@@ -19,7 +19,7 @@ asyncio انتخاب شد. معماری تک‌زبانه است و Rust در ص
 
 **چرا aiogram استفاده نشد؟** پشتیبانی aiogram 3 از متدهای Widget در Bot API 10.5 در زمان ساخت قابل تأیید نبود.
 طبق دستور شما («در صورت نبود پشتیبانی، درخواست مستقیم HTTP»)، همهٔ متدها با یک کلاینت HTTPS سبک و یکنواخت
-(`src/tonpay/telegram/client.py`) فراخوانی می‌شوند. این کار یک وابستگی بزرگ را حذف و مسیر اعتبارسنجی را یکسان می‌کند.
+(`src/tongrampayment/telegram/client.py`) فراخوانی می‌شوند. این کار یک وابستگی بزرگ را حذف و مسیر اعتبارسنجی را یکسان می‌کند.
 
 > نکتهٔ نسخه: مستند TON نوشته Widgetها به «Bot API 10.4 یا بالاتر» نیاز دارند؛ Changelog رسمی تلگرام اضافه‌شدن
 > `sendWidget`، `WidgetQuery`، `answerWidgetQuery` و `editMessageWidgetData` را در **Bot API 10.5** ثبت کرده است.

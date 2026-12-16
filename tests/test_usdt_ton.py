@@ -6,10 +6,10 @@ from dataclasses import replace
 
 from tests.fakes import FakeChain, msg, rand_addr, tx, usdt_payment
 from tests.test_bot_flows import Base
-from tonpay.assets import USDT_TON, USDT_TON_MASTER_RAW, AmountError, format_amount, get_asset, parse_amount
-from tonpay.payments.jetton import build_notification_body, jetton_view, parse_notification
-from tonpay.payments.verifier import Expected, Outcome, evaluate_incoming
-from tonpay.ton.cell import boc_to_base64
+from tongrampayment.assets import USDT_TON, USDT_TON_MASTER_RAW, AmountError, format_amount, get_asset, parse_amount
+from tongrampayment.payments.jetton import build_notification_body, jetton_view, parse_notification
+from tongrampayment.payments.verifier import Expected, Outcome, evaluate_incoming
+from tongrampayment.ton.cell import boc_to_base64
 
 USDT = 10 ** 6
 

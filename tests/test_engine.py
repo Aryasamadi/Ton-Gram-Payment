@@ -6,12 +6,12 @@ import os
 import unittest
 from dataclasses import replace
 
-from tonpay.payments.engine import PaymentEngine, PaymentError
-from tonpay.payments.states import PaymentStatus as S
-from tonpay.services.notifier import refund_hint
-from tonpay.store.memory import MemoryStore
-from tonpay.store.models import Cursor, PaymentLink
-from tonpay.ton.providers.base import ProviderHandle, ProviderPool
+from tongrampayment.payments.engine import PaymentEngine, PaymentError
+from tongrampayment.payments.states import PaymentStatus as S
+from tongrampayment.services.notifier import refund_hint
+from tongrampayment.store.memory import MemoryStore
+from tongrampayment.store.models import Cursor, PaymentLink
+from tongrampayment.ton.providers.base import ProviderHandle, ProviderPool
 from tests.fakes import Clock, FakeChain, h64, msg, rand_addr, settings, tx, widget_payment
 
 TON = 10 ** 9
@@ -666,7 +666,7 @@ def load_tests(loader, tests, pattern):  # noqa: D103 - include PostgreSQL varia
 
 class OwnWalletActionUnitTests(unittest.TestCase):
     def test_tonapi_op_code_is_parsed(self):
-        from tonpay.ton.providers.tonapi import _opcode
+        from tongrampayment.ton.providers.tonapi import _opcode
         self.assertEqual(_opcode("0x53133357"), 0x53133357)
         self.assertIsNone(_opcode(None))
         self.assertIsNone(_opcode("zz"))
@@ -674,7 +674,7 @@ class OwnWalletActionUnitTests(unittest.TestCase):
     def test_comment_or_missing_opcode_is_never_an_own_action(self):
         from dataclasses import replace as _r
 
-        from tonpay.payments.engine import is_own_wallet_action
+        from tongrampayment.payments.engine import is_own_wallet_action
         a, b = rand_addr("a").raw, rand_addr("b").raw
         out = (msg(src=a, dst=b, value=10),)
         self.assertFalse(is_own_wallet_action(tx(account=a, in_msg=msg(src=b, dst=a, value=1), out_msgs=out)))
