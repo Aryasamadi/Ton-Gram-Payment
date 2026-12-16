@@ -303,6 +303,51 @@ class ScannerScenarios(EngineBase):
         self.assertEqual((await self.store.get_intent(it.id)).status, S.CREATED.value)
         self.assertEqual(len([i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]), 1)
 
+    # ---- v2.0.0: a direct transfer (no payment link, no order) between two bot users names the sender
+    async def _verified_sender(self, uid: int = 1, name: str = "Aria"):
+        await self.store.register_user(uid, name)
+        wallet = rand_addr(f"verified-sender-{uid}").raw
+        await self.store.add_wallet(uid, wallet, "x", label=None, status="verified", method="sign_data",
+                                    public_key_hex="11" * 32)
+        return wallet
+
+    async def test_direct_transfer_from_verified_bot_user_names_the_sender(self):
+        wallet = await self._verified_sender()
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=wallet, dst=self.recipient_addr, value=2 * TON, comment=None)))
+        await self.eng.scan_account(self.recipient_addr)
+        rec = [i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value]
+        self.assertEqual(len(rec), 1)
+        x = rec[0]
+        self.assertEqual((x.payer_user_id, x.payer_name_snapshot, x.payer_identity), (1, "Aria", "wallet_verified"))
+        self.assertEqual((x.recipient_user_id, x.recipient_name_snapshot), (2, "Shop"))
+        self.assertEqual((x.received_nano, x.sender_address_raw), (2 * TON, wallet))
+        kinds = {(n.kind, n.user_id) for n in await self.all_notifs() if n.intent_id == x.id}
+        self.assertEqual(kinds, {("recipient_notice", 2)})  # never a receipt for the sender
+
+    async def test_direct_transfer_from_unverified_wallet_stays_anonymous(self):
+        await self.store.register_user(1, "Aria")
+        wallet = rand_addr("unverified-sender").raw
+        await self.store.add_wallet(1, wallet, "x", label=None, status="unverified", method="manual")
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=wallet, dst=self.recipient_addr, value=TON, comment="hi")))
+        await self.eng.scan_account(self.recipient_addr)
+        x = [i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value][0]
+        self.assertIsNone(x.payer_user_id)
+        self.assertEqual(x.payer_identity, "anonymous")
+
+    async def test_direct_transfer_from_wallet_verified_by_two_users_stays_anonymous(self):
+        wallet = await self._verified_sender()
+        await self.store.upsert_user(3, "third", "Third", None)
+        await self.store.register_user(3, "Third")
+        await self.store.add_wallet(3, wallet, "x", label=None, status="verified", method="sign_data",
+                                    public_key_hex="22" * 32)
+        self.chain.add(tx(account=self.recipient_addr,
+                          in_msg=msg(src=wallet, dst=self.recipient_addr, value=TON, comment=None)))
+        await self.eng.scan_account(self.recipient_addr)
+        x = [i for i in (await self.all_intents()) if i.status == S.ANONYMOUS.value][0]
+        self.assertIsNone(x.payer_user_id)  # ambiguous owner: never guessed
+
     async def test_two_open_orders_without_code_stay_anonymous(self):
         a = await self.new_intent()
         await self.store.upsert_user(3, "other", "Other", None)

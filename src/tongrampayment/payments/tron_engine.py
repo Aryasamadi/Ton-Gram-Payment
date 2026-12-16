@@ -122,7 +122,7 @@ class TronPayments:
         if it is None:
             reason = "anonymous: " + ("unknown tracking code" if tracking else
                                       "no tracking code and no single order from a verified wallet")
-            await e.store.record_unsolicited(tx, recipient_user, reason, e.s.admin_ids, alert=tracking, now=now)
+            await e.record_no_order(tx, recipient_user, reason, owners, alert=tracking, now=now)
             return "done"
         if it.recipient_address_raw != account:
             await e.store.record_unsolicited(

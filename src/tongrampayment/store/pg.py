@@ -776,11 +776,16 @@ class PgStore(Store):
             return ApplyResult(changed, intent_id, r["status"], note=d.reason)
 
     async def record_unsolicited(self, tx: ChainTx, recipient_user_id: int | None, reason: str,
-                                 admin_ids: frozenset[int], alert: bool, now: float) -> ApplyResult | None:
+                                 admin_ids: frozenset[int], alert: bool, now: float, *,
+                                 sender_user_id: int | None = None,
+                                 sender_name: str | None = None,
+                                 recipient_name: str | None = None) -> ApplyResult | None:
         m = tx.in_msg
         code = "AN" + tx.hash_hex[:24].upper()
         it = Intent(str(uuid.uuid4()), code, code, recipient_user_id, tx.account_raw, (m.value_nano or 0) if m else 0,
-                    S.ANONYMOUS.value, payer_identity="anonymous", status_reason=reason,
+                    S.ANONYMOUS.value, payer_identity="wallet_verified" if sender_user_id else "anonymous",
+                    status_reason=reason, payer_user_id=sender_user_id, payer_name_snapshot=sender_name,
+                    recipient_name_snapshot=recipient_name,
                     sender_address_raw=m.source_raw if m else None, matched_tx_hash=tx.hash_hex,
                     received_nano=m.value_nano if m else None, expires_at=now, chain_time=tx.utime, provider=tx.provider,
                     asset=tx.asset, network="tron" if tx.chain == "tron" else "-239")

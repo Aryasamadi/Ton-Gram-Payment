@@ -19,15 +19,19 @@ from ..assets import get_asset
 log = logging.getLogger(__name__)
 
 CACHE_SECONDS = 60
+# v2.0.0: after every source failed, do not ask again for this long. Without it each screen that shows a USD
+# value re-tried both sources in turn (8 s timeout each), so one rate-limited source delayed every reply.
+FAIL_BACKOFF_SECONDS = 30
 STABLE = frozenset({"USDT_TON", "USDT_TRON"})
 _COINGECKO_IDS = {"TON": "the-open-network", "TRX": "tron"}
 
 
 class PriceService:
     def __init__(self, *, client: httpx.AsyncClient | None = None, clock: Callable[[], float] = time.time) -> None:
-        self._client = client or httpx.AsyncClient(timeout=8.0)
+        self._client = client or httpx.AsyncClient(timeout=4.0)
         self._clock = clock
         self._cache: dict[str, tuple[float, Decimal]] = {}
+        self._failed_at: dict[str, float] = {}
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -40,11 +44,16 @@ class PriceService:
         now = self._clock()
         if hit and now - hit[0] < CACHE_SECONDS:
             return hit[1]
+        stale = hit[1] if hit and now - hit[0] < 10 * CACHE_SECONDS else None
+        if now - self._failed_at.get(asset, float("-inf")) < FAIL_BACKOFF_SECONDS:
+            return stale
         rate = await self._coingecko(asset) or await self._tonapi(asset)
         if rate is not None:
             self._cache[asset] = (now, rate)
+            self._failed_at.pop(asset, None)
             return rate
-        return hit[1] if hit and now - hit[0] < 10 * CACHE_SECONDS else None
+        self._failed_at[asset] = now
+        return stale
 
     async def _get(self, url: str) -> Any:
         try:

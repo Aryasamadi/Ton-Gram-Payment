@@ -434,6 +434,28 @@ class PaymentEngine:
         return "queued"
 
     # -------------------------------------------------------------- scanning
+    async def record_no_order(self, tx: ChainTx, recipient_user: int | None, reason: str, owners: list[int], *,
+                              alert: bool, now: float) -> None:
+        """v2.0.0: a transfer that belongs to no order or payment link (a direct send to the address).
+
+        When the sending wallet was verified in the bot by exactly ONE user and the recipient is a bot user too,
+        the record names that sender, so the recipient reads "X sent you ..." instead of "unknown sender". The
+        sender is never guessed: an unverified, unknown or shared wallet stays anonymous. Either way it is not a
+        payment of any order: nothing is confirmed and no receipt is issued to the sender."""
+        sender_id = owners[0] if len(owners) == 1 and recipient_user is not None else None
+        sender_name = recipient_name = None
+        if sender_id is not None:
+            sender = await self.store.get_user(sender_id)
+            if sender is None or not sender.display_name:
+                sender_id = None
+            else:
+                sender_name = sender.display_name
+                recipient = await self.store.get_user(recipient_user) if recipient_user is not None else None
+                recipient_name = recipient.display_name if recipient else None
+        await self.store.record_unsolicited(tx, recipient_user, reason, self.s.admin_ids, alert=alert, now=now,
+                                            sender_user_id=sender_id, sender_name=sender_name,
+                                            recipient_name=recipient_name)
+
     async def scan_account(self, account_raw: str, *, max_pages: int = 5, page: int = 50) -> int:
         """Read new final transactions of a recipient account (cursor by logical time) and match them."""
         if account_raw.startswith("T"):  # TRON base58 address (TON raw addresses start with a workchain number)
@@ -604,8 +626,9 @@ class PaymentEngine:
         if it is None:
             reason = "no comment" if not comment else ("unknown tracking code" if comment and TRACKING_RE.match(comment)
                                                        else "comment is not a tracking code")
-            await self.store.record_unsolicited(tx, recipient_user, f"anonymous: {reason}", self.s.admin_ids,
-                                                alert=bool(comment and TRACKING_RE.match(comment)), now=now)
+            await self.record_no_order(tx, recipient_user, f"anonymous: {reason}",
+                                       await self.store.verified_wallet_owners(m.source_raw) if m.source_raw else [],
+                                       alert=bool(comment and TRACKING_RE.match(comment)), now=now)
             return "done"
         if not same_address(it.recipient_address_raw, account_raw):
             await self.store.record_unsolicited(
