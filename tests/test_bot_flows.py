@@ -1098,7 +1098,8 @@ class OneMessagePerPaymentTests(Base):
     async def test_anonymous_message_is_short_and_says_not_a_receipt(self):
         from tongrampayment.bot import texts as TT
         it = await self._order()
-        x = replace(it, status="anonymous", received_nano=TON, sender_address_raw=rand_addr("third").raw)
+        x = replace(it, status="anonymous", received_nano=TON, sender_address_raw=rand_addr("third").raw,
+                    payer_user_id=None, payer_name_snapshot=None, payer_identity="anonymous")
         body = TT.payment_message(x, for_recipient=True, payer=None)
         self.assertTrue(body.startswith("📥"))
         self.assertIn("به هیچ سفارشی وصل نیست", body)
