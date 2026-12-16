@@ -6,9 +6,9 @@ import json
 import unittest
 import zipfile
 
-from tonpay.bot.handlers import parse_date_range
-from tonpay.services.report import build_report
-from tonpay.services.xlsx import build_xlsx
+from tongrampayment.bot.handlers import parse_date_range
+from tongrampayment.services.report import build_report
+from tongrampayment.services.xlsx import build_xlsx
 from tests.test_bot_flows import Base
 
 TON = 10 ** 9
