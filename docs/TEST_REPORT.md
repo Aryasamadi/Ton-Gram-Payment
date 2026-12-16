@@ -102,7 +102,7 @@
 10. **`assert`ها:** همه از کد اجرایی حذف و با بررسی صریح جایگزین شدند.
 
 ## جزئیات اجرای این محیط
-Log کامل: [`docs/test-logs/sandbox-unittest.log`](test-logs/sandbox-unittest.log)
+Log کامل هر اجرا: Artifact مرحلهٔ «Unit + scenario tests» در GitHub Actions.
 
 ### TON primitives (official docs.ton.org vectors)
 
