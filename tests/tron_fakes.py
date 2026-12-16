@@ -5,10 +5,10 @@ from __future__ import annotations
 import hashlib
 import os
 
-from tonpay.assets import USDT_TRON_CONTRACT, USDT_TRON_CONTRACT_HEX
-from tonpay.ton.providers.base import ProviderError
-from tonpay.tron.address import base58_to_hex, from_payload
-from tonpay.tron.transfers import TRANSFER_TOPIC
+from tongrampayment.assets import USDT_TRON_CONTRACT, USDT_TRON_CONTRACT_HEX
+from tongrampayment.ton.providers.base import ProviderError
+from tongrampayment.tron.address import base58_to_hex, from_payload
+from tongrampayment.tron.transfers import TRANSFER_TOPIC
 
 
 def tron_addr(seed: str | None = None) -> str:
