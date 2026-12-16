@@ -8,11 +8,11 @@ import unittest
 import httpx
 
 from tests.fakes import rand_addr
-from tonpay.assets import USDT_TON_MASTER_RAW
-from tonpay.payments.jetton import OP_TRANSFER_NOTIFICATION, build_notification_body, jetton_view
-from tonpay.ton.cell import CellBuilder, boc_from_base64, boc_to_base64
-from tonpay.ton.providers.base import ProviderError
-from tonpay.ton.providers.toncenter import ToncenterV3, parse_transaction
+from tongrampayment.assets import USDT_TON_MASTER_RAW
+from tongrampayment.payments.jetton import OP_TRANSFER_NOTIFICATION, build_notification_body, jetton_view
+from tongrampayment.ton.cell import CellBuilder, boc_from_base64, boc_to_base64
+from tongrampayment.ton.providers.base import ProviderError
+from tongrampayment.ton.providers.toncenter import ToncenterV3, parse_transaction
 
 OWNER = rand_addr("owner")
 JW = rand_addr("jetton-wallet")
