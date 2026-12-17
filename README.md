@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Aryasamadi/TonGramPay/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Aryasamadi/TonGramPay/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Aryasamadi/Ton-Gram-Payment/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Aryasamadi/Ton-Gram-Payment/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-336791">
   <img alt="Docker" src="https://img.shields.io/badge/deploy-Docker%20Compose-2496ED">
@@ -41,12 +41,15 @@ The bot then checks the **finalized transaction on the blockchain** before telli
 | | |
 |---|---|
 | 💳 **Payment links** | Fixed or open amount, priced in the asset or in USD (converted at the current rate when the order is created). |
+| 🌐 **Web Checkout & QR** | Every link also works in any browser (`/p/<code>`, `/o/<tracking>`) with inline QR codes, wallet deep links and live on-chain status — no Telegram account required. |
+| 🔌 **Merchant API & Webhooks** | Generate Bearer API keys (`/api/v1/*`) and configure SSRF-safe, HMAC-SHA256 signed webhooks directly inside Telegram to connect any store or website. |
+| 🎟 **VIP Channel Paywall** | Attach a private Telegram channel or group to any link; the bot automatically sends a single-use invite link once payment confirms on-chain. |
 | 🪪 **Proven identity** | Wallet ownership verified with `signData` or a unique micro-payment; payments linked to a Telegram ID only with on-chain evidence. |
 | ⛓️ **On-chain verification** | Finality, destination, asset, execution status, duplicates and bounces are checked; failover between Toncenter and TonAPI; TRON from solidified data only. |
 | 📥 **Direct transfers** | Money sent to a user's address without a payment link is reported clearly, naming the sender when they are a bot user with a verified wallet. |
 | 🧾 **Receipts & history** | One short message per outcome with a «Details» view, USD value at payment time, searchable history, Excel reports and a daily income summary. |
 | 🛠️ **Admin panel in Telegram** | Users, payments, providers and API keys (encrypted), support tickets, system events, broadcasts — in the admin's language. |
-| 🔒 **Hardened by default** | Secrets encrypted with AES-256-GCM, append-only audit log, read-only non-root containers, encrypted backups. |
+| 🔒 **Hardened by default** | Secrets encrypted with AES-256-GCM, append-only audit log, read-only non-root containers, encrypted backups, internal `/healthz` and Prometheus `/metrics`. |
 | 🔁 **Reliable worker** | PostgreSQL job queue with leases, retries with backoff, scan cursors and reconciliation, so a restart never loses a payment. |
 
 ## 🚀 Quick install (VPS)
@@ -67,7 +70,7 @@ sudo usermod -aG docker "$USER" && newgrp docker
 
 ```bash
 sudo mkdir -p /opt/ton-gram-payment && sudo chown "$USER" /opt/ton-gram-payment
-git clone https://github.com/Aryasamadi/TonGramPay.git /opt/ton-gram-payment
+git clone https://github.com/Aryasamadi/Ton-Gram-Payment.git /opt/ton-gram-payment
 cd /opt/ton-gram-payment
 chmod +x scripts/*.sh
 ./scripts/install.sh
@@ -89,11 +92,11 @@ Open your bot in Telegram and send `/start`.
 > Copy `MASTER_KEY` and `BACKUP_PASSPHRASE` from `.env` into a password manager **outside the server** right away.
 > Without them, stored API keys and backups cannot be decrypted.
 
-**Webhook mode with HTTPS (optional):** point a domain's DNS `A` record at the server and open ports `80` and `443`.
-Enter the domain at the prompt. Caddy then obtains a Let's Encrypt certificate automatically, and only the webhook path is exposed.
+**Webhook & Web Checkout with HTTPS (optional):** point a domain's DNS `A` record at the server and open ports `80` and `443`.
+Enter the domain at the prompt. Caddy then obtains a Let's Encrypt certificate automatically and exposes only the Telegram webhook (`/telegram/webhook`), Web Checkout (`/p/*`, `/o/*`), and Merchant API (`/api/v1/*`).
 
 **Other servers:** anything that runs Docker Engine with Compose v2 works the same way: cloud VMs, a home server, or Docker Desktop for local testing.
-Behind your own reverse proxy (e.g. Nginx), proxy `https://<domain>/telegram/webhook` to `127.0.0.1:8080` and leave Caddy off.
+Behind your own reverse proxy (e.g. Nginx), proxy `/telegram/webhook`, `/p/*`, `/o/*`, and `/api/v1/*` to `127.0.0.1:8080` and leave Caddy off.
 See [docs/INSTALL_VPS.md](docs/INSTALL_VPS.md) for details.
 
 ## ⚙️ Configuration
@@ -171,14 +174,14 @@ Moving to a new server is covered in [docs/INSTALL_VPS.md](docs/INSTALL_VPS.md).
 
 Threat model and controls: [docs/SECURITY.md](docs/SECURITY.md).
 Please report vulnerabilities **privately** through
-[GitHub security advisories](https://github.com/Aryasamadi/TonGramPay/security/advisories/new), not in public issues.
+[GitHub security advisories](https://github.com/Aryasamadi/Ton-Gram-Payment/security/advisories/new), not in public issues.
 
 ## 🤝 Contributing
 
 Contributions are welcome. To set up a development environment:
 
 ```bash
-git clone https://github.com/Aryasamadi/TonGramPay.git && cd TonGramPay
+git clone https://github.com/Aryasamadi/Ton-Gram-Payment.git && cd Ton-Gram-Payment
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 PYTHONPATH=src python -m unittest discover -s tests -t . -v   # tests run on a simulated chain, no network needed

@@ -79,6 +79,10 @@ class PaymentLink:
     created_at: float = 0.0
     asset: str = "TON"  # TON | USDT_TON (v1.3.0) | TRX | USDT_TRON (v1.3.1)
     usd_price_cents: int | None = None  # v1.7.0: price in USD cents; the asset amount is set per order
+    webhook_url: str | None = None  # v2.1.0: merchant HTTPS webhook URL for payment events
+    webhook_secret_enc: bytes | None = None  # v2.1.0: AES-256-GCM encrypted HMAC signing secret
+    vip_chat_id: int | None = None  # v2.1.0: private channel/group ID for auto-invite after payment
+    vip_chat_title: str | None = None  # v2.1.0: display title of the attached VIP channel/group
 
 
 @dataclass
@@ -239,4 +243,36 @@ class Ticket:
     answered_by: int | None = None
     created_at: float = 0.0
     answered_at: float | None = None
+
+
+@dataclass
+class MerchantApiKey:
+    """Bearer API key for external merchant integrations (v2.1.0)."""
+    id: int
+    user_id: int
+    label: str
+    key_hash: str
+    key_hint: str
+    status: str = "active"  # active | revoked
+    created_at: float = 0.0
+    last_used_at: float | None = None
+
+
+@dataclass
+class WebhookDelivery:
+    """Durable outgoing HMAC-signed webhook delivery for a payment event (v2.1.0)."""
+    id: int
+    intent_id: str
+    link_id: int
+    event: str
+    url: str
+    payload: dict[str, Any]
+    status: str = "pending"  # pending | sent | failed
+    attempts: int = 0
+    next_at: float = 0.0
+    http_status: int | None = None
+    last_error: str | None = None
+    created_at: float = 0.0
+    sent_at: float | None = None
+
 

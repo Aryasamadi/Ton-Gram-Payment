@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Callable
+from typing import Any, Callable
 
 from ..assets import format_amount, label as asset_label
 from ..bot import texts as T
@@ -46,12 +46,13 @@ def refund_hint(it: Intent) -> str:
 
 class Notifier:
     def __init__(self, api: BotApi, store: Store, settings: Settings, clock: Callable[[], float] = time.time,
-                 prices: PriceService | None = None) -> None:
+                 prices: PriceService | None = None, webhooks: object = None) -> None:
         self.api = api
         self.store = store
         self.s = settings
         self.clock = clock
         self.prices = prices  # v1.7.0: USD rate captured at confirmation time (None: no USD value shown)
+        self.webhooks: Any = webhooks  # v2.1.0: WebhookDispatcher for outgoing merchant webhooks
 
     async def run_once(self, limit: int = 30) -> int:
         sent = 0
@@ -122,9 +123,33 @@ class Notifier:
             if rate is not None:
                 await self.store.set_usd_rate(it.id, str(rate))
                 it = await self.store.get_intent(it.id) or it
+        if self.webhooks is not None:
+            try:
+                await self.webhooks.enqueue_for_intent(it)
+            except Exception:  # noqa: BLE001 - webhook enqueue must never block user receipts
+                log.exception("webhook enqueue failed for %s", it.tracking_code)
         body = T.payment_message(it, for_recipient=for_recipient, payer=payer)
+        rows = []
+        if not for_recipient and it.status in ("confirmed", "overpaid") and it.link_id is not None:
+            link = await self.store.get_link(it.link_id)
+            if link is not None and link.vip_chat_id is not None:
+                try:
+                    inv = await self.api.create_chat_invite_link(link.vip_chat_id, member_limit=1,
+                                                                 name=f"order:{it.tracking_code}")
+                    invite_url = (inv or {}).get("invite_link") if isinstance(inv, dict) else None
+                    if isinstance(invite_url, str) and invite_url.startswith("https://"):
+                        title = link.vip_chat_title or "VIP"
+                        body += "\n\n" + tr("🎟 <b>دسترسی VIP آماده است:</b> لینک دعوت یک‌بارمصرف شما برای <b>{p0}</b> ساخته شد.",
+                                            p0=T.e(title))
+                        rows.append([btn(tr("🎟 ورود به {p0}", p0=title[:24]), url=invite_url)])
+                except TelegramError as exc:
+                    log.warning("VIP invite creation failed for %s: %s", it.tracking_code, exc.description)
+                    await self.store.add_system_event("WARNING", "vip",
+                                                      f"createChatInviteLink failed for {it.tracking_code}: {exc.description}"[:500])
         # v1.6.0: one glass button; «Details» sends a new message with the full payment and explorer links.
-        markup = kb([btn(tr("ℹ️ جزئیات"), f"pay:dt:{it.tracking_code}")]) if it.status != "anonymous" else None
+        if it.status != "anonymous":
+            rows.append([btn(tr("ℹ️ جزئیات"), f"pay:dt:{it.tracking_code}")])
+        markup = kb(*rows) if rows else None
         await self.api.send_message(n.user_id, body, reply_markup=markup)
         await self.store.claim_payment_message(it.id, n.user_id, it.status)  # recorded only after a successful send
         log.info("notification sent", extra={"ctx": {"intent": it.tracking_code, "user": n.user_id, "side": side,

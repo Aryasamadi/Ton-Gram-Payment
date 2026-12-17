@@ -86,11 +86,16 @@ class TronGrid:
             "order_by": "block_timestamp,asc", "limit": PAGE}, max_pages)
         out = []
         for x in items:
-            raw = x.get("raw_data") if isinstance(x.get("raw_data"), dict) else {}
-            cs = raw.get("contract") if isinstance(raw.get("contract"), list) else []
+            raw_v = x.get("raw_data")
+            raw: dict[str, Any] = raw_v if isinstance(raw_v, dict) else {}
+            cs_v = raw.get("contract")
+            cs: list[Any] = cs_v if isinstance(cs_v, list) else []
             if len(cs) != 1 or not isinstance(cs[0], dict) or cs[0].get("type") != "TransferContract":
                 continue
-            val = ((cs[0].get("parameter") or {}).get("value") or {}) if isinstance(cs[0].get("parameter"), dict) else {}
+            param_v = cs[0].get("parameter")
+            param: dict[str, Any] = param_v if isinstance(param_v, dict) else {}
+            val_v = param.get("value")
+            val: dict[str, Any] = val_v if isinstance(val_v, dict) else {}
             txid = str(x.get("txID") or "").lower()
             if hex_to_base58(val.get("to_address")) == address and len(txid) == 64:
                 out.append((txid, int(x.get("block_timestamp") or 0) // 1000))
@@ -105,7 +110,8 @@ class TronGrid:
             "min_timestamp": max(0, int(since_ms)), "order_by": "block_timestamp,asc", "limit": PAGE}, max_pages)
         out = []
         for x in items:
-            token = x.get("token_info") if isinstance(x.get("token_info"), dict) else {}
+            tok_v = x.get("token_info")
+            token: dict[str, Any] = tok_v if isinstance(tok_v, dict) else {}
             if x.get("type") != "Transfer" or token.get("address") != USDT_TRON_CONTRACT:
                 continue  # Approval records, or another token: never a USDT payment
             side = canonical_or_none(x.get("to") if direction == "to" else x.get("from"))

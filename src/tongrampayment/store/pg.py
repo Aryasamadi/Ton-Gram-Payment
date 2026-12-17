@@ -2,6 +2,7 @@
 uniqueness (tracking code, comment, tx_hash, msg_hash, update_id, active job) is enforced by the schema."""
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 import uuid
@@ -14,8 +15,8 @@ from ..payments.verifier import Verdict
 from ..ton.models import ChainTx
 from .base import DuplicateError, Store
 from .common import audience, plan_apply
-from .models import (ApplyResult, Challenge, Cursor, Intent, Job, Notification, PaymentEvent, PaymentLink,
-                     ProviderRow, SentReport, StoredTx, Ticket, User, Wallet)
+from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
+                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, Wallet, WebhookDelivery)
 
 try:  # imported lazily so unit tests without asyncpg can import this package
     import asyncpg
@@ -57,9 +58,25 @@ def _wallet(r: Any) -> Wallet:
 
 
 def _link(r: Any) -> PaymentLink:
+    enc = r["webhook_secret_enc"] if "webhook_secret_enc" in r else None
     return PaymentLink(r["id"], r["code"], r["owner_user_id"], r["wallet_id"], r["recipient_address_raw"], r["title"],
                        num(r["fixed_amount_nano"]), r["status"], ep(r["created_at"]) or 0, r["asset"],
-                       num(r["usd_price_cents"]))
+                       num(r["usd_price_cents"]),
+                       r["webhook_url"] if "webhook_url" in r else None,
+                       bytes(enc) if enc else None,
+                       r["vip_chat_id"] if "vip_chat_id" in r else None,
+                       r["vip_chat_title"] if "vip_chat_title" in r else None)
+
+
+def _api_key(r: Any) -> MerchantApiKey:
+    return MerchantApiKey(r["id"], r["user_id"], r["label"], r["key_hash"], r["key_hint"], r["status"],
+                          ep(r["created_at"]) or 0, ep(r["last_used_at"]))
+
+
+def _webhook(r: Any) -> WebhookDelivery:
+    return WebhookDelivery(r["id"], str(r["intent_id"]), r["link_id"], r["event"], r["url"],
+                           dict(r["payload"] or {}), r["status"], r["attempts"], ep(r["next_at"]) or 0,
+                           r["http_status"], r["last_error"], ep(r["created_at"]) or 0, ep(r["sent_at"]))
 
 
 def _intent(r: Any) -> Intent:
@@ -342,9 +359,11 @@ class PgStore(Store):
         try:
             r = await self.pool.fetchrow(
                 """INSERT INTO payment_links(code, owner_user_id, wallet_id, recipient_address_raw, title,
-                   fixed_amount_nano, asset, usd_price_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *""",
+                   fixed_amount_nano, asset, usd_price_cents, webhook_url, webhook_secret_enc, vip_chat_id,
+                   vip_chat_title) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *""",
                 link.code, link.owner_user_id, link.wallet_id, link.recipient_address_raw, link.title,
-                D(link.fixed_amount_nano), link.asset, link.usd_price_cents)
+                D(link.fixed_amount_nano), link.asset, link.usd_price_cents, link.webhook_url, link.webhook_secret_enc,
+                link.vip_chat_id, link.vip_chat_title)
         except asyncpg.UniqueViolationError as exc:
             raise DuplicateError("link code") from exc
         return _link(r)
@@ -558,6 +577,8 @@ class PgStore(Store):
                (SELECT * FROM payment_intents p WHERE recipient_user_id=$1 AND payer_user_id IS DISTINCT FROM $1
                 AND {HIDDEN_P} ORDER BY created_at DESC, id LIMIT $4::int)
                ORDER BY created_at DESC, id OFFSET $2::int LIMIT $3::int""", user_id, offset, limit, offset + limit)
+        if offset == 0 and len(rows) < limit:
+            return [_intent(r) for r in rows], len(rows)
         total = min(1000, int(await self.pool.fetchval(
             f"""SELECT count(*) FROM (
                    (SELECT 1 FROM payment_intents p WHERE payer_user_id=$1 AND {HIDDEN_P} LIMIT 1000)
@@ -1034,18 +1055,20 @@ class PgStore(Store):
         return [_intent(r) for r in rows], total
 
     async def admin_counts(self) -> dict[str, Any]:
-        by = {r["status"]: int(r["n"]) for r in await self.pool.fetch(
-            "SELECT status, count(*) AS n FROM payment_intents GROUP BY status")}
-        r = await self.pool.fetchrow(
-            """SELECT (SELECT count(*) FROM sent_reports WHERE status='pending') AS pending_reports,
-                      (SELECT count(*) FROM jobs WHERE status IN ('queued','running')) AS jobs_queued,
-                      (SELECT count(*) FROM jobs WHERE status='queued' AND attempts > 1) AS jobs_retrying,
-                      (SELECT count(*) FROM jobs WHERE status='dead') AS jobs_dead,
-                      (SELECT count(*) FROM notifications WHERE status='pending') AS notif_pending,
-                      (SELECT count(*) FROM notifications WHERE status LIKE 'failed%') AS notif_failed,
-                      (SELECT count(*) FROM system_events WHERE level IN ('ERROR','CRITICAL')
-                         AND at > now() - interval '24 hours') AS errors_24h,
-                      (SELECT count(*) FROM users) AS users""")
+        status_rows, r = await asyncio.gather(
+            self.pool.fetch("SELECT status, count(*) AS n FROM payment_intents GROUP BY status"),
+            self.pool.fetchrow(
+                """SELECT (SELECT count(*) FROM sent_reports WHERE status='pending') AS pending_reports,
+                          (SELECT count(*) FROM jobs WHERE status IN ('queued','running')) AS jobs_queued,
+                          (SELECT count(*) FROM jobs WHERE status='queued' AND attempts > 1) AS jobs_retrying,
+                          (SELECT count(*) FROM jobs WHERE status='dead') AS jobs_dead,
+                          (SELECT count(*) FROM notifications WHERE status='pending') AS notif_pending,
+                          (SELECT count(*) FROM notifications WHERE status IN ('failed','failed_blocked')) AS notif_failed,
+                          (SELECT count(*) FROM system_events WHERE level IN ('ERROR','CRITICAL')
+                             AND at > now() - interval '24 hours') AS errors_24h,
+                          (SELECT count(*) FROM users) AS users"""),
+        )
+        by = {row["status"]: int(row["n"]) for row in status_rows}
         out: dict[str, Any] = {k: int(v) for k, v in dict(r).items()}
         out["by_status"] = by
         return out
@@ -1057,8 +1080,9 @@ class PgStore(Store):
         return [_job(r) for r in rows]
 
     async def admin_failed_notifications(self, limit: int = 15) -> list[Notification]:
-        rows = await self.pool.fetch("SELECT * FROM notifications WHERE status LIKE 'failed%' ORDER BY id DESC LIMIT $1",
-                                     limit)
+        rows = await self.pool.fetch(
+            "SELECT * FROM notifications WHERE status IN ('failed','failed_blocked') ORDER BY id DESC LIMIT $1",
+            limit)
         return [_notif(r) for r in rows]
 
     async def admin_recon_logs(self, intent_id: str, limit: int = 8) -> list[dict[str, Any]]:
@@ -1135,3 +1159,70 @@ class PgStore(Store):
                    consecutive_failures=consecutive_failures+1, last_error_at=now(), last_error=$2,
                    rate_limited=rate_limited + CASE WHEN $3 THEN 1 ELSE 0 END WHERE id=$1""",
                 provider_id, (error or "")[:300], rate_limited)
+
+    # ---- v2.1.0: merchant webhooks, API keys, and VIP channel paywall
+    async def set_link_webhook(self, link_id: int, owner_user_id: int, url: str | None,
+                               secret_enc: bytes | None) -> bool:
+        r = await self.pool.execute(
+            """UPDATE payment_links SET webhook_url=$3, webhook_secret_enc=$4
+               WHERE id=$1 AND owner_user_id=$2 AND status<>'deleted'""",
+            link_id, owner_user_id, url, secret_enc)
+        return r.endswith(" 1")
+
+    async def set_link_vip(self, link_id: int, owner_user_id: int, chat_id: int | None,
+                           title: str | None) -> bool:
+        r = await self.pool.execute(
+            """UPDATE payment_links SET vip_chat_id=$3, vip_chat_title=$4
+               WHERE id=$1 AND owner_user_id=$2 AND status<>'deleted'""",
+            link_id, owner_user_id, chat_id, title)
+        return r.endswith(" 1")
+
+    async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str) -> MerchantApiKey:
+        try:
+            r = await self.pool.fetchrow(
+                """INSERT INTO merchant_api_keys(user_id, label, key_hash, key_hint)
+                   VALUES ($1,$2,$3,$4) RETURNING *""", user_id, label[:40], key_hash, key_hint)
+        except asyncpg.UniqueViolationError as exc:
+            raise DuplicateError("api key") from exc
+        return _api_key(r)
+
+    async def list_api_keys(self, user_id: int) -> list[MerchantApiKey]:
+        rows = await self.pool.fetch(
+            "SELECT * FROM merchant_api_keys WHERE user_id=$1 AND status='active' ORDER BY id DESC LIMIT 20",
+            user_id)
+        return [_api_key(r) for r in rows]
+
+    async def revoke_api_key(self, user_id: int, key_id: int) -> bool:
+        r = await self.pool.execute(
+            "UPDATE merchant_api_keys SET status='revoked' WHERE id=$1 AND user_id=$2 AND status='active'",
+            key_id, user_id)
+        return r.endswith(" 1")
+
+    async def authenticate_api_key(self, key_hash: str) -> MerchantApiKey | None:
+        r = await self.pool.fetchrow(
+            """UPDATE merchant_api_keys SET last_used_at=now()
+               WHERE key_hash=$1 AND status='active' RETURNING *""", key_hash)
+        return _api_key(r) if r else None
+
+    async def enqueue_webhook(self, intent_id: str, link_id: int, event: str, url: str,
+                              payload: dict[str, Any], now: float) -> WebhookDelivery | None:
+        r = await self.pool.fetchrow(
+            """INSERT INTO webhook_deliveries(intent_id, link_id, event, url, payload, next_at)
+               VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (intent_id, event) DO NOTHING RETURNING *""",
+            U(intent_id), link_id, event, url, payload, dt(now))
+        return _webhook(r) if r else None
+
+    async def due_webhooks(self, now: float, limit: int, lease: float = 60.0) -> list[WebhookDelivery]:
+        rows = await self.pool.fetch(
+            """UPDATE webhook_deliveries SET next_at = $3
+               WHERE id IN (SELECT id FROM webhook_deliveries WHERE status='pending' AND next_at <= $1
+                            ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED)
+               RETURNING *""", dt(now), limit, dt(now + lease))
+        return sorted((_webhook(r) for r in rows), key=lambda w: w.id)
+
+    async def mark_webhook(self, delivery_id: int, status: str, http_status: int | None,
+                           error: str | None, next_at: float | None) -> None:
+        await self.pool.execute(
+            """UPDATE webhook_deliveries SET status=$2, http_status=$3, last_error=$4, attempts=attempts+1,
+               next_at=COALESCE($5, next_at), sent_at=CASE WHEN $2='sent' THEN now() ELSE sent_at END WHERE id=$1""",
+            delivery_id, status, http_status, error, dt(next_at))

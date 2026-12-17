@@ -66,10 +66,12 @@ def parse_transaction(t: dict[str, Any], provider: str = "toncenter", head_seqno
     lt = _int(t.get("lt"))
     if not h or not acct or lt is None:
         return None
-    d = t.get("description") if isinstance(t.get("description"), dict) else {}
-    compute = d.get("compute_ph") if isinstance(d.get("compute_ph"), dict) else None
-    action = d.get("action") if isinstance(d.get("action"), dict) else None
-    credit = d.get("credit_ph") if isinstance(d.get("credit_ph"), dict) else None
+    raw_d = t.get("description")
+    d: dict[str, Any] = raw_d if isinstance(raw_d, dict) else {}
+    raw_c, raw_a, raw_cr = d.get("compute_ph"), d.get("action"), d.get("credit_ph")
+    compute: dict[str, Any] | None = raw_c if isinstance(raw_c, dict) else None
+    action: dict[str, Any] | None = raw_a if isinstance(raw_a, dict) else None
+    credit: dict[str, Any] | None = raw_cr if isinstance(raw_cr, dict) else None
     fin = t.get("finality")
     outs = tuple(x for x in (parse_message(o) for o in (t.get("out_msgs") or [])) if x is not None)
     return ChainTx(

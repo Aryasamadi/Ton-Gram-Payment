@@ -27,8 +27,7 @@ def audience(items: list[tuple[str, str]], intent: Intent, admin_ids: frozenset[
             out.append((kind, intent.recipient_user_id))
         elif who == ADMIN:
             out.extend((kind, a) for a in sorted(admin_ids))
-    seen: set[tuple[str, int]] = set()
-    return [x for x in out if not (x in seen or seen.add(x))]
+    return list(dict.fromkeys(out))
 
 
 def plan_apply(intent: Intent, existing: StoredTx | None, tx: ChainTx | None, verdict: Verdict, *,

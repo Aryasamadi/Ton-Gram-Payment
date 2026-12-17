@@ -157,8 +157,8 @@ class AdminPanel:
             await self.send(cid, tr("📣 <b>پیام همگانی</b>\n\nمتن پیام را بفرستید (۱ تا ۳۵۰۰ نویسه). قبل از ارسال پیشنمایش نشان داده "
                                     "میشود."), kb([btn(tr("✖️ انصراف"), "ad:home")]))
         elif a == "bcok":
-            st, data = await self.store.get_user_state(uid)
-            body = data.get("text") if st == "ad_broadcast_confirm" else None
+            st, sdata = await self.store.get_user_state(uid)
+            body = sdata.get("text") if st == "ad_broadcast_confirm" else None
             await self.store.set_user_state(uid, None)
             if not isinstance(body, str) or not body:
                 await self.send(cid, tr("پیشنمایشی برای ارسال نیست."), kb([btn(tr("📣 پیام همگانی"), "ad:bc")]))
@@ -347,12 +347,12 @@ class AdminPanel:
             await self.send(cid, tr("✍️ پاسخ پیام <code>#{p0}</code> را بفرستید (حداکثر ۲۰۰۰ نویسه).", p0=t.id),
                             kb([btn(tr("✖️ انصراف"), f"ad:tkv:{t.id}")]))
         elif a == "tkok":
-            _, st = await self.store.get_user_state(uid)
-            if st.get("ticket") != int(arg) or not isinstance(st.get("answer"), str):
+            _, st_data = await self.store.get_user_state(uid)
+            if st_data.get("ticket") != int(arg) or not isinstance(st_data.get("answer"), str):
                 await self.say(cid, tr("پیش‌نویس پاسخ پیدا نشد؛ دوباره بنویسید."), lambda: self.ticket_view(cid, int(arg)))
                 return
             await self.store.set_user_state(uid, None)
-            await self.send_ticket_answer(uid, cid, int(arg), st["answer"])
+            await self.send_ticket_answer(uid, cid, int(arg), st_data["answer"])
         elif a == "tkc":
             await self.send(cid, tr("🗂 <b>بستن پیام <code>#{p0}</code> بدون پاسخ؟</b>\n\n<blockquote>به کاربر چیزی فرستاده نمی‌شود "
                                     "و او می‌تواند پیام تازه بفرستد.</blockquote>",
@@ -391,10 +391,10 @@ class AdminPanel:
             await self.bump_providers()
             await self.say(cid, tr("🔄 بازخوانی سرویس‌ها ثبت شد؛ پردازشگر ظرف چند ثانیه اعمال می‌کند."), lambda: self.system(cid))
         elif a == "au":
-            rows = await self.store.list_audit(20)
+            audit_rows = await self.store.list_audit(20)
             lines = [tr("📜 <b>سابقهٔ عملیات (۲۰ مورد آخر)</b>")] + [
                 f"{T.ts(r['at'])} · <code>{r['actor']}</code> · {T.e(r['action'])} · {T.e(r['target_type'])}:"
-                f"{T.e(r['target_id'])}" for r in rows]
+                f"{T.e(r['target_id'])}" for r in audit_rows]
             await self.send(cid, "\n".join(lines))
 
     # ---------------------------------------------------------------- text input
@@ -455,10 +455,10 @@ class AdminPanel:
             await self.send(cid, tr("کلید دسترسی (API Token) را بفرستید (پیام بلافاصله حذف می‌شود) یا <code>-</code> برای بدون Token:"))
         elif state == "ad_prov_newkey":
             await self.api.delete_message(cid, int(m["message_id"]))
-            key = None if text.strip() == "-" else text.strip()
+            new_key: str | None = None if text.strip() == "-" else text.strip()
             try:
                 row = await registry.add_provider(self.store, self.box, name=data["name"], kind=data["kind"],
-                                                  base_url=data.get("url"), api_key=key)
+                                                  base_url=data.get("url"), api_key=new_key)
             except (ValueError, DuplicateError) as exc:
                 await self.send(cid, f"❌ {T.e(exc)}")
                 return
@@ -467,13 +467,13 @@ class AdminPanel:
             await self.provider_view(cid, row.id)
         elif state == "ad_prov_key":
             await self.api.delete_message(cid, int(m["message_id"]))
-            row = await self.store.get_provider(int(data["id"]))
-            if row is None:
+            prov_row = await self.store.get_provider(int(data["id"]))
+            if prov_row is None:
                 await self.send(cid, tr("سرویس یافت نشد."))
                 return
-            key = None if text.strip() == "-" else text.strip()
-            await registry.set_provider_key(self.store, self.box, row, key)
-            await self.store.audit(uid, "provider.set_token", "provider", str(row.id), {"removed": key is None})
+            upd_key: str | None = None if text.strip() == "-" else text.strip()
+            await registry.set_provider_key(self.store, self.box, prov_row, upd_key)
+            await self.store.audit(uid, "provider.set_token", "provider", str(prov_row.id), {"removed": upd_key is None})
             await self.bump_providers()
             await self.send(cid, tr("✅ کلید (Token) رمزنگاری و ذخیره شد و پیام حاوی آن حذف شد."))
 
@@ -735,12 +735,13 @@ class AdminPanel:
             return
         got = it.received_nano
         target = S.CONFIRMED if got == it.amount_nano else (S.OVERPAID if got > it.amount_nano else S.UNDERPAID)
-        notify = ([("payer_receipt", it.payer_user_id, ""), ("recipient_receipt", it.recipient_user_id, ""),
-                   ("widget_update", it.payer_user_id, "")] if target in (S.CONFIRMED, S.OVERPAID) else
-                  [("payer_notice", it.payer_user_id, ""), ("recipient_notice", it.recipient_user_id, "")])
+        notify_raw = ([("payer_receipt", it.payer_user_id, ""), ("recipient_receipt", it.recipient_user_id, ""),
+                       ("widget_update", it.payer_user_id, "")] if target in (S.CONFIRMED, S.OVERPAID) else
+                      [("payer_notice", it.payer_user_id, ""), ("recipient_notice", it.recipient_user_id, "")])
+        notify_list: list[tuple[str, int, str]] = [(k, u, s) for k, u, s in notify_raw if u is not None]
         res = await self.store.transition(it.id, target.value, f"approved by admin {admin_id} (on-chain tx verified)",
                                           f"admin:{admin_id}", expected={S.MANUAL_REVIEW.value},
-                                          notify=[n for n in notify if n[1] is not None])
+                                          notify=notify_list)
         await self.store.audit(admin_id, "payment.approve", "payment", it.id, {"status": target.value,
                                                                              "tx": it.matched_tx_hash})
         await self.say(cid, tr("✅ وضعیت جدید: {p0}", p0=label(target.value)) if res else tr("تغییر وضعیت ممکن نشد."),

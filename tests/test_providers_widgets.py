@@ -10,7 +10,7 @@ import httpx
 
 from tongrampayment.payments.engine import PaymentEngine
 from tongrampayment.store.models import Intent
-from tongrampayment.telegram.widgets import CHECKOUT_HTML, SIGN_HTML, check_widget, compressed_size
+from tongrampayment.telegram.widgets import CHECKOUT_HTML, SIGN_HTML, check_widget, checkout_html, compressed_size, sign_html
 from tongrampayment.ton.comment import build_comment_payload
 from tongrampayment.ton.providers.base import AllProvidersFailed, ProviderError, ProviderHandle, ProviderPool
 from tongrampayment.ton.providers.toncenter import ToncenterV3, parse_transaction
@@ -234,15 +234,19 @@ class PoolTests(unittest.IsolatedAsyncioTestCase):
 
 class WidgetTests(unittest.TestCase):
     def test_size_limits(self):
-        for html in (CHECKOUT_HTML, SIGN_HTML):
-            check_widget(html)
-            self.assertLess(compressed_size(html), 4096)
-            self.assertLess(len(html.encode()), 32768)
+        for lang in ("fa", "en", "ru", "ar"):
+            for html in (checkout_html(lang), sign_html(lang)):
+                check_widget(html)
+                self.assertLess(compressed_size(html), 4096)
+                self.assertLess(len(html.encode()), 32768)
+        self.assertEqual(CHECKOUT_HTML, checkout_html("fa"))
+        self.assertEqual(SIGN_HTML, sign_html("fa"))
 
     def test_profile_rules(self):
-        for html in (CHECKOUT_HTML, SIGN_HTML):
-            for banned in ("<input", "<script src", "fetch(", "XMLHttpRequest", "vh;", "<iframe", "alert("):
-                self.assertNotIn(banned, html)
+        for lang in ("fa", "en", "ru", "ar"):
+            for html in (checkout_html(lang), sign_html(lang)):
+                for banned in ("<input", "<script src", "fetch(", "XMLHttpRequest", "vh;", "<iframe", "alert("):
+                    self.assertNotIn(banned, html)
 
     def test_answer_and_chat_data_limits(self):
         it = Intent("id", "TP0000000000", "TP0000000000", 2, R.raw, 10 ** 30 - 1, "awaiting_payment",

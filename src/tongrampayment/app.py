@@ -24,9 +24,11 @@ from .tools.backup import create_backup
 from .ton.providers.registry import bootstrap_from_env, build_pool
 from .tron.trongrid import make_tron_from_store
 from .version import VERSION
+from .web_gateway import attach_web_gateway
 from .webhook import make_webhook_app
-from .services.balances import BalanceService
+from .services.balances import make_balance_service_from_store
 from .services.prices import PriceService
+from .services.webhooks import WebhookDispatcher
 from .worker import Worker
 
 log = logging.getLogger(__name__)
@@ -78,10 +80,9 @@ async def run_bot(settings: Settings) -> None:
         return await create_backup(settings.database_url, settings.backup_passphrase, settings.backup_dir)
 
     admin = AdminPanel(api, store, engine, settings, box, backup_runner=backup_runner)
-    handlers = BotHandlers(api, store, engine, verifier, settings, admin)
-    handlers.balances = BalanceService(toncenter_url=settings.toncenter_base_url,
-                                       toncenter_key=settings.toncenter_bootstrap_key,
-                                       trongrid_url=settings.trongrid_base_url, trongrid_key=settings.trongrid_api_key)
+    webhooks = WebhookDispatcher(store, box)
+    handlers = BotHandlers(api, store, engine, verifier, settings, admin, box=box, webhooks=webhooks)
+    handlers.balances = await make_balance_service_from_store(settings, store, box)
     for aid in settings.admin_ids:
         await store.audit(None, "admin.configured", "admin", str(aid))
     # Command names stay English in every language; only the descriptions are translated. The default
@@ -104,11 +105,36 @@ async def run_bot(settings: Settings) -> None:
         return web.json_response({"ok": True, "version": VERSION, "db_ms": round(ms, 1),
                                   "uptime": int(time.time() - started)})
 
+    async def metrics(_: web.Request) -> web.Response:
+        lines = [
+            f"tongrampayment_uptime_seconds {int(time.time() - started)}",
+        ]
+        try:
+            ms = await store.ping()
+            counts = await store.admin_counts()
+            lag = await store.get_setting("indexer_lag_seconds")
+            lines.append("tongrampayment_up 1")
+            lines.append(f"tongrampayment_db_ping_ms {ms:.2f}")
+            lines.append(f"tongrampayment_users_total {counts.get('users', 0)}")
+            lines.append(f"tongrampayment_jobs_queued {counts.get('jobs_queued', 0)}")
+            lines.append(f"tongrampayment_jobs_dead {counts.get('jobs_dead', 0)}")
+            lines.append(f"tongrampayment_notifications_pending {counts.get('notif_pending', 0)}")
+            lines.append(f"tongrampayment_notifications_failed {counts.get('notif_failed', 0)}")
+            lines.append(f"tongrampayment_errors_24h {counts.get('errors_24h', 0)}")
+            for st, cnt in sorted((counts.get("by_status") or {}).items()):
+                lines.append(f'tongrampayment_payments_total{{status="{st}"}} {cnt}')
+            if isinstance(lag, dict) and isinstance(lag.get("lag"), int | float):
+                lines.append(f"tongrampayment_indexer_lag_seconds {lag['lag']}")
+        except Exception:  # noqa: BLE001
+            lines.append("tongrampayment_up 0")
+        return web.Response(text="\n".join(lines) + "\n", content_type="text/plain", charset="utf-8")
+
     health.router.add_get("/healthz", healthz)
+    health.router.add_get("/metrics", metrics)
     runners = []
     hr = web.AppRunner(health)
     await hr.setup()
-    # Only the in-container healthcheck (python -m tongrampayment healthcheck bot) calls this: loopback is enough.
+    # Only the in-container healthcheck and local Prometheus scraper call this: loopback is enough.
     await web.TCPSite(hr, "127.0.0.1", settings.health_port).start()
     runners.append(hr)
 
@@ -134,19 +160,32 @@ async def run_bot(settings: Settings) -> None:
                 handlers.micropay.tron = new_tron
                 if old_tron is not None:
                     await old_tron.aclose()
+                new_bal = await make_balance_service_from_store(settings, store, box)
+                old_bal, handlers.balances = handlers.balances, new_bal
+                if old_bal is not None:
+                    await old_bal.aclose()
 
     reload_task = asyncio.create_task(reload_pool_loop())
     if settings.mode == "webhook":
         app = make_webhook_app(handlers, settings.webhook_secret or "", settings.webhook_path)
+        attach_web_gateway(app, store=store, engine=engine, settings=settings, box=box)
         wr = web.AppRunner(app, access_log=None)
         await wr.setup()
         await web.TCPSite(wr, settings.listen_host, settings.listen_port).start()
         runners.append(wr)
         await api.call("setWebhook", url=f"{settings.webhook_public_url}{settings.webhook_path}",
                        secret_token=settings.webhook_secret, allowed_updates=ALLOWED_UPDATES, max_connections=20)
-        log.info("webhook mode on port %s", settings.listen_port)
+        log.info("webhook + web gateway mode on port %s", settings.listen_port)
         await stop.wait()
     else:
+        if settings.webhook_public_url:
+            web_app = web.Application(client_max_size=1 << 20)
+            attach_web_gateway(web_app, store=store, engine=engine, settings=settings, box=box)
+            wr = web.AppRunner(web_app, access_log=None)
+            await wr.setup()
+            await web.TCPSite(wr, settings.listen_host, settings.listen_port).start()
+            runners.append(wr)
+            log.info("web gateway enabled in polling mode on port %s", settings.listen_port)
         await api.call("deleteWebhook", drop_pending_updates=False)
         offset = 0
         fails = 0
@@ -196,6 +235,11 @@ async def run_bot(settings: Settings) -> None:
     await engine.pool.aclose()  # the current pool (the first one is replaced on every provider reload)
     if engine.tron is not None:
         await engine.tron.aclose()
+    if engine.prices is not None:
+        await engine.prices.aclose()
+    if handlers.balances is not None:
+        await handlers.balances.aclose()
+    await webhooks.aclose()
     await api.aclose()
     await store.close()
 

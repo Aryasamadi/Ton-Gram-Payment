@@ -154,6 +154,47 @@ class PaymentEngine:
                 continue
         raise PaymentError(tr("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید."))
 
+    async def create_guest_intent(self, link: PaymentLink, amount_nano: int,
+                                  *, payer_label: str | None = None) -> Intent:
+        """v2.1.0: create an on-chain-tracked payment intent for a Web Checkout or Merchant API payer
+        (no Telegram account required). TRC-20 USDT has no memo and still requires a Telegram-verified wallet."""
+        if link.status != "active":
+            raise PaymentError(tr("این لینک پرداخت غیرفعال است."))
+        if link.usd_price_cents is not None:
+            amount_nano, _ = await self.usd_link_amount(link)
+        elif link.fixed_amount_nano is not None:
+            if amount_nano not in (0, link.fixed_amount_nano):
+                raise PaymentError(tr("مبلغ این لینک ثابت است."))
+            amount_nano = link.fixed_amount_nano
+        asset = get_asset(link.asset)
+        lo, hi = self.amount_limits(asset.code)
+        if not lo <= amount_nano <= hi:
+            raise PaymentError(tr("مبلغ خارج از محدودهٔ مجاز است."))
+        if asset.code not in self.s.enabled_assets:
+            raise PaymentError(tr("این ارز در حال حاضر فعال نیست."))
+        if asset.code == "USDT_TRON":
+            raise PaymentError(tr("پرداخت USDT روی ترون فقط از طریق ربات تلگرام (با کیف پول تأییدشده) ممکن است."))
+        owner = await self.store.get_user(link.owner_user_id)
+        now = self.clock()
+        label_clean = (payer_label or "").strip()[:64] or None
+        for _ in range(5):
+            code = new_tracking_code()
+            intent = Intent(
+                id=str(uuid.uuid4()), tracking_code=code, comment=code, recipient_user_id=link.owner_user_id,
+                recipient_address_raw=link.recipient_address_raw, amount_nano=amount_nano,
+                status=S.CREATED.value, link_id=link.id, payer_user_id=None,
+                network="tron" if asset.network == "tron" else self.s.network_id,
+                payer_name_snapshot=label_clean or "Web Payer",
+                payer_username_snapshot=None,
+                recipient_name_snapshot=(owner.display_name if owner else None),
+                expires_at=now + self.s.intent_ttl_seconds, asset=asset.code,
+                usd_price_cents=link.usd_price_cents)
+            try:
+                return await self.store.create_intent(intent, actor="web")
+            except DuplicateError:
+                continue
+        raise PaymentError(tr("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید."))
+
     def amount_limits(self, asset_code: str) -> tuple[int, int]:
         """Allowed order size in the asset's smallest units (TON limits stay configurable as before)."""
         if asset_code == "TON":
@@ -584,7 +625,7 @@ class PaymentEngine:
                                                     {"tx": tx.hash_hex, "source": m.source_raw, "genuine": genuine})
                 return "done"
             tx, m = view, view.in_msg
-            if m is None:  # jetton_view always sets in_msg; never rely on assert
+            if m is None or m.source_raw is None:  # jetton_view always sets in_msg; never rely on assert
                 return "done"
         comment = normalize_comment(m.comment)
         it = await self.store.get_intent_by_comment(comment) if comment and TRACKING_RE.match(comment) else None
@@ -595,8 +636,9 @@ class PaymentEngine:
             # whose control a user proved in the bot, and that user must have exactly one open order to this
             # recipient address. Anything ambiguous stays anonymous for review.
             candidates: list[Intent] = []
-            for owner in await self.store.verified_wallet_owners(m.source_raw):
-                candidates += [x for x in await self.store.open_intents_for(owner, account_raw) if x.asset == tx.asset]
+            if m.source_raw is not None:
+                for owner in await self.store.verified_wallet_owners(m.source_raw):
+                    candidates += [x for x in await self.store.open_intents_for(owner, account_raw) if x.asset == tx.asset]
             if len(candidates) == 1:
                 it, by_wallet = candidates[0], True
         if it is None and not (comment and TRACKING_RE.match(comment)):
@@ -658,7 +700,7 @@ class PaymentEngine:
                 return "retry"
             verdict = Verdict(Outcome.NEEDS_REVIEW, f"provider data still incomplete after re-reads: {verdict.reason}",
                               m.value_nano, m.source_raw)
-        owners = await self.store.verified_wallet_owners(m.source_raw)
+        owners = await self.store.verified_wallet_owners(m.source_raw) if m.source_raw is not None else []
         wallet_verified = it.payer_user_id is not None and it.payer_user_id in owners
         await self.store.apply_verdict(it.id, tx, verdict, attested=False,
                                        allow_comment_only=self.s.allow_comment_only_confirmation,

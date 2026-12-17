@@ -26,8 +26,8 @@ jobs:
         run: ruff check src tests
       - name: Bandit (medium+ severity)
         run: bandit -q -r src -ll -c pyproject.toml
-      - name: Mypy (advisory, does not fail the build)
-        run: mypy || echo "::warning::mypy reported issues (advisory)"
+      - name: Mypy
+        run: mypy
       - name: Shellcheck
         run: shellcheck -x scripts/*.sh
       - name: Byte-compile

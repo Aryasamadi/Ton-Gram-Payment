@@ -10,7 +10,7 @@
 ## نصب
 ```bash
 sudo mkdir -p /opt/ton-gram-payment && sudo chown "$USER" /opt/ton-gram-payment
-git clone https://github.com/Aryasamadi/TonGramPay.git /opt/ton-gram-payment
+git clone https://github.com/Aryasamadi/Ton-Gram-Payment.git /opt/ton-gram-payment
 cd /opt/ton-gram-payment
 chmod +x scripts/*.sh
 ./scripts/install.sh

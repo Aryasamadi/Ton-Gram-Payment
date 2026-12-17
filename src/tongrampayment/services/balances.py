@@ -6,6 +6,7 @@ read is None and is shown as «—», never as 0.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Any, Callable
@@ -13,6 +14,11 @@ from typing import Any, Callable
 import httpx
 
 from ..assets import USDT_TON_MASTER, USDT_TRON_CONTRACT
+from ..security.crypto import CryptoError, SecretBox
+from ..security.redact import register_secret
+from ..store.base import Store
+from ..ton.providers.registry import key_context
+from ..tron.trongrid import stored_trongrid_key
 
 log = logging.getLogger(__name__)
 CACHE_SECONDS = 60
@@ -23,6 +29,10 @@ class BalanceService:
                  trongrid_url: str = "https://api.trongrid.io", trongrid_key: str | None = None,
                  client: httpx.AsyncClient | None = None, clock: Callable[[], float] = time.time) -> None:
         self._tc, self._tg = toncenter_url.rstrip("/"), trongrid_url.rstrip("/")
+        if toncenter_key:
+            register_secret(toncenter_key)
+        if trongrid_key:
+            register_secret(trongrid_key)
         self._tc_h = {"X-API-Key": toncenter_key} if toncenter_key else {}
         self._tg_h = {"TRON-PRO-API-KEY": trongrid_key} if trongrid_key else {}
         self._client = client or httpx.AsyncClient(timeout=8.0)
@@ -54,12 +64,14 @@ class BalanceService:
     async def _ton(self, address: str) -> dict[str, int | None]:
         ton: int | None = None
         usdt: int | None = None
-        data = await self._get(f"{self._tc}/api/v3/walletStates", {"address": address}, self._tc_h)
+        data, jw = await asyncio.gather(
+            self._get(f"{self._tc}/api/v3/walletStates", {"address": address}, self._tc_h),
+            self._get(f"{self._tc}/api/v3/jetton/wallets",
+                      {"owner_address": address, "jetton_address": USDT_TON_MASTER, "limit": 1}, self._tc_h),
+        )
         if isinstance(data, dict) and isinstance(data.get("wallets"), list):
             ws = data["wallets"]
             ton = _int(ws[0].get("balance")) if ws and isinstance(ws[0], dict) else 0
-        jw = await self._get(f"{self._tc}/api/v3/jetton/wallets",
-                             {"owner_address": address, "jetton_address": USDT_TON_MASTER, "limit": 1}, self._tc_h)
         if isinstance(jw, dict) and isinstance(jw.get("jetton_wallets"), list):
             items = jw["jetton_wallets"]
             usdt = _int(items[0].get("balance")) if items and isinstance(items[0], dict) else 0
@@ -77,6 +89,24 @@ class BalanceService:
             if isinstance(item, dict) and USDT_TRON_CONTRACT in item:
                 usdt = _int(item[USDT_TRON_CONTRACT]) or 0
         return {"TRX": _int(acc.get("balance", 0)), "USDT_TRON": usdt}
+
+
+async def make_balance_service_from_store(settings: Any, store: Store, box: SecretBox) -> BalanceService:
+    """Build BalanceService using the latest admin-configured Toncenter and TronGrid keys (with env fallback)."""
+    tc_url = settings.toncenter_base_url
+    tc_key = settings.toncenter_bootstrap_key
+    for row in await store.list_providers():
+        if row.enabled and row.kind == "toncenter_v3":
+            tc_url = row.base_url
+            if row.api_key_enc:
+                try:
+                    tc_key = box.decrypt(row.api_key_enc, key_context(row.name))
+                except CryptoError:
+                    pass
+            break
+    tg_key, _ = await stored_trongrid_key(store, box)
+    return BalanceService(toncenter_url=tc_url, toncenter_key=tc_key, trongrid_url=settings.trongrid_base_url,
+                          trongrid_key=tg_key or settings.trongrid_api_key)
 
 
 def _int(v: Any) -> int | None:

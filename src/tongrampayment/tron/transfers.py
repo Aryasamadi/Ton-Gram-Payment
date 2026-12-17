@@ -89,13 +89,16 @@ def parse_transfers(body: Any, info: Any, *, usdt_contract_hex: str) -> tuple[li
     block, ts_ms = _int(info.get("blockNumber")), _int(info.get("blockTimeStamp"))
     if block is None or ts_ms is None or block <= 0:
         return None, "not_solidified"
-    raw = body.get("raw_data") if isinstance(body.get("raw_data"), dict) else {}
+    raw_val = body.get("raw_data")
+    raw: dict[str, Any] = raw_val if isinstance(raw_val, dict) else {}
     contracts = raw.get("contract")
     if not isinstance(contracts, list) or len(contracts) != 1 or not isinstance(contracts[0], dict):
         return [], "unsupported"
     c = contracts[0]
-    param = c.get("parameter") if isinstance(c.get("parameter"), dict) else {}
-    val = param.get("value") if isinstance(param.get("value"), dict) else {}
+    param_val = c.get("parameter")
+    param: dict[str, Any] = param_val if isinstance(param_val, dict) else {}
+    val_val = param.get("value")
+    val: dict[str, Any] = val_val if isinstance(val_val, dict) else {}
     ret = body.get("ret")
     contract_ret = ret[0].get("contractRet") if isinstance(ret, list) and ret and isinstance(ret[0], dict) else None
     body_ok = contract_ret == "SUCCESS" and info.get("result") != "FAILED"
@@ -109,7 +112,8 @@ def parse_transfers(body: Any, info: Any, *, usdt_contract_hex: str) -> tuple[li
             "ok" if body_ok else "failed"
     if c.get("type") != "TriggerSmartContract":
         return [], "unsupported"
-    receipt = info.get("receipt") if isinstance(info.get("receipt"), dict) else {}
+    receipt_val = info.get("receipt")
+    receipt: dict[str, Any] = receipt_val if isinstance(receipt_val, dict) else {}
     exec_ok = body_ok and receipt.get("result") == "SUCCESS"
     if not exec_ok:
         return [], "failed"  # a reverted call emits no event and moves no tokens

@@ -38,6 +38,8 @@ class FakeApi:
         self.edits: list[tuple[int, int, str]] = []
         self.deleted: list[tuple[int, int]] = []
         self.documents: list[tuple[int, str, bytes]] = []
+        self.photos: list[tuple[int, str, bytes, str | None]] = []
+        self.invite_links: list[tuple[int | str, int, str | None]] = []
         self.blocked: set[int] = set()
         self.widget_error: TelegramError | None = None
         self.edited: list[tuple[int, int, str, object]] = []
@@ -82,6 +84,15 @@ class FakeApi:
     async def send_document(self, chat_id, filename, content, caption=None):
         self.documents.append((chat_id, filename, content))
 
+    async def send_photo(self, chat_id, filename, content, caption=None, reply_markup=None):
+        self.photos.append((chat_id, filename, content, caption))
+        self.mid += 1
+        return {"message_id": self.mid}
+
+    async def create_chat_invite_link(self, chat_id, *, member_limit=1, name=None):
+        self.invite_links.append((chat_id, member_limit, name))
+        return {"invite_link": f"https://t.me/+vip_{abs(hash((chat_id, name))) % 100000}"}
+
     async def call(self, *a, **k):
         return True
 
@@ -116,7 +127,8 @@ class Base(unittest.IsolatedAsyncioTestCase):
         self.verifier = WalletVerifier(self.store, self.pool, self.s, clock=self.clock, bot_username="TonGramPaymentTestBot")
         self.box = SecretBox(generate_master_key())
         self.admin = AdminPanel(self.api, self.store, self.engine, self.s, self.box, clock=self.clock)
-        self.bot = BotHandlers(self.api, self.store, self.engine, self.verifier, self.s, self.admin, clock=self.clock)
+        self.bot = BotHandlers(self.api, self.store, self.engine, self.verifier, self.s, self.admin,
+                               clock=self.clock, box=self.box)
         self.uid = 1000
         for payer in (1, 3):  # payers in these scenarios are already onboarded (name + accepted rules)
             await self.store.upsert_user(payer, f"p{payer}", f"Payer{payer}", None)
@@ -1319,3 +1331,52 @@ class MenuHistoryLinkEditTests(Base):
         self.assertEqual((x.fixed_amount_nano, x.usd_price_cents), (None, 700))
         await self.cb(3, f"l:ed:{link.id}")  # someone else's link
         self.assertEqual((await self.store.get_user_state(3))[0], None)
+
+
+class PerfAndLocalizationTests(Base):
+    async def test_required_channel_member_is_cached(self):
+        await self.store.set_setting("required_channel", {"chat": "@chan", "title": "News", "enabled": True})
+        self.bot.invalidate_settings()
+        self.api.members[("@chan", 44)] = "member"
+        calls = 0
+        orig = self.api.get_chat_member
+
+        async def counting(chat_id, user_id):
+            nonlocal calls
+            calls += 1
+            return await orig(chat_id, user_id)
+
+        self.api.get_chat_member = counting
+        await self.onboard(44, "Member44")
+        for _ in range(4):
+            await self.cb(44, "w:list")
+        self.assertEqual(calls, 1)
+        self.bot.invalidate_settings()
+        await self.cb(44, "w:list")
+        self.assertEqual(calls, 2)
+
+    async def test_checkout_widget_matches_user_language(self):
+        _, link = await self.make_receiver()
+        await self.store.set_language(1, "en")
+        await self.text(1, f"/start {link.code}")
+        await self.cb(1, f"pay:go:{link.id}")
+        self.assertIn("Pay with Telegram Wallet", self.api.widgets[-1]["html"])
+        self.assertIn('dir="ltr"', self.api.widgets[-1]["html"])
+
+    async def test_balance_service_uses_admin_stored_keys(self):
+        from tongrampayment.services.balances import make_balance_service_from_store
+        from tongrampayment.ton.providers import registry
+        from tongrampayment.tron import trongrid
+
+        await registry.add_provider(self.store, self.box, name="tc", kind="toncenter_v3",
+                                    base_url="https://tc.example", api_key="secret_tc_token_1234",
+                                    role="primary", priority=1, rps=5.0)
+        await trongrid.save_trongrid_key(self.store, self.box, "secret_tg_token_5678", actor=999)
+        bs = await make_balance_service_from_store(self.s, self.store, self.box)
+        try:
+            self.assertEqual(bs._tc, "https://tc.example")
+            self.assertEqual(bs._tc_h.get("X-API-Key"), "secret_tc_token_1234")
+            self.assertEqual(bs._tg_h.get("TRON-PRO-API-KEY"), "secret_tg_token_5678")
+        finally:
+            await bs.aclose()
+

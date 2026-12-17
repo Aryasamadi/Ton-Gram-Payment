@@ -1381,4 +1381,150 @@ T: dict[str, str] = {
      "مثل <code>$10</code>.\n<blockquote>پرداختهایی که قبلاً شروع شدهاند با همان مبلغ قبلی میمانند.</blockquote>"):
         ("✏️ <b>Edit link amount</b>\n\n<b>Current amount:</b> {p0}\n\nSend the new amount in {p1} (e.g. <code>2.5</code>) or a USD "
          "price like <code>$10</code>.\n<blockquote>Payments already started keep their previous amount.</blockquote>"),
+    "<b>لینک وب (بدون نیاز به تلگرام):</b>\n<code>{p0}</code>":
+        "<b>Web link (no Telegram needed):</b>\n<code>{p0}</code>",
+    "<b>🌐 وب‌هوک:</b> <code>{p0}</code>":
+        "<b>🌐 Webhook:</b> <code>{p0}</code>",
+    "<b>🎟 کانال VIP:</b> {p0}":
+        "<b>🎟 VIP channel:</b> {p0}",
+    "📱 کد QR":
+        "📱 QR code",
+    "🌐 وب‌هوک سایت":
+        "🌐 Site webhook",
+    "🎟 کانال VIP":
+        "🎟 VIP channel",
+    "🔑 کلید API فروشگاه":
+        "🔑 Merchant API keys",
+    "🌐 صفحهٔ پرداخت وب":
+        "🌐 Web checkout page",
+    "✅ کد QR ارسال شد.":
+        "✅ QR code sent.",
+    "📱 <b>کد QR لینک پرداخت</b>\n<b>مبلغ:</b> {p0}\n<code>{p1}</code>":
+        "📱 <b>Payment link QR code</b>\n<b>Amount:</b> {p0}\n<code>{p1}</code>",
+    "📱 <b>کد QR پرداخت</b>\n<b>مبلغ:</b> <code>{p0}</code>\n<b>کد پیگیری (Comment):</b> <code>{p1}</code>":
+        "📱 <b>Payment QR code</b>\n<b>Amount:</b> <code>{p0}</code>\n<b>Tracking code (Comment):</b> <code>{p1}</code>",
+    "تنظیم نشده":
+        "Not configured",
+    ("🌐 <b>وب‌هوک سایت (Merchant Webhook)</b>\n\n<b>آدرس فعلی:</b> {p0}\n\n"
+     "<blockquote>با تنظیم آدرس HTTPS سایت یا فروشگاه خود، به محض تأیید پرداخت روی بلاکچین، درخواست JSON "
+     "امضاشده با HMAC-SHA256 (هدر <code>X-TGP-Signature</code>) به سرور شما ارسال می‌شود.</blockquote>"):
+        ("🌐 <b>Merchant Webhook</b>\n\n<b>Current URL:</b> {p0}\n\n"
+         "<blockquote>Set an HTTPS URL for your store or server to receive HMAC-SHA256 signed JSON events "
+         "(header <code>X-TGP-Signature</code>) as soon as a payment is confirmed on-chain.</blockquote>"),
+    "✏️ تنظیم آدرس وب‌هوک":
+        "✏️ Set webhook URL",
+    "🧪 ارسال تست":
+        "🧪 Send test",
+    "🗑 حذف وب‌هوک":
+        "🗑 Remove webhook",
+    "🌐 آدرس وب‌هوک HTTPS سرور خود را بفرستید (مثلاً <code>https://shop.example.com/webhook</code>) یا /cancel.":
+        "🌐 Send your server's HTTPS webhook URL (e.g. <code>https://shop.example.com/webhook</code>) or /cancel.",
+    "❌ آدرس وب‌هوک نامعتبر است: {p0}\nآدرس باید با <code>https://</code> شروع شود.":
+        "❌ Invalid webhook URL: {p0}\nURL must start with <code>https://</code>.",
+    ("✅ <b>وب‌هوک ذخیره شد</b>\n\n<b>آدرس:</b> <code>{p0}</code>\n"
+     "<b>کلید امضای HMAC (فقط همین یک بار نمایش داده می‌شود):</b>\n<code>{p1}</code>\n\n"
+     "<blockquote>امضا در هدر <code>X-TGP-Signature</code> با قالب <code>sha256=HMAC(secret, timestamp + '.' + body)</code> "
+     "ارسال می‌شود.</blockquote>"):
+        ("✅ <b>Webhook saved</b>\n\n<b>URL:</b> <code>{p0}</code>\n"
+         "<b>HMAC signing secret (shown once):</b>\n<code>{p1}</code>\n\n"
+         "<blockquote>Signatures are sent in <code>X-TGP-Signature</code> as <code>sha256=HMAC(secret, timestamp + '.' + body)</code>."
+         "</blockquote>"),
+    "🌐 مدیریت وب‌هوک":
+        "🌐 Manage webhook",
+    "وب‌هوکی تنظیم نشده است.":
+        "No webhook is configured.",
+    "سرویس ارسال وب‌هوک در این محیط فعال نیست.":
+        "Webhook delivery is not enabled in this environment.",
+    "✅ تست وب‌هوک موفق بود ({p0}).":
+        "✅ Webhook test succeeded ({p0}).",
+    "❌ تست وب‌هوک ناموفق بود: {p0}":
+        "❌ Webhook test failed: {p0}",
+    "🗑 وب‌هوک حذف شد.":
+        "🗑 Webhook removed.",
+    "متصل نیست":
+        "Not connected",
+    ("🎟 <b>کانال یا گروه VIP (دعوت خودکار پس از پرداخت)</b>\n\n<b>وضعیت فعلی:</b> {p0}\n\n"
+     "<blockquote>اگر کانال یا گروه خصوصی خود را به این لینک متصل کنید، ربات پس از تأیید پرداخت روی بلاکچین "
+     "به‌طور خودکار یک <b>لینک دعوت یک‌بارمصرف</b> برای پرداخت‌کننده می‌سازد و در رسیدش می‌فرستد.</blockquote>"):
+        ("🎟 <b>VIP Channel / Group (Auto-Invite)</b>\n\n<b>Current:</b> {p0}\n\n"
+         "<blockquote>Connect a private channel or group to this link and the bot will automatically generate "
+         "a <b>single-use invite link</b> in the payer's receipt once payment confirms on-chain.</blockquote>"),
+    "➕ اتصال کانال/گروه VIP":
+        "➕ Connect VIP channel or group",
+    "🗑 حذف اتصال VIP":
+        "🗑 Disconnect VIP",
+    ("🎟 شناسهٔ کانال یا گروه خصوصی را بفرستید: <code>@channel</code> یا <code>-100…</code>\n"
+     "<blockquote>ربات باید با دسترسی ساخت لینک دعوت در آن کانال/گروه ادمین باشد.</blockquote>"):
+        ("🎟 Send the private channel or group ID: <code>@channel</code> or <code>-100…</code>\n"
+         "<blockquote>The bot must be an admin with invite-link permission in that chat.</blockquote>"),
+    "❌ شناسهٔ کانال/گروه نامعتبر است. مثال: <code>@mychannel</code> یا <code>-1001234567890</code>":
+        "❌ Invalid channel or group ID. Example: <code>@mychannel</code> or <code>-1001234567890</code>",
+    "❌ دسترسی به کانال/گروه ممکن نشد: {p0}\nابتدا ربات را با دسترسی ساخت لینک دعوت ادمین کنید.":
+        "❌ Could not access the chat: {p0}\nMake the bot an admin with invite-link permission first.",
+    "❌ ربات در این کانال/گروه ادمین نیست؛ ابتدا آن را ادمین کنید.":
+        "❌ The bot is not an admin in this chat; promote it first.",
+    "✅ کانال/گروه VIP متصل شد: <b>{p0}</b>":
+        "✅ VIP chat connected: <b>{p0}</b>",
+    "🗑 اتصال کانال VIP حذف شد.":
+        "🗑 VIP chat disconnected.",
+    "🎟 <b>دسترسی VIP آماده است:</b> لینک دعوت یک‌بارمصرف شما برای <b>{p0}</b> ساخته شد.":
+        "🎟 <b>VIP access ready:</b> your single-use invite link for <b>{p0}</b> has been generated.",
+    "🎟 ورود به {p0}":
+        "🎟 Join {p0}",
+    "🔑 <b>کلیدهای API فروشگاه (Merchant API)</b>":
+        "🔑 <b>Merchant API keys</b>",
+    "<b>نشانی پایه:</b> <code>{p0}</code>":
+        "<b>Base URL:</b> <code>{p0}</code>",
+    "🗑 لغو {p0}":
+        "🗑 Revoke {p0}",
+    "هنوز کلید API نساخته‌اید.":
+        "You have no active API keys yet.",
+    ("<blockquote>با این کلید می‌توانید از سایت، وردپرس یا ربات دیگر لینک و سفارش پرداخت بسازید "
+     "(هدر <code>Authorization: Bearer &lt;key&gt;</code>).</blockquote>"):
+        ("<blockquote>Use this key from your website, store, or external bot to create links and orders "
+         "(header <code>Authorization: Bearer &lt;key&gt;</code>).</blockquote>"),
+    "➕ ساخت کلید API جدید":
+        "➕ Create new API key",
+    "حداکثر ۵ کلید API فعال می‌توانید داشته باشید.":
+        "You can have at most 5 active API keys.",
+    ("✅ <b>کلید API جدید ساخته شد</b>\n\n"
+     "<b>کلید (فقط همین یک بار نمایش داده می‌شود):</b>\n<code>{p0}</code>\n\n"
+     "<blockquote>این کلید را در جای امن نگه دارید و در کد فرانت‌اند قرار ندهید.</blockquote>"):
+        ("✅ <b>New API key created</b>\n\n"
+         "<b>Key (shown once):</b>\n<code>{p0}</code>\n\n"
+         "<blockquote>Store this key safely and never expose it in frontend code.</blockquote>"),
+    "🔑 مدیریت کلیدهای API":
+        "🔑 Manage API keys",
+    "✅ کلید API ساخته شد.":
+        "✅ API key created.",
+    "🗑 کلید API لغو شد.":
+        "🗑 API key revoked.",
+    "کلید یافت نشد.":
+        "Key not found.",
+    "پرداخت USDT روی ترون فقط از طریق ربات تلگرام (با کیف پول تأییدشده) ممکن است.":
+        "USDT on TRON can only be paid through the Telegram bot (from a verified TRON wallet).",
+    "این لینک پرداخت معتبر نیست یا حذف شده است.":
+        "This payment link is invalid or has been removed.",
+    "ادامه در تلگرام":
+        "Continue in Telegram",
+    "مبلغ ({p0})":
+        "Amount ({p0})",
+    "نام یا ایمیل شما (اختیاری)":
+        "Your name or email (optional)",
+    "پرداخت داخل تلگرام":
+        "Pay inside Telegram",
+    "ادامه و دریافت آدرس پرداخت":
+        "Continue to payment address",
+    "باز کردن در کیف پول":
+        "Open in wallet",
+    "کپی":
+        "Copy",
+    "آدرس کیف پول":
+        "Wallet address",
+    "کد پیگیری (Memo / Comment)":
+        "Tracking code (Memo / Comment)",
+    ("کد پیگیری را دقیقاً در فیلد Comment / Memo تراکنش وارد کنید. این صفحه به‌صورت خودکار وضعیت تأیید روی بلاکچین را "
+     "بررسی می‌کند."):
+        ("Enter the tracking code exactly in the Comment / Memo field. This page automatically checks blockchain "
+         "confirmation status."),
 }

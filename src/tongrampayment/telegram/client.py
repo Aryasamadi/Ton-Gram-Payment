@@ -59,8 +59,8 @@ class BotApi:
                 # v1.5.2: getUpdates is a long poll (Telegram holds it up to ``timeout`` seconds). The default client
                 # timeout (20 s) was shorter than the 25 s poll, so every poll timed out and no update ever arrived.
                 poll = body.get("timeout") if method == "getUpdates" else None
-                extra = {"timeout": float(poll) + 15.0} if isinstance(poll, int | float) else {}
-                resp = await self._client.post(self._url + method, json=body, **extra)
+                req_timeout = float(poll) + 15.0 if isinstance(poll, int | float) else httpx.USE_CLIENT_DEFAULT
+                resp = await self._client.post(self._url + method, json=body, timeout=req_timeout)
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 if attempt >= _retries:
                     raise TelegramError(method, 0, f"network error: {type(exc).__name__}") from None
@@ -149,3 +149,14 @@ class BotApi:
     async def send_document(self, chat_id: int, filename: str, content: bytes, caption: str | None = None) -> Any:
         return await self._multipart("sendDocument", {"chat_id": chat_id, "caption": caption},
                                      {"document": (filename, content)})
+
+    async def send_photo(self, chat_id: int, filename: str, content: bytes, caption: str | None = None,
+                         reply_markup: dict[str, Any] | None = None) -> Any:
+        return await self._multipart("sendPhoto", {"chat_id": chat_id, "caption": caption, "parse_mode": "HTML",
+                                                   "reply_markup": reply_markup},
+                                     {"photo": (filename, content)})
+
+    async def create_chat_invite_link(self, chat_id: int | str, *, member_limit: int = 1,
+                                      name: str | None = None) -> dict[str, Any]:
+        return await self.call("createChatInviteLink", chat_id=chat_id, member_limit=member_limit,
+                               name=name[:32] if name else None, _retries=1)

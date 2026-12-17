@@ -8,8 +8,8 @@ from typing import Any
 
 from ..ton.models import ChainTx
 from ..payments.verifier import Verdict
-from .models import (ApplyResult, ProviderRow, Challenge, Cursor, Intent, Job, Notification, PaymentEvent, PaymentLink,
-                     SentReport, StoredTx, Ticket, User, Wallet)
+from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
+                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, Wallet, WebhookDelivery)
 
 
 class DuplicateError(Exception):
@@ -443,4 +443,36 @@ class Store(ABC):
         raise NotImplementedError
 
     async def provider_health(self, provider_id: int, ok: bool, error: str | None, rate_limited: bool) -> None:
+        raise NotImplementedError
+
+    # ---- v2.1.0: merchant webhooks, API keys, and VIP channel paywall ----------
+    async def set_link_webhook(self, link_id: int, owner_user_id: int, url: str | None,
+                               secret_enc: bytes | None) -> bool:
+        raise NotImplementedError
+
+    async def set_link_vip(self, link_id: int, owner_user_id: int, chat_id: int | None,
+                           title: str | None) -> bool:
+        raise NotImplementedError
+
+    async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str) -> MerchantApiKey:
+        raise NotImplementedError
+
+    async def list_api_keys(self, user_id: int) -> list[MerchantApiKey]:
+        raise NotImplementedError
+
+    async def revoke_api_key(self, user_id: int, key_id: int) -> bool:
+        raise NotImplementedError
+
+    async def authenticate_api_key(self, key_hash: str) -> MerchantApiKey | None:
+        raise NotImplementedError
+
+    async def enqueue_webhook(self, intent_id: str, link_id: int, event: str, url: str,
+                              payload: dict[str, Any], now: float) -> WebhookDelivery | None:
+        raise NotImplementedError
+
+    async def due_webhooks(self, now: float, limit: int, lease: float = 60.0) -> list[WebhookDelivery]:
+        raise NotImplementedError
+
+    async def mark_webhook(self, delivery_id: int, status: str, http_status: int | None,
+                           error: str | None, next_at: float | None) -> None:
         raise NotImplementedError

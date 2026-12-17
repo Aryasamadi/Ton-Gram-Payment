@@ -19,7 +19,7 @@ import logging
 import secrets
 import time
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
 
 from ..config import Settings
 from ..i18n import tr
@@ -103,7 +103,7 @@ def find_proof(txs: list[ChainTx], *, address_raw: str, amount_nano: int, not_be
     return None
 class MicroPayVerifier:
     def __init__(self, store: Store, pool: ProviderPool, settings: Settings,
-                 clock: Callable[[], float] = time.time, tron: object = None) -> None:
+                 clock: Callable[[], float] = time.time, tron: Any = None) -> None:
         self.store = store
         self.pool = pool
         self.s = settings

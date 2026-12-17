@@ -1,0 +1,538 @@
+"""Web Checkout (browser payment pages with QR & live status) and Merchant REST API (/api/v1/*).
+
+Mounted on the bot's HTTP server alongside ``/telegram/webhook`` so a single domain (Caddy) serves
+both Telegram updates and browser/merchant payments without extra containers or ports.
+"""
+from __future__ import annotations
+
+import hashlib
+import html
+import json
+import logging
+import secrets
+import time
+from decimal import Decimal
+from typing import Any
+
+from aiohttp import web
+
+from .assets import AmountError, NETWORK_ASSETS, format_amount, get_asset, label as asset_label, parse_amount
+from .bot import texts as T
+from .config import Settings
+from .i18n import RTL, norm, tr_in
+from .payments.codes import LINK_RE, TRACKING_RE, new_link_code
+from .payments.engine import PaymentEngine, PaymentError
+from .payments.states import label as status_label
+from .security.crypto import SecretBox
+from .security.ratelimit import RateLimiter
+from .services.prices import fmt_usd
+from .services.qr import qr_svg
+from .services.webhooks import (WebhookUrlError, generate_webhook_secret, validate_webhook_url,
+                                webhook_secret_context)
+from .store.base import DuplicateError, Store
+from .store.models import Cursor, PaymentLink, User
+
+log = logging.getLogger(__name__)
+API_KEY_PREFIX = "tgp_live_"
+
+_SEC_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+        "img-src data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'"
+    ),
+}
+
+
+def generate_api_key() -> tuple[str, str, str]:
+    """Return ``(plaintext_token, sha256_hex, masked_hint)``. Plaintext is shown once, never stored."""
+    raw = API_KEY_PREFIX + secrets.token_urlsafe(32)
+    h = hash_api_key(raw)
+    hint = f"{API_KEY_PREFIX}••••{raw[-4:]}"
+    return raw, h, hint
+
+
+def hash_api_key(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _client_ip(request: web.Request) -> str:
+    xff = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    return xff or (request.remote or "unknown")
+
+
+def _pick_lang(request: web.Request, fallback: str = "en") -> str:
+    q = norm(request.query.get("lang"))
+    if q:
+        return q
+    al = request.headers.get("Accept-Language", "")
+    for part in al.split(","):
+        code = norm(part.split(";")[0].strip())
+        if code:
+            return code
+    return norm(fallback) or "en"
+
+
+def _page_shell(title: str, body: str, lang: str) -> str:
+    direction = "rtl" if lang in RTL else "ltr"
+    return (
+        f'<!DOCTYPE html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>{html.escape(title)} — Ton Gram Payment</title>'
+        '<style>'
+        ':root{--bg:#0b1120;--card:#111827;--bd:#1f2937;--tx:#f3f4f6;--mu:#9ca3af;--ac:#0098ea;--ok:#10b981;--wn:#f59e0b;--er:#ef4444}'
+        '@media(prefers-color-scheme:light){:root{--bg:#f3f4f6;--card:#ffffff;--bd:#e5e7eb;--tx:#111827;--mu:#6b7280}}'
+        '*{box-sizing:border-box}body{margin:0;padding:20px 14px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
+        'background:var(--bg);color:var(--tx);display:flex;justify-content:center;min-height:100vh}'
+        '.wrap{width:100%;max-width:440px}.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;'
+        'padding:22px;box-shadow:0 12px 32px rgba(0,0,0,.18)}.brand{display:flex;justify-content:space-between;align-items:center;'
+        'margin-bottom:14px;font-size:.9rem;color:var(--mu)}.brand b{color:var(--tx)}.langs a{color:var(--mu);text-decoration:none;'
+        'margin:0 4px;font-size:.82rem}.langs a.on{color:var(--ac);font-weight:700}'
+        'h1{margin:0 0 8px;font-size:1.25rem}.sub{color:var(--mu);font-size:.9rem;margin:0 0 16px}'
+        '.amt{font-size:1.75rem;font-weight:800;letter-spacing:-.02em;margin:12px 0 4px}'
+        '.usd{color:var(--mu);font-size:.95rem;margin-bottom:14px}'
+        '.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.82rem;font-weight:600;'
+        'margin-bottom:12px;background:rgba(0,152,234,.14);color:var(--ac)}'
+        '.badge.ok{background:rgba(16,185,129,.16);color:var(--ok)}'
+        '.badge.wn{background:rgba(245,158,11,.16);color:var(--wn)}'
+        '.badge.er{background:rgba(239,68,68,.16);color:var(--er)}'
+        '.qr{display:flex;justify-content:center;margin:14px 0}'
+        '.qr svg{border-radius:12px;background:#fff;padding:6px;max-width:220px;height:auto}'
+        '.row{margin:10px 0}.lbl{font-size:.8rem;color:var(--mu);margin-bottom:4px}'
+        '.box{display:flex;align-items:center;gap:8px;background:rgba(127,127,127,.08);border:1px solid var(--bd);'
+        'border-radius:10px;padding:9px 11px}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86rem;'
+        'word-break:break-all;flex:1;direction:ltr;text-align:left}'
+        '.cp{border:0;background:var(--ac);color:#fff;border-radius:8px;padding:6px 10px;font-size:.8rem;cursor:pointer;font-weight:600}'
+        '.btn{display:block;width:100%;text-align:center;text-decoration:none;border:0;border-radius:12px;padding:12px 16px;'
+        'font-size:.96rem;font-weight:700;cursor:pointer;margin-top:10px;background:var(--ac);color:#fff}'
+        '.btn.sec{background:transparent;border:1px solid var(--bd);color:var(--tx)}'
+        'input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:transparent;color:var(--tx);'
+        'font-size:1rem;margin-top:4px}.note{margin-top:14px;font-size:.82rem;color:var(--mu);line-height:1.5}'
+        '.err{color:var(--er);font-size:.9rem;margin:8px 0}.ft{text-align:center;color:var(--mu);font-size:.78rem;margin-top:14px}'
+        '</style></head><body><div class="wrap"><div class="card">'
+        f'{body}</div><div class="ft">Non-custodial on-chain verification · Ton Gram Payment</div></div></body></html>'
+    )
+
+
+def _lang_bar(path: str, current: str) -> str:
+    items = [f'<a href="{html.escape(path)}?lang={c}" class="{"on" if c == current else ""}">{c.upper()}</a>'
+             for c in ("fa", "en", "ru", "ar")]
+    return '<span class="langs">' + "".join(items) + "</span>"
+
+
+def _status_class(st: str) -> str:
+    if st in ("confirmed", "overpaid"):
+        return "ok"
+    if st in ("underpaid", "manual_review", "duplicate"):
+        return "wn"
+    if st in ("failed", "bounced", "expired"):
+        return "er"
+    return ""
+
+
+def _public_base(settings: Settings) -> str | None:
+    return settings.webhook_public_url.rstrip("/") if settings.webhook_public_url else None
+
+
+def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEngine, settings: Settings,
+                       box: SecretBox) -> None:
+    """Register Web Checkout and Merchant REST API routes on ``app``."""
+    ip_limiter = RateLimiter(capacity=30, refill_per_second=1.0)
+    order_limiter = RateLimiter(capacity=10, refill_per_second=0.2)
+    api_limiter = RateLimiter(capacity=60, refill_per_second=2.0)
+
+    def _html(content: str, status: int = 200) -> web.Response:
+        return web.Response(text=content, status=status, content_type="text/html", charset="utf-8",
+                            headers=_SEC_HEADERS)
+
+    async def _auth_merchant(request: web.Request) -> User | None:
+        hdr = request.headers.get("Authorization", "")
+        if not hdr.startswith("Bearer "):
+            return None
+        token = hdr[7:].strip()
+        if not token.startswith(API_KEY_PREFIX) or len(token) < 20:
+            return None
+        rec = await store.authenticate_api_key(hash_api_key(token))
+        if rec is None:
+            return None
+        if not api_limiter.allow(rec.id):
+            raise web.HTTPTooManyRequests(text=json.dumps({"error": "rate_limited"}), content_type="application/json")
+        user = await store.get_user(rec.user_id)
+        if user is None or user.status == "blocked":
+            return None
+        return user
+
+    # ------------------------------------------------------------------ Web Checkout: link page
+    async def link_page(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.Response(status=429, text="Too many requests")
+        code = request.match_info.get("code", "")
+        lang = _pick_lang(request)
+        not_found = html.escape(tr_in(lang, "این لینک پرداخت معتبر نیست یا حذف شده است."))
+        if not LINK_RE.match(code):
+            return _html(_page_shell("Not found", f"<h1>{not_found}</h1>", lang), 404)
+        link = await store.get_link_by_code(code)
+        if link is None or link.status != "active":
+            return _html(_page_shell("Not found", f"<h1>{not_found}</h1>", lang), 404)
+        owner = await store.get_user(link.owner_user_id)
+        lang = _pick_lang(request, fallback=(owner.language if owner and owner.language else "en"))
+        w = await store.get_wallet(link.wallet_id)
+        verified = bool(w and w.status == "verified" and w.address_raw == link.recipient_address_raw)
+        name = html.escape((owner.display_name or owner.tg_name) if owner else "Merchant")
+        ver_badge = f'<span class="badge ok">✓ {html.escape(tr_in(lang, "✅ تأییدشده"))}</span>' if verified else ""
+        err_msg = html.escape(request.query.get("err", ""))
+        err_html = f'<div class="err">{err_msg}</div>' if err_msg else ""
+
+        if link.asset == "USDT_TRON":
+            tg_url = f"https://t.me/{settings.bot_username}?start={link.code}" if settings.bot_username else ""
+            tg_btn = (f'<a class="btn" href="{html.escape(tg_url)}">{html.escape(tr_in(lang, "ادامه در تلگرام"))}</a>'
+                      if tg_url else "")
+            tron_note = html.escape(tr_in(lang, "پرداخت USDT روی ترون فقط از طریق ربات تلگرام (با کیف پول تأییدشده) ممکن است."))
+            body = (
+                f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/p/{link.code}", lang)}</div>'
+                f'<h1>{name}</h1>{ver_badge}<p class="sub">{tron_note}</p>{tg_btn}'
+            )
+            return _html(_page_shell(f"Pay {name}", body, lang))
+
+        price_block = ""
+        amount_input = ""
+        if link.usd_price_cents is not None:
+            usd_str = html.escape(fmt_usd(Decimal(link.usd_price_cents) / 100))
+            price_block = f'<div class="amt">{usd_str}</div><div class="usd">{html.escape(asset_label(link.asset))}</div>'
+        elif link.fixed_amount_nano is not None:
+            price_block = f'<div class="amt">{html.escape(format_amount(link.fixed_amount_nano, link.asset, symbol=True))}</div>'
+        else:
+            amount_input = (
+                f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "مبلغ ({p0})", p0=asset_label(link.asset)))}</div>'
+                f'<input name="amount" inputmode="decimal" required placeholder="1.5"></div>'
+            )
+        payer_input = (
+            f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "نام یا ایمیل شما (اختیاری)"))}</div>'
+            '<input name="payer" maxlength="64" placeholder="Alex"></div>'
+        )
+        tg_btn = ""
+        if settings.bot_username:
+            tg_url = f"https://t.me/{settings.bot_username}?start={link.code}"
+            tg_btn = f'<a class="btn sec" href="{html.escape(tg_url)}">{html.escape(tr_in(lang, "پرداخت داخل تلگرام"))}</a>'
+
+        body = (
+            f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/p/{link.code}", lang)}</div>'
+            f'<h1>{name}</h1>{ver_badge}'
+            f'{price_block}{err_html}'
+            f'<form method="post" action="/p/{html.escape(link.code)}/order?lang={lang}">'
+            f'{amount_input}{payer_input}'
+            f'<button class="btn" type="submit">{html.escape(tr_in(lang, "ادامه و دریافت آدرس پرداخت"))}</button>'
+            f'</form>{tg_btn}'
+        )
+        return _html(_page_shell(f"Pay {name}", body, lang))
+
+    async def create_web_order(request: web.Request) -> web.Response:
+        if not order_limiter.allow(_client_ip(request)):
+            return web.Response(status=429, text="Too many requests")
+        code = request.match_info.get("code", "")
+        lang = _pick_lang(request)
+        if not LINK_RE.match(code):
+            return web.Response(status=404, text="Not found")
+        link = await store.get_link_by_code(code)
+        if link is None or link.status != "active":
+            return web.Response(status=404, text="Link inactive")
+        form = await request.post()
+        payer_label = str(form.get("payer") or "").strip() or None
+        amount = 0
+        if link.fixed_amount_nano is not None:
+            amount = link.fixed_amount_nano
+        elif link.usd_price_cents is None:
+            raw_amt = str(form.get("amount") or "").strip()
+            try:
+                amount = parse_amount(raw_amt, get_asset(link.asset))
+            except AmountError:
+                raise web.HTTPFound(f"/p/{code}?lang={lang}&err=Invalid+amount") from None
+        try:
+            it = await engine.create_guest_intent(link, amount, payer_label=payer_label)
+        except PaymentError as exc:
+            raise web.HTTPFound(f"/p/{code}?lang={lang}&err={html.escape(str(exc)[:120])}") from None
+        raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}")
+
+    # ------------------------------------------------------------------ Web Checkout: live order page
+    async def order_page(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.Response(status=429, text="Too many requests")
+        tracking = request.match_info.get("tracking", "")
+        lang = _pick_lang(request)
+        if not TRACKING_RE.match(tracking):
+            return _html(_page_shell("Not found", "<h1>Order not found</h1>", lang), 404)
+        it = await store.get_intent_by_tracking(tracking)
+        if it is None:
+            return _html(_page_shell("Not found", "<h1>Order not found</h1>", lang), 404)
+        addr = T.friendly(it.recipient_address_raw, bounceable=False)
+        amt_str = format_amount(it.amount_nano, it.asset, symbol=True)
+        links = engine.external_links(it)
+        qr_payload = links.get("ton") or addr
+        svg = qr_svg(qr_payload, scale=5, border=3)
+        st_lbl = tr_in(lang, status_label(it.status))
+        st_cls = _status_class(it.status)
+        wallet_btns = ""
+        if "tonkeeper" in links:
+            wallet_btns += f'<a class="btn" href="{html.escape(links["tonkeeper"])}" target="_blank" rel="noopener">💎 Tonkeeper</a>'
+        if "ton" in links:
+            wallet_btns += f'<a class="btn sec" href="{html.escape(links["ton"])}">🔗 {html.escape(tr_in(lang, "باز کردن در کیف پول"))}</a>'
+        exp_url = T.explorer_url(it, settings)
+        exp_html = (f'<a id="exp" class="btn sec" href="{html.escape(exp_url)}" target="_blank" rel="noopener">'
+                    f'🔍 {html.escape(tr_in(lang, "مشاهده در اکسپلورر"))}</a>'
+                    if exp_url else '<a id="exp" class="btn sec" style="display:none" target="_blank" rel="noopener">🔍 Explorer</a>')
+        cp_lbl = html.escape(tr_in(lang, "کپی"))
+        note_txt = html.escape(tr_in(
+            lang,
+            "کد پیگیری را دقیقاً در فیلد Comment / Memo تراکنش وارد کنید. "
+            "این صفحه به‌صورت خودکار وضعیت تأیید روی بلاکچین را بررسی می‌کند.",
+        ))
+        body = (
+            f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/o/{it.tracking_code}", lang)}</div>'
+            f'<span id="st" class="badge {st_cls}">{html.escape(st_lbl)}</span>'
+            f'<div class="amt">{html.escape(amt_str)}</div>'
+            f'<div class="qr">{svg}</div>'
+            f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "آدرس کیف پول"))}</div>'
+            f'<div class="box"><span class="code" id="addr">{html.escape(addr)}</span>'
+            f'<button class="cp" onclick="cp(\'addr\',this)">{cp_lbl}</button></div></div>'
+            f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "کد پیگیری (Memo / Comment)"))}</div>'
+            f'<div class="box"><span class="code" id="memo">{html.escape(it.comment)}</span>'
+            f'<button class="cp" onclick="cp(\'memo\',this)">{cp_lbl}</button></div></div>'
+            f'{wallet_btns}{exp_html}'
+            f'<div class="note">{note_txt}</div>'
+            '<script>'
+            'function cp(id,b){var t=document.getElementById(id).textContent;'
+            'if(navigator.clipboard)navigator.clipboard.writeText(t);b.textContent="✓";setTimeout(function(){b.textContent='
+            f'{json.dumps(cp_lbl)}}},1400)}}'
+            f'var trk={json.dumps(it.tracking_code)};'
+            'var fin={"confirmed":1,"overpaid":1,"underpaid":1,"failed":1,"bounced":1,"expired":1};'
+            'function cls(s){return s=="confirmed"||s=="overpaid"?"ok":'
+            '(s=="expired"||s=="failed"||s=="bounced"?"er":(s=="underpaid"||s=="manual_review"?"wn":""))}'
+            'function poll(){fetch("/api/v1/public/orders/"+trk).then(function(r){return r.json()}).then(function(d){'
+            'if(!d||!d.status)return;var el=document.getElementById("st");el.textContent=d.status_label||d.status;'
+            'el.className="badge "+cls(d.status);'
+            'if(d.explorer_url){var x=document.getElementById("exp");x.href=d.explorer_url;x.style.display="block";}'
+            'if(!fin[d.status])setTimeout(poll,4000);}).catch(function(){setTimeout(poll,6000);})}'
+            'if(!fin[' + json.dumps(it.status) + '])setTimeout(poll,4000);'
+            '</script>'
+        )
+        return _html(_page_shell(f"Order {it.tracking_code}", body, lang))
+
+    # ------------------------------------------------------------------ Public Order Status API
+    async def public_order_status(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.json_response({"error": "rate_limited"}, status=429)
+        tracking = request.match_info.get("tracking", "")
+        if not TRACKING_RE.match(tracking):
+            return web.json_response({"error": "not_found"}, status=404)
+        it = await store.get_intent_by_tracking(tracking)
+        if it is None:
+            return web.json_response({"error": "not_found"}, status=404)
+        lang = _pick_lang(request)
+        return web.json_response({
+            "tracking_code": it.tracking_code,
+            "status": it.status,
+            "status_label": tr_in(lang, status_label(it.status)),
+            "asset": it.asset,
+            "amount_units": it.amount_nano,
+            "amount": format_amount(it.amount_nano, it.asset),
+            "received_units": it.received_nano,
+            "received": format_amount(it.received_nano, it.asset) if it.received_nano is not None else None,
+            "expires_at": int(it.expires_at),
+            "tx_hash": it.matched_tx_hash,
+            "explorer_url": T.explorer_url(it, settings),
+        })
+
+    # ------------------------------------------------------------------ Merchant REST API (/api/v1/*)
+    async def api_me(request: web.Request) -> web.Response:
+        user = await _auth_merchant(request)
+        if user is None:
+            return web.json_response({"error": "unauthorized"}, status=401)
+        ws = await store.list_wallets(user.telegram_id)
+        return web.json_response({
+            "telegram_id": user.telegram_id,
+            "display_name": user.display_name,
+            "wallets": [{"id": w.id, "chain": w.chain, "address": w.address_friendly,
+                         "status": w.status, "is_default": w.is_default} for w in ws],
+        })
+
+    async def api_list_links(request: web.Request) -> web.Response:
+        user = await _auth_merchant(request)
+        if user is None:
+            return web.json_response({"error": "unauthorized"}, status=401)
+        base = _public_base(settings)
+        ls = await store.list_links(user.telegram_id)
+        return web.json_response({"links": [{
+            "id": x.id,
+            "code": x.code,
+            "asset": x.asset,
+            "status": x.status,
+            "fixed_amount_units": x.fixed_amount_nano,
+            "usd_price_cents": x.usd_price_cents,
+            "webhook_url": x.webhook_url,
+            "telegram_url": f"https://t.me/{settings.bot_username}?start={x.code}" if settings.bot_username else None,
+            "web_url": f"{base}/p/{x.code}" if base else None,
+        } for x in ls]})
+
+    async def api_create_link(request: web.Request) -> web.Response:
+        user = await _auth_merchant(request)
+        if user is None:
+            return web.json_response({"error": "unauthorized"}, status=401)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid_json"}, status=400)
+        asset_code = str(body.get("asset") or "TON").upper()
+        if asset_code not in settings.enabled_assets:
+            return web.json_response({"error": "asset_disabled"}, status=400)
+        ws = await store.list_wallets(user.telegram_id)
+        wid = body.get("wallet_id")
+        if wid is not None:
+            w = next((x for x in ws if x.id == int(wid)), None)
+        else:
+            w = next((x for x in ws if x.status == "verified" and asset_code in NETWORK_ASSETS[x.chain] and x.is_default), None)
+            if w is None:
+                w = next((x for x in ws if x.status == "verified" and asset_code in NETWORK_ASSETS[x.chain]), None)
+        if w is None or (settings.require_verified_recipient and w.status != "verified"):
+            return web.json_response({"error": "verified_wallet_required"}, status=400)
+        if asset_code not in NETWORK_ASSETS[w.chain]:
+            return web.json_response({"error": "wallet_chain_mismatch"}, status=400)
+        amount: int | None = None
+        usd_cents: int | None = None
+        if body.get("usd_cents") is not None:
+            usd_cents = int(body["usd_cents"])
+            if not 100 <= usd_cents <= 100_000_000:
+                return web.json_response({"error": "usd_cents_out_of_range"}, status=400)
+        elif body.get("amount") is not None:
+            try:
+                amount = parse_amount(str(body["amount"]), get_asset(asset_code))
+            except AmountError:
+                return web.json_response({"error": "invalid_amount"}, status=400)
+            lo, hi = engine.amount_limits(asset_code)
+            if not lo <= amount <= hi:
+                return web.json_response({"error": "amount_out_of_range"}, status=400)
+        wh_url: str | None = None
+        wh_secret: str | None = None
+        wh_secret_enc: bytes | None = None
+        code = new_link_code()
+        if body.get("webhook_url"):
+            try:
+                wh_url = validate_webhook_url(str(body["webhook_url"]))
+            except WebhookUrlError as exc:
+                return web.json_response({"error": "invalid_webhook_url", "detail": str(exc)}, status=400)
+            wh_secret = generate_webhook_secret()
+            wh_secret_enc = box.encrypt(wh_secret, webhook_secret_context(code))
+        link: PaymentLink | None = None
+        for _ in range(5):
+            try:
+                link = await store.create_link(PaymentLink(
+                    0, code, user.telegram_id, w.id, w.address_raw,
+                    str(body.get("title") or "")[:64] or None, amount, asset=asset_code,
+                    usd_price_cents=usd_cents, webhook_url=wh_url, webhook_secret_enc=wh_secret_enc))
+                break
+            except DuplicateError:
+                code = new_link_code()
+                if wh_secret is not None:
+                    wh_secret_enc = box.encrypt(wh_secret, webhook_secret_context(code))
+        if link is None:
+            return web.json_response({"error": "could_not_create_link"}, status=500)
+        if await store.get_cursor(w.address_raw) is None:
+            await store.save_cursor(Cursor(w.address_raw, 0, None, min_utime=int(time.time()) - 60))
+        await store.audit(user.telegram_id, "api.link.create", "link", str(link.id), {"asset": asset_code})
+        base = _public_base(settings)
+        resp: dict[str, Any] = {
+            "id": link.id,
+            "code": link.code,
+            "asset": link.asset,
+            "fixed_amount_units": link.fixed_amount_nano,
+            "usd_price_cents": link.usd_price_cents,
+            "telegram_url": f"https://t.me/{settings.bot_username}?start={link.code}" if settings.bot_username else None,
+            "web_url": f"{base}/p/{link.code}" if base else None,
+            "webhook_url": link.webhook_url,
+        }
+        if wh_secret is not None:
+            resp["webhook_secret"] = wh_secret
+        return web.json_response(resp, status=201)
+
+    async def api_create_order(request: web.Request) -> web.Response:
+        user = await _auth_merchant(request)
+        if user is None:
+            return web.json_response({"error": "unauthorized"}, status=401)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid_json"}, status=400)
+        code = str(body.get("link_code") or "").strip()
+        link = await store.get_link_by_code(code) if LINK_RE.match(code) else None
+        if link is None or link.owner_user_id != user.telegram_id or link.status != "active":
+            return web.json_response({"error": "link_not_found"}, status=404)
+        amount = 0
+        if link.fixed_amount_nano is not None:
+            amount = link.fixed_amount_nano
+        elif link.usd_price_cents is None:
+            try:
+                amount = parse_amount(str(body.get("amount") or ""), get_asset(link.asset))
+            except AmountError:
+                return web.json_response({"error": "invalid_amount"}, status=400)
+        try:
+            it = await engine.create_guest_intent(link, amount, payer_label=str(body.get("payer_label") or "") or None)
+        except PaymentError as exc:
+            return web.json_response({"error": "payment_error", "detail": str(exc)}, status=400)
+        base = _public_base(settings)
+        return web.json_response({
+            "intent_id": it.id,
+            "tracking_code": it.tracking_code,
+            "status": it.status,
+            "asset": it.asset,
+            "network": it.network,
+            "amount_units": it.amount_nano,
+            "amount": format_amount(it.amount_nano, it.asset),
+            "recipient_address": T.friendly(it.recipient_address_raw, bounceable=False),
+            "comment": it.comment,
+            "expires_at": int(it.expires_at),
+            "checkout_url": f"{base}/o/{it.tracking_code}" if base else None,
+            "deep_links": engine.external_links(it),
+        }, status=201)
+
+    async def api_get_order(request: web.Request) -> web.Response:
+        user = await _auth_merchant(request)
+        if user is None:
+            return web.json_response({"error": "unauthorized"}, status=401)
+        tracking = request.match_info.get("tracking", "")
+        it = await store.get_intent_by_tracking(tracking) if TRACKING_RE.match(tracking) else None
+        if it is None or it.recipient_user_id != user.telegram_id:
+            return web.json_response({"error": "not_found"}, status=404)
+        return web.json_response({
+            "intent_id": it.id,
+            "tracking_code": it.tracking_code,
+            "status": it.status,
+            "asset": it.asset,
+            "network": it.network,
+            "amount_units": it.amount_nano,
+            "amount": format_amount(it.amount_nano, it.asset),
+            "received_units": it.received_nano,
+            "received": format_amount(it.received_nano, it.asset) if it.received_nano is not None else None,
+            "usd_rate": it.usd_rate,
+            "tx_hash": it.matched_tx_hash,
+            "sender_address": it.sender_address_raw,
+            "payer_identity": it.payer_identity,
+            "payer_name": it.payer_name_snapshot,
+            "expires_at": int(it.expires_at),
+            "confirmed_at": int(it.confirmed_at) if it.confirmed_at else None,
+            "explorer_url": T.explorer_url(it, settings),
+        })
+
+    app.router.add_get("/p/{code}", link_page)
+    app.router.add_post("/p/{code}/order", create_web_order)
+    app.router.add_get("/o/{tracking}", order_page)
+    app.router.add_get("/api/v1/public/orders/{tracking}", public_order_status)
+    app.router.add_get("/api/v1/me", api_me)
+    app.router.add_get("/api/v1/links", api_list_links)
+    app.router.add_post("/api/v1/links", api_create_link)
+    app.router.add_post("/api/v1/orders", api_create_order)
+    app.router.add_get("/api/v1/orders/{tracking}", api_get_order)

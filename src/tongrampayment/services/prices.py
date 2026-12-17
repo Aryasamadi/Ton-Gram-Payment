@@ -24,11 +24,12 @@ CACHE_SECONDS = 60
 FAIL_BACKOFF_SECONDS = 30
 STABLE = frozenset({"USDT_TON", "USDT_TRON"})
 _COINGECKO_IDS = {"TON": "the-open-network", "TRX": "tron"}
+_BINANCE_SYMBOLS = {"TON": "TONUSDT", "TRX": "TRXUSDT"}
 
 
 class PriceService:
     def __init__(self, *, client: httpx.AsyncClient | None = None, clock: Callable[[], float] = time.time) -> None:
-        self._client = client or httpx.AsyncClient(timeout=4.0)
+        self._client = client or httpx.AsyncClient(timeout=1.8)
         self._clock = clock
         self._cache: dict[str, tuple[float, Decimal]] = {}
         self._failed_at: dict[str, float] = {}
@@ -47,7 +48,7 @@ class PriceService:
         stale = hit[1] if hit and now - hit[0] < 10 * CACHE_SECONDS else None
         if now - self._failed_at.get(asset, float("-inf")) < FAIL_BACKOFF_SECONDS:
             return stale
-        rate = await self._coingecko(asset) or await self._tonapi(asset)
+        rate = await self._coingecko(asset) or await self._tonapi(asset) or await self._binance(asset)
         if rate is not None:
             self._cache[asset] = (now, rate)
             self._failed_at.pop(asset, None)
@@ -78,6 +79,13 @@ class PriceService:
             return _positive(data["rates"]["TON"]["prices"]["USD"])  # type: ignore[index]
         except (KeyError, TypeError):
             return None
+
+    async def _binance(self, asset: str) -> Decimal | None:
+        sym = _BINANCE_SYMBOLS.get(asset)
+        if not sym:
+            return None
+        data = await self._get(f"https://api.binance.com/api/v3/ticker/price?symbol={sym}")
+        return _positive(data.get("price") if isinstance(data, dict) else None)
 
 
 def _positive(v: Any) -> Decimal | None:

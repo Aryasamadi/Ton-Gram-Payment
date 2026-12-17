@@ -33,7 +33,8 @@ def _int(v: Any) -> int | None:
 def _msg(m: Any) -> ChainMsg | None:
     if not isinstance(m, dict):
         return None
-    body = m.get("decoded_body") if isinstance(m.get("decoded_body"), dict) else {}
+    raw_body = m.get("decoded_body")
+    body: dict[str, Any] = raw_body if isinstance(raw_body, dict) else {}
     comment = body.get("text") if m.get("decoded_op_name") == "text_comment" else None
     return ChainMsg(
         hash_hex=hash_to_hex(m.get("hash")), hash_norm_hex=hash_to_hex(m.get("hash_norm")),

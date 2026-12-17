@@ -24,18 +24,23 @@ from ..i18n import LANGS, NAMES, norm, set_lang, tr
 from ..payments.codes import LINK_RE, TRACKING_RE, new_link_code
 from ..payments.engine import PaymentEngine, PaymentError
 from ..payments.states import PAID, label
+from ..security.crypto import SecretBox
 from ..security.ratelimit import RateLimiter
 from ..services.micropay import MicroPayVerifier
+from ..services.qr import qr_png
 from ..services.wallet_verify import WalletVerifier
+from ..services.webhooks import (WebhookUrlError, generate_webhook_secret, validate_webhook_url,
+                                 webhook_secret_context)
 from ..store.base import DuplicateError, Store
 from ..services.prices import fmt_usd, usd_value
 from ..services.report import build_report, income_caption
 from ..store.models import Cursor, Intent, PaymentLink, User
 from ..telegram.client import BotApi, TelegramError
-from ..telegram.widgets import CHECKOUT_HTML, SIGN_HTML
+from ..telegram.widgets import checkout_html, sign_html
 from ..ton.address import AddressError, validate_user_address
 from ..ton.units import format_ton
 from ..tron.address import TronAddressError, validate_tron_address
+from ..web_gateway import generate_api_key
 from . import texts as T
 from .keyboards import back, btn, home_rows, kb, pager, paginate
 
@@ -78,6 +83,8 @@ PENDING_LINK_SECONDS = 3600
 # A failing update is retried (Telegram re-delivers it) at most this many times per process, then dropped.
 MAX_UPDATE_ATTEMPTS = 3
 CHANNEL_CACHE_SECONDS = 30.0
+CHANNEL_MEMBER_CACHE_SECONDS = 60.0
+MAX_MEMBER_CACHE = 5000
 # Balance shown as «—» (unknown) when a wallet could not be read in time (v2.0.0).
 _UNREAD_BALANCE: dict[str, dict[str, int | None]] = {"ton": {"TON": None, "USDT_TON": None},
                                                      "tron": {"TRX": None, "USDT_TRON": None}}
@@ -97,7 +104,8 @@ class BotHandlers:
     BALANCE_BUDGET_SECONDS = 4.0
 
     def __init__(self, api: BotApi, store: Store, engine: PaymentEngine, verifier: WalletVerifier,
-                 settings: Settings, admin: Any = None, clock: Callable[[], float] = time.time) -> None:
+                 settings: Settings, admin: Any = None, clock: Callable[[], float] = time.time,
+                 *, box: SecretBox | None = None, webhooks: Any = None) -> None:
         self.api = api
         self.store = store
         self.engine = engine
@@ -105,11 +113,14 @@ class BotHandlers:
         self.s = settings
         self.admin = admin
         self.clock = clock
+        self.box = box
+        self.webhooks = webhooks
         self.bot_username = settings.bot_username
         self.msg_limiter = RateLimiter(capacity=20, refill_per_second=0.5)
         self.intent_limiter = RateLimiter(capacity=5, refill_per_second=1 / 120)
         self._bg: set[asyncio.Task[Any]] = set()
         self._channel_cache: tuple[float, dict[str, Any] | None] | None = None
+        self._member_cache: dict[tuple[int | str, int], float] = {}
         if admin is not None:
             admin.on_settings_changed = self.invalidate_settings
         self.micropay = MicroPayVerifier(store, verifier.pool, settings, clock=clock, tron=engine.tron)
@@ -126,8 +137,10 @@ class BotHandlers:
         if not isinstance(uid, int):
             return
         kind = next((k for k in update if k != "update_id"), "unknown")
-        body = update.get(kind) if isinstance(update.get(kind), dict) else {}
-        user_id = (body.get("from") or {}).get("id") if isinstance(body, dict) else None
+        raw_body = update.get(kind)
+        body: dict[str, Any] = raw_body if isinstance(raw_body, dict) else {}
+        frm = body.get("from")
+        user_id = frm.get("id") if isinstance(frm, dict) else None
         attempt = await self.store.begin_update(uid, kind, user_id)
         if not attempt:
             return
@@ -244,11 +257,17 @@ class BotHandlers:
 
     def invalidate_settings(self) -> None:
         self._channel_cache = None
+        self._member_cache.clear()
 
     async def channel_ok(self, user: User, cid: int, mid: int | None, resume: str | None = None) -> bool:
         """Required-channel gate (admin setting). Admins are exempt; a Telegram API error never locks users out."""
         cfg = await self.required_channel()
         if cfg is None or (self.admin and self.admin.is_admin(user.telegram_id)):
+            return True
+        cache_key = (cfg["chat"], user.telegram_id)
+        now = time.monotonic()
+        cached_at = self._member_cache.get(cache_key)
+        if cached_at is not None and now - cached_at < CHANNEL_MEMBER_CACHE_SECONDS:
             return True
         try:
             member = await self.api.get_chat_member(cfg["chat"], user.telegram_id)
@@ -258,6 +277,9 @@ class BotHandlers:
             return True
         if (member or {}).get("status") in ("creator", "administrator", "member", "restricted"):
             if (member or {}).get("status") != "restricted" or (member or {}).get("is_member"):
+                if len(self._member_cache) >= MAX_MEMBER_CACHE:
+                    self._member_cache.clear()
+                self._member_cache[cache_key] = now
                 return True
         if resume:
             await self.store.set_user_state(user.telegram_id, "await_channel", {"resume": resume}, ttl=3600)
@@ -408,6 +430,10 @@ class BotHandlers:
             await self.link_amount_edited(user, cid, text, int(data["link_id"]))
         elif state == "await_link_amount":
             await self.link_amount(user, cid, text, int(data["wallet_id"]), str(data.get("asset") or "TON"))
+        elif state == "await_link_webhook":
+            await self.link_webhook_save(user, cid, text, int(data["link_id"]))
+        elif state == "await_link_vip":
+            await self.link_vip_save(user, cid, text, int(data["link_id"]))
         else:
             await self.home(user, cid, None)
 
@@ -485,10 +511,13 @@ class BotHandlers:
             await self.send(cid, tr("دستور ناشناخته است. راهنما: /help"), kb(back("m:home", tr("🏠 منوی اصلی"))))
 
     async def home(self, user: User, cid: int, mid: int | None) -> None:
-        open_count = await self.store.count_open_intents(user.telegram_id)
-        links = sum(1 for x in await self.store.list_links(user.telegram_id) if x.status == "active")
-        await self.show(cid, mid, T.home_text(user, await self.today_income(user.telegram_id), open_count, links),
-                        kb(*home_rows()))
+        open_count, user_links, income = await asyncio.gather(
+            self.store.count_open_intents(user.telegram_id),
+            self.store.list_links(user.telegram_id),
+            self.today_income(user.telegram_id),
+        )
+        links = sum(1 for x in user_links if x.status == "active")
+        await self.show(cid, mid, T.home_text(user, income, open_count, links), kb(*home_rows()))
 
     async def today_income(self, uid: int) -> str:
         """v1.8.0: today's (UTC) confirmed income, per currency, with the USD value at payment time."""
@@ -538,25 +567,31 @@ class BotHandlers:
         return T.usd_now(units, asset, rate)
 
     async def profile(self, user: User, cid: int, mid: int | None) -> None:
-        ws = await self.store.list_wallets(user.telegram_id)
-        text = T.profile_text(user, ws, await self.today_income(user.telegram_id))
+        ws, income = await asyncio.gather(
+            self.store.list_wallets(user.telegram_id),
+            self.today_income(user.telegram_id),
+        )
+        text = T.profile_text(user, ws, income)
         if self.balances is not None:
             # v1.7.0: live balances of the verified wallets (read-only), with USD values at the current rate.
             verified = [w for w in ws if w.status == "verified"][:5]
-            # v2.0.0: all wallets are read at the same time and the screen waits at most BALANCE_BUDGET_SECONDS.
-            # Before, up to 5 wallets x 2 requests ran one after another (8 s timeout each), so one slow indexer
-            # froze «My profile» for a minute. A balance not read in time is shown as «—», never as 0.
-            rows = list(zip(verified, await self._bounded(
-                [self.balances.wallet(w.chain, w.address_friendly) for w in verified],
-                [_UNREAD_BALANCE.get(w.chain, {}) for w in verified], self.BALANCE_BUDGET_SECONDS), strict=True))
-            rates: dict[str, object] = {}
-            if self.engine.prices is not None:
-                assets = sorted({a for _, b in rows for a in b})
-                rates = dict(zip(assets, await self._bounded([self.engine.prices.usd_rate(a) for a in assets],
-                                                             [None] * len(assets), self.USD_BUDGET_SECONDS),
-                                 strict=True))
+            # v2.0.1: fetch wallet balances and USD rates concurrently in one bounded wave so slow external
+            # services never stack sequentially.
+            assets = sorted({a for w in verified for a in _UNREAD_BALANCE.get(w.chain, {})})
+            bal_coros = [self.balances.wallet(w.chain, w.address_friendly) for w in verified]
+            bal_fbs: list[Any] = [_UNREAD_BALANCE.get(w.chain, {}) for w in verified]
+            rate_coros = ([self.engine.prices.usd_rate(a) for a in assets]
+                          if self.engine.prices is not None else [])
+            rate_fbs: list[Any] = [None] * len(rate_coros)
+            res = await self._bounded(bal_coros + rate_coros, bal_fbs + rate_fbs, self.BALANCE_BUDGET_SECONDS)
+            rows = list(zip(verified, res[:len(verified)], strict=True))
+            rates: dict[str, object] = dict(zip(assets, res[len(verified):], strict=True)) if rate_coros else {}
             text += T.assets_text(rows, rates)
-        await self.show(cid, mid, text, kb([btn(tr("🔄 بهروزرسانی"), "u:me")], [btn(tr("✍️ تغییر نام"), "u:name")], back()))
+        await self.show(cid, mid, text, kb(
+            [btn(tr("🔄 بهروزرسانی"), "u:me"), btn(tr("✍️ تغییر نام"), "u:name")],
+            [btn(tr("🔑 کلید API فروشگاه"), "api:menu")],
+            back(),
+        ))
 
     # ------------------------------------------------------------------ wallets
     async def wallets(self, user: User, cid: int, mid: int | None, page: int = 0) -> None:
@@ -726,7 +761,8 @@ class BotHandlers:
     async def start_sign(self, user: User, cid: int) -> None:
         ch = await self.verifier.new_challenge(user.telegram_id)
         try:
-            msg = await self.api.send_widget(cid, SIGN_HTML, caption=tr("تأیید کنترل کیف پول تلگرام با signData"),
+            msg = await self.api.send_widget(cid, sign_html(user.language),
+                                             caption=tr("تأیید کنترل کیف پول تلگرام با signData"),
                                              chat_data=self.verifier.chat_data(ch))
         except TelegramError as exc:
             if not exc.widget_not_allowed:
@@ -741,6 +777,12 @@ class BotHandlers:
     # ------------------------------------------------------------------ links
     def link_url(self, code: str) -> str:
         return f"https://t.me/{self.bot_username}?start={code}" if self.bot_username else f"/start {code}"
+
+    def web_link_url(self, code: str) -> str | None:
+        return f"{self.s.webhook_public_url.rstrip('/')}/p/{code}" if self.s.webhook_public_url else None
+
+    def web_order_url(self, tracking: str) -> str | None:
+        return f"{self.s.webhook_public_url.rstrip('/')}/o/{tracking}" if self.s.webhook_public_url else None
 
     async def links(self, user: User, cid: int, mid: int | None, page: int = 0) -> None:
         ls = await self.store.list_links(user.telegram_id)
@@ -762,10 +804,175 @@ class BotHandlers:
         toggle = (btn(tr("⏸ غیرفعال‌سازی"), f"l:off:{x.id}") if x.status == "active"
                   else btn(tr("▶️ فعال‌سازی دوباره"), f"l:on:{x.id}"))
         url = self.link_url(x.code)
-        share = f"https://t.me/share/url?url={quote(url, safe='')}" if url.startswith("https://") else None
-        rows = [[btn(tr("📤 اشتراک‌گذاری لینک"), url=share)]] if share else []
-        rows += [[btn(tr("✏️ ویرایش مبلغ"), f"l:ed:{x.id}")], [toggle, btn(tr("🗑 حذف لینک"), f"l:del:{x.id}")], back("l:list")]
-        await self.show(cid, mid, T.link_view(x, url, paid), kb(*rows))
+        web_url = self.web_link_url(x.code)
+        share_target = web_url or (url if url.startswith("https://") else None)
+        share = f"https://t.me/share/url?url={quote(share_target, safe='')}" if share_target else None
+        qr_btn = btn(tr("📱 کد QR"), f"l:qr:{x.id}")
+        top_row = [btn(tr("📤 اشتراک‌گذاری لینک"), url=share), qr_btn] if share else [qr_btn]
+        rows = [
+            top_row,
+            [btn(tr("✏️ ویرایش مبلغ"), f"l:ed:{x.id}"), btn(tr("🌐 وب‌هوک سایت"), f"l:wh:{x.id}")],
+            [btn(tr("🎟 کانال VIP"), f"l:vip:{x.id}"), toggle],
+            [btn(tr("🗑 حذف لینک"), f"l:del:{x.id}")],
+            back("l:list"),
+        ]
+        await self.show(cid, mid, T.link_view(x, url, paid, web_url=web_url), kb(*rows))
+
+    async def send_link_qr(self, user: User, cid: int, link_id: int) -> None:
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
+            await self.notice(cid, tr("لینک یافت نشد."))
+            return
+        target = self.web_link_url(x.code) or self.link_url(x.code)
+        png = qr_png(target)
+        cap = tr("📱 <b>کد QR لینک پرداخت</b>\n<b>مبلغ:</b> {p0}\n<code>{p1}</code>",
+                 p0=T.e(T.link_amount(x)), p1=T.e(target))
+        await self.api.send_photo(cid, f"qr-{x.code[-6:]}.png", png, caption=cap)
+        await self.notice(cid, tr("✅ کد QR ارسال شد."), alert=False)
+
+    async def link_webhook_menu(self, user: User, cid: int, mid: int | None, link_id: int) -> None:
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
+            await self.notice(cid, tr("لینک یافت نشد."))
+            return
+        cur = f"<code>{T.e(x.webhook_url)}</code>" if x.webhook_url else tr("تنظیم نشده")
+        text = tr("🌐 <b>وب‌هوک سایت (Merchant Webhook)</b>\n\n<b>آدرس فعلی:</b> {p0}\n\n"
+                  "<blockquote>با تنظیم آدرس HTTPS سایت یا فروشگاه خود، به محض تأیید پرداخت روی بلاکچین، درخواست JSON "
+                  "امضاشده با HMAC-SHA256 (هدر <code>X-TGP-Signature</code>) به سرور شما ارسال می‌شود.</blockquote>", p0=cur)
+        rows = [[btn(tr("✏️ تنظیم آدرس وب‌هوک"), f"l:whs:{x.id}")]]
+        if x.webhook_url:
+            rows.append([btn(tr("🧪 ارسال تست"), f"l:wht:{x.id}"), btn(tr("🗑 حذف وب‌هوک"), f"l:whd:{x.id}")])
+        rows.append(back(f"l:v:{x.id}"))
+        await self.show(cid, mid, text, kb(*rows))
+
+    async def link_webhook_save(self, user: User, cid: int, text: str, link_id: int) -> None:
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
+            await self.store.set_user_state(user.telegram_id, None)
+            await self.send(cid, tr("لینک یافت نشد."))
+            return
+        try:
+            url = validate_webhook_url(text)
+        except WebhookUrlError as exc:
+            await self.send(cid, tr("❌ آدرس وب‌هوک نامعتبر است: {p0}\nآدرس باید با <code>https://</code> شروع شود.",
+                                    p0=T.e(exc)), kb(back(f"l:wh:{x.id}", tr("✖️ انصراف"))))
+            return
+        secret = generate_webhook_secret()
+        enc = self.box.encrypt(secret, webhook_secret_context(x.code)) if self.box is not None else None
+        await self.store.set_link_webhook(x.id, user.telegram_id, url, enc)
+        await self.store.set_user_state(user.telegram_id, None)
+        await self.store.audit(user.telegram_id, "link.webhook_set", "link", str(x.id), {"url": url})
+        await self.send(cid, tr("✅ <b>وب‌هوک ذخیره شد</b>\n\n<b>آدرس:</b> <code>{p0}</code>\n"
+                                "<b>کلید امضای HMAC (فقط همین یک بار نمایش داده می‌شود):</b>\n<code>{p1}</code>\n\n"
+                                "<blockquote>امضا در هدر <code>X-TGP-Signature</code> با قالب "
+                                "<code>sha256=HMAC(secret, timestamp + '.' + body)</code> "
+                                "ارسال می‌شود.</blockquote>", p0=T.e(url), p1=T.e(secret)),
+                        kb([btn(tr("🌐 مدیریت وب‌هوک"), f"l:wh:{x.id}")], back(f"l:v:{x.id}")))
+
+    async def link_webhook_test(self, user: User, cid: int, mid: int | None, link_id: int) -> None:
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or not x.webhook_url:
+            await self.notice(cid, tr("وب‌هوکی تنظیم نشده است."))
+            return
+        if self.webhooks is None:
+            await self.notice(cid, tr("سرویس ارسال وب‌هوک در این محیط فعال نیست."))
+            return
+        ok, detail = await self.webhooks.send_test(x)
+        msg = tr("✅ تست وب‌هوک موفق بود ({p0}).", p0=detail) if ok else tr("❌ تست وب‌هوک ناموفق بود: {p0}", p0=detail)
+        await self.notice(cid, msg, alert=not ok)
+
+    async def link_vip_menu(self, user: User, cid: int, mid: int | None, link_id: int) -> None:
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
+            await self.notice(cid, tr("لینک یافت نشد."))
+            return
+        cur = T.e(x.vip_chat_title or str(x.vip_chat_id)) if x.vip_chat_id is not None else tr("متصل نیست")
+        text = tr("🎟 <b>کانال یا گروه VIP (دعوت خودکار پس از پرداخت)</b>\n\n<b>وضعیت فعلی:</b> {p0}\n\n"
+                  "<blockquote>اگر کانال یا گروه خصوصی خود را به این لینک متصل کنید، ربات پس از تأیید پرداخت روی بلاکچین "
+                  "به‌طور خودکار یک <b>لینک دعوت یک‌بارمصرف</b> برای پرداخت‌کننده می‌سازد و در رسیدش می‌فرستد.</blockquote>",
+                  p0=cur)
+        rows = [[btn(tr("➕ اتصال کانال/گروه VIP"), f"l:vips:{x.id}")]]
+        if x.vip_chat_id is not None:
+            rows.append([btn(tr("🗑 حذف اتصال VIP"), f"l:vipd:{x.id}")])
+        rows.append(back(f"l:v:{x.id}"))
+        await self.show(cid, mid, text, kb(*rows))
+
+    async def link_vip_save(self, user: User, cid: int, text: str, link_id: int) -> None:
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
+            await self.store.set_user_state(user.telegram_id, None)
+            await self.send(cid, tr("لینک یافت نشد."))
+            return
+        raw = text.strip()
+        chat: int | str
+        if re.fullmatch(r"-100\d{5,15}", raw):
+            chat = int(raw)
+        elif re.fullmatch(r"@?[A-Za-z][A-Za-z0-9_]{4,31}", raw):
+            chat = "@" + raw.lstrip("@")
+        else:
+            await self.send(cid, tr("❌ شناسهٔ کانال/گروه نامعتبر است. مثال: <code>@mychannel</code> یا <code>-1001234567890</code>"),
+                            kb(back(f"l:vip:{x.id}", tr("✖️ انصراف"))))
+            return
+        try:
+            info = await self.api.get_chat(chat)
+            me = await self.api.get_me()
+            member = await self.api.get_chat_member(chat, int(me["id"]))
+        except (TelegramError, KeyError, TypeError, ValueError) as exc:
+            await self.send(cid, tr("❌ دسترسی به کانال/گروه ممکن نشد: {p0}\nابتدا ربات را با دسترسی ساخت لینک دعوت ادمین کنید.",
+                                    p0=T.e(getattr(exc, "description", exc))),
+                            kb(back(f"l:vip:{x.id}", tr("✖️ انصراف"))))
+            return
+        if (member or {}).get("status") not in ("administrator", "creator"):
+            await self.send(cid, tr("❌ ربات در این کانال/گروه ادمین نیست؛ ابتدا آن را ادمین کنید."),
+                            kb(back(f"l:vip:{x.id}", tr("✖️ انصراف"))))
+            return
+        chat_id = int((info or {}).get("id") or (chat if isinstance(chat, int) else 0))
+        title = str((info or {}).get("title") or chat)
+        await self.store.set_link_vip(x.id, user.telegram_id, chat_id, title)
+        await self.store.set_user_state(user.telegram_id, None)
+        await self.store.audit(user.telegram_id, "link.vip_set", "link", str(x.id), {"chat_id": chat_id})
+        await self.send(cid, tr("✅ کانال/گروه VIP متصل شد: <b>{p0}</b>", p0=T.e(title)),
+                        kb([btn(tr("🔗 مدیریت این لینک"), f"l:v:{x.id}")]))
+
+    async def api_keys_menu(self, user: User, cid: int, mid: int | None) -> None:
+        keys = await self.store.list_api_keys(user.telegram_id)
+        base = f"{self.s.webhook_public_url.rstrip('/')}/api/v1" if self.s.webhook_public_url else "/api/v1"
+        lines = [tr("🔑 <b>کلیدهای API فروشگاه (Merchant API)</b>"),
+                 tr("<b>نشانی پایه:</b> <code>{p0}</code>", p0=T.e(base)), ""]
+        rows = []
+        if keys:
+            for k in keys:
+                lines.append(f"• <code>{T.e(k.key_hint)}</code> · {T.day(k.created_at)}")
+                rows.append([btn(tr("🗑 لغو {p0}", p0=k.key_hint), f"api:rev:{k.id}")])
+        else:
+            lines.append(tr("هنوز کلید API نساخته‌اید."))
+        lines.append("\n" + tr("<blockquote>با این کلید می‌توانید از سایت، وردپرس یا ربات دیگر لینک و سفارش پرداخت بسازید "
+                               "(هدر <code>Authorization: Bearer &lt;key&gt;</code>).</blockquote>"))
+        if len(keys) < 5:
+            rows.append([btn(tr("➕ ساخت کلید API جدید"), "api:new")])
+        rows.append(back("u:me", tr("‹ پروفایل من")))
+        await self.show(cid, mid, "\n".join(lines), kb(*rows))
+
+    async def api_key_create(self, user: User, cid: int, mid: int | None) -> None:
+        if len(await self.store.list_api_keys(user.telegram_id)) >= 5:
+            await self.notice(cid, tr("حداکثر ۵ کلید API فعال می‌توانید داشته باشید."))
+            return
+        raw, key_hash, hint = generate_api_key()
+        k = await self.store.create_api_key(user.telegram_id, "default", key_hash, hint)
+        await self.store.audit(user.telegram_id, "api_key.create", "api_key", str(k.id))
+        await self.send(cid, tr("✅ <b>کلید API جدید ساخته شد</b>\n\n"
+                                "<b>کلید (فقط همین یک بار نمایش داده می‌شود):</b>\n<code>{p0}</code>\n\n"
+                                "<blockquote>این کلید را در جای امن نگه دارید و در کد فرانت‌اند قرار ندهید.</blockquote>",
+                                p0=T.e(raw)),
+                        kb([btn(tr("🔑 مدیریت کلیدهای API"), "api:menu")], back("u:me", tr("‹ پروفایل من"))))
+        await self.notice(cid, tr("✅ کلید API ساخته شد."), alert=False)
+
+    async def api_key_revoke(self, user: User, cid: int, mid: int | None, key_id: int) -> None:
+        ok = await self.store.revoke_api_key(user.telegram_id, key_id)
+        if ok:
+            await self.store.audit(user.telegram_id, "api_key.revoke", "api_key", str(key_id))
+        await self.notice(cid, tr("🗑 کلید API لغو شد.") if ok else tr("کلید یافت نشد."), alert=not ok)
+        await self.api_keys_menu(user, cid, mid)
 
     async def set_link(self, user: User, cid: int, mid: int | None, link_id: int, status: str) -> None:
         x = await self.store.get_link(link_id)
@@ -918,8 +1125,10 @@ class BotHandlers:
         await self.store.audit(user.telegram_id, "link.create", "link", str(link.id),
                                {"wallet": w.address_raw, "amount": amount, "asset": asset_code, "usd_cents": usd_cents})
         await self.send(cid, T.link_created(self.link_url(link.code), link,
-                                            await self.usd_now(link.fixed_amount_nano, link.asset)),
-                        kb([btn(tr("🔗 مدیریت این لینک"), f"l:v:{link.id}")], [btn(tr("🏠 منوی اصلی"), "m:home")]))
+                                            await self.usd_now(link.fixed_amount_nano, link.asset),
+                                            web_url=self.web_link_url(link.code)),
+                        kb([btn(tr("🔗 مدیریت این لینک"), f"l:v:{link.id}"), btn(tr("📱 کد QR"), f"l:qr:{link.id}")],
+                           [btn(tr("🏠 منوی اصلی"), "m:home")]))
 
     # ----------------------------------------------------------------- paying
     async def _pending(self, user: User) -> str | None:
@@ -938,11 +1147,13 @@ class BotHandlers:
             return
         await self.store.set_pending_link(user.telegram_id, None)  # reached the payment: nothing left to resume
         log.info("payment link shown", extra={"ctx": {"user": user.telegram_id, "link_id": link.id}})
-        owner = await self.store.get_user(link.owner_user_id)
-        w = await self.store.get_wallet(link.wallet_id)
+        owner, w, usd = await asyncio.gather(
+            self.store.get_user(link.owner_user_id),
+            self.store.get_wallet(link.wallet_id),
+            self.usd_now(link.fixed_amount_nano, link.asset),
+        )
         verified = bool(w and w.status == "verified" and w.address_raw == link.recipient_address_raw)
-        card = T.recipient_card(owner, link.recipient_address_raw, verified, link.fixed_amount_nano, link.asset,
-                                usd=await self.usd_now(link.fixed_amount_nano, link.asset))
+        card = T.recipient_card(owner, link.recipient_address_raw, verified, link.fixed_amount_nano, link.asset, usd=usd)
         if link.usd_price_cents is not None:
             # v1.7.0: a USD price: the asset amount is computed at the current rate when the payer continues.
             await self.send(cid, card + "\n" + tr("<b>قیمت:</b> {p0}", p0=fmt_usd(Decimal(link.usd_price_cents) / 100)),
@@ -990,7 +1201,8 @@ class BotHandlers:
             await self.send(cid, T.checkout_text(it, has_verified, await self.usd_now(it.amount_nano, it.asset)), markup)
             return
         try:
-            msg = await self.api.send_widget(cid, CHECKOUT_HTML, caption=T.intent_caption(it, await self.usd_now(it.amount_nano, it.asset)),
+            msg = await self.api.send_widget(cid, checkout_html(user.language),
+                                             caption=T.intent_caption(it, await self.usd_now(it.amount_nano, it.asset)),
                                              chat_data=self.engine.chat_data(it), reply_markup=markup)
         except TelegramError as exc:
             if not exc.widget_not_allowed:
@@ -1004,17 +1216,44 @@ class BotHandlers:
         await self.store.set_widget_message(it.id, cid, int(msg["message_id"]))
 
     def checkout_markup(self, it: Intent) -> dict[str, Any]:
+        web_u = self.web_order_url(it.tracking_code)
         if is_tron_asset(it.asset):
-            return kb([btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")])
+            rows = [[btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}"), btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")]]
+            if web_u and it.asset != "USDT_TRON":
+                rows.append([btn(tr("🌐 صفحهٔ پرداخت وب"), url=web_u)])
+            return kb(*rows)
         addr = T.friendly(it.recipient_address_raw)
         if it.asset != "TON":
             # Telegram Money / Gram links send TON only; USDT goes through a jetton-capable wallet link.
-            return kb([btn(tr("💵 پرداخت USDT با Tonkeeper"), url=self.engine.external_links(it)["tonkeeper"])],
-                      [btn(tr("📋 پرداخت دستی (هر کیف پول)"), f"pay:ext:{it.tracking_code}")],
-                      [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")])
-        return kb([btn(tr("💎 پرداخت با Money تلگرام"), url=self.money_link(addr, it.amount_nano))],
-                  [btn(tr("📋 پرداخت دستی (هر کیف پول)"), f"pay:ext:{it.tracking_code}")],
-                  [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")])
+            rows = [
+                [btn(tr("💵 پرداخت USDT با Tonkeeper"), url=self.engine.external_links(it)["tonkeeper"])],
+                [btn(tr("📋 پرداخت دستی (هر کیف پول)"), f"pay:ext:{it.tracking_code}"), btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}")],
+                [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")],
+            ]
+            if web_u:
+                rows.append([btn(tr("🌐 صفحهٔ پرداخت وب"), url=web_u)])
+            return kb(*rows)
+        rows = [
+            [btn(tr("💎 پرداخت با Money تلگرام"), url=self.money_link(addr, it.amount_nano))],
+            [btn(tr("📋 پرداخت دستی (هر کیف پول)"), f"pay:ext:{it.tracking_code}"), btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}")],
+            [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")],
+        ]
+        if web_u:
+            rows.append([btn(tr("🌐 صفحهٔ پرداخت وب"), url=web_u)])
+        return kb(*rows)
+
+    async def send_order_qr(self, user: User, cid: int, code: str) -> None:
+        it = await self.store.get_intent_by_tracking(code) if TRACKING_RE.match(code) else None
+        if it is None or it.payer_user_id != user.telegram_id:
+            await self.notice(cid, tr("پرداخت یافت نشد."))
+            return
+        links = self.engine.external_links(it)
+        payload = links.get("ton") or T.friendly(it.recipient_address_raw, bounceable=False)
+        png = qr_png(payload)
+        cap = tr("📱 <b>کد QR پرداخت</b>\n<b>مبلغ:</b> <code>{p0}</code>\n<b>کد پیگیری (Comment):</b> <code>{p1}</code>",
+                 p0=T.e(format_amount(it.amount_nano, it.asset, symbol=True)), p1=T.e(it.comment))
+        await self.api.send_photo(cid, f"pay-{it.tracking_code}.png", png, caption=cap)
+        await self.notice(cid, tr("✅ کد QR ارسال شد."), alert=False)
 
     async def show_external(self, user: User, cid: int, mid: int | None, code: str) -> None:
         it = await self.store.get_intent_by_tracking(code)
@@ -1082,7 +1321,10 @@ class BotHandlers:
                 page = pages - 1
                 part, total = await self.store.page_user_payments(user.telegram_id, page * HISTORY_PAGE, HISTORY_PAGE)
             items = part
-        names: dict[int, str | None] = {}
+        pids = sorted({it.payer_user_id for it in part
+                       if it.payer_user_id is not None and it.payer_user_id != user.telegram_id})
+        fetched = await asyncio.gather(*(self.store.get_user(pid) for pid in pids)) if pids else []
+        names: dict[int, str | None] = {pid: (u.display_name if u else None) for pid, u in zip(pids, fetched, strict=True)}
         lines, rows = [], []
         for it in part:
             outgoing = it.payer_user_id == user.telegram_id
@@ -1090,9 +1332,6 @@ class BotHandlers:
                 other = it.recipient_name_snapshot or "—"
             else:
                 pid = it.payer_user_id
-                if pid and pid not in names:
-                    payer = await self.store.get_user(pid)
-                    names[pid] = payer.display_name if payer else None
                 other = (names.get(pid) if pid else None) or it.payer_name_snapshot or tr("ناشناس")
             lines.append(T.payment_line(it, outgoing=outgoing, other=other))
             if TRACKING_RE.match(it.tracking_code):
@@ -1254,7 +1493,8 @@ class BotHandlers:
         frm = q.get("from") or {}
         data = str(q.get("data") or "")
         msg = q.get("message") or {}
-        cid = int((msg.get("chat") or {}).get("id") or frm.get("id"))
+        raw_cid = (msg.get("chat") or {}).get("id") or frm.get("id")
+        cid = int(raw_cid or 0)
         mid = int(msg["message_id"]) if isinstance(msg.get("message_id"), int) and not msg.get("widget") else None
         user = await self._user(frm)
         ctx: dict[str, Any] = {"text": None, "alert": False, "answered": False}
@@ -1412,6 +1652,43 @@ class BotHandlers:
                 await self.show(cid, mid, T.EDIT_LINK_AMOUNT(x), kb(back(f"l:v:{x.id}", tr("✖️ انصراف"))))
         elif parts[:2] == ["l", "delok"]:
             await self.set_link(user, cid, mid, int(parts[2]), "deleted")
+        elif parts[:2] == ["l", "qr"]:
+            await self.send_link_qr(user, cid, int(parts[2]))
+        elif parts[:2] == ["l", "wh"]:
+            await self.link_webhook_menu(user, cid, mid, int(parts[2]))
+        elif parts[:2] == ["l", "whs"]:
+            await self.store.set_user_state(uid, "await_link_webhook", {"link_id": int(parts[2])}, ttl=900)
+            await self.show(cid, mid,
+                            tr("🌐 آدرس وب‌هوک HTTPS سرور خود را بفرستید "
+                               "(مثلاً <code>https://shop.example.com/webhook</code>) یا /cancel."),
+                            kb(back(f"l:wh:{parts[2]}", tr("✖️ انصراف"))))
+        elif parts[:2] == ["l", "wht"]:
+            await self.link_webhook_test(user, cid, mid, int(parts[2]))
+        elif parts[:2] == ["l", "whd"]:
+            ok = await self.store.set_link_webhook(int(parts[2]), uid, None, None)
+            if ok:
+                await self.store.audit(uid, "link.webhook_remove", "link", parts[2])
+            await self.notice(cid, tr("🗑 وب‌هوک حذف شد.") if ok else tr("لینک یافت نشد."), alert=not ok)
+            await self.link_webhook_menu(user, cid, mid, int(parts[2]))
+        elif parts[:2] == ["l", "vip"]:
+            await self.link_vip_menu(user, cid, mid, int(parts[2]))
+        elif parts[:2] == ["l", "vips"]:
+            await self.store.set_user_state(uid, "await_link_vip", {"link_id": int(parts[2])}, ttl=900)
+            await self.show(cid, mid, tr("🎟 شناسهٔ کانال یا گروه خصوصی را بفرستید: <code>@channel</code> یا <code>-100…</code>\n"
+                                         "<blockquote>ربات باید با دسترسی ساخت لینک دعوت در آن کانال/گروه ادمین باشد.</blockquote>"),
+                            kb(back(f"l:vip:{parts[2]}", tr("✖️ انصراف"))))
+        elif parts[:2] == ["l", "vipd"]:
+            ok = await self.store.set_link_vip(int(parts[2]), uid, None, None)
+            if ok:
+                await self.store.audit(uid, "link.vip_remove", "link", parts[2])
+            await self.notice(cid, tr("🗑 اتصال کانال VIP حذف شد.") if ok else tr("لینک یافت نشد."), alert=not ok)
+            await self.link_vip_menu(user, cid, mid, int(parts[2]))
+        elif data == "api:menu":
+            await self.api_keys_menu(user, cid, mid)
+        elif data == "api:new":
+            await self.api_key_create(user, cid, mid)
+        elif parts[:2] == ["api", "rev"]:
+            await self.api_key_revoke(user, cid, mid, int(parts[2]))
         elif parts[:2] == ["pay", "go"]:
             link = await self.store.get_link(int(parts[2]))
             if link and link.usd_price_cents is not None:
@@ -1420,6 +1697,8 @@ class BotHandlers:
                 await self.start_payment(user, cid, link.id, link.fixed_amount_nano)
         elif parts[:2] == ["pay", "ext"]:
             await self.show_external(user, cid, mid, parts[2])
+        elif parts[:2] == ["pay", "qr"]:
+            await self.send_order_qr(user, cid, parts[2])
         elif parts[:2] == ["pay", "st"]:
             await self.show_status(user, cid, mid, parts[2])
         elif parts[:2] == ["pay", "dt"]:
@@ -1450,7 +1729,8 @@ class BotHandlers:
         frm = q.get("from") or {}
         uid = int(frm["id"])
         data = str(q.get("data") or "")
-        typ = q.get("type") if isinstance(q.get("type"), dict) else {}
+        raw_typ = q.get("type")
+        typ: dict[str, Any] = raw_typ if isinstance(raw_typ, dict) else {}
         t = typ.get("type")
         chat = q.get("chat") or {}
         answer: str | None = json.dumps({"error": "server"})
@@ -1468,16 +1748,18 @@ class BotHandlers:
             elif t == "data" and data.startswith("q:"):
                 answer = json.dumps(await self.engine.status_answer(uid, data[2:]))
             elif t == "sent_transaction" and data.startswith("s:"):
-                wallet = typ.get("wallet") if isinstance(typ.get("wallet"), dict) else {}
+                raw_w = typ.get("wallet")
+                wallet: dict[str, Any] = raw_w if isinstance(raw_w, dict) else {}
                 answer = await self.engine.report_sent_transaction(uid, data[2:], str(typ.get("msg_hash") or ""),
                                                                    str(wallet.get("address") or ""), qid)
                 followup = lambda: self._refresh_widget(data[2:])  # noqa: E731
             elif t == "sign_data" and data.startswith("v:"):
                 answer = "checking"
-                wallet = typ.get("wallet") if isinstance(typ.get("wallet"), dict) else {}
+                raw_w2 = typ.get("wallet")
+                wallet2: dict[str, Any] = raw_w2 if isinstance(raw_w2, dict) else {}
                 payload = dict(from_id=uid, data=data, sign_data_json=str(typ.get("sign_data") or ""),
-                               wallet_address=str(wallet.get("address") or ""),
-                               state_init=wallet.get("state_init"), public_key_hex=wallet.get("public_key"))
+                               wallet_address=str(wallet2.get("address") or ""),
+                               state_init=wallet2.get("state_init"), public_key_hex=wallet2.get("public_key"))
                 followup = lambda: self._verify_sign(payload)  # noqa: E731
         finally:
             try:

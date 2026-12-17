@@ -13,8 +13,8 @@ from ..payments.verifier import Verdict
 from ..ton.models import ChainTx
 from .base import DuplicateError, Store
 from .common import audience, plan_apply
-from .models import (ApplyResult, ProviderRow, Challenge, Cursor, Intent, Job, Notification, PaymentEvent, PaymentLink,
-                     SentReport, StoredTx, Ticket, User, Wallet)
+from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
+                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, Wallet, WebhookDelivery)
 
 
 def _c(x: Any) -> Any:
@@ -48,6 +48,8 @@ class MemoryStore(Store):
         self.sys_events: list[dict[str, Any]] = []
         self.jetton_wallets: dict[tuple[str, str], str] = {}
         self.tickets: dict[int, Ticket] = {}
+        self.api_keys: dict[int, MerchantApiKey] = {}
+        self.webhooks: dict[int, WebhookDelivery] = {}
 
     # ---- updates
     async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> int:
@@ -653,7 +655,7 @@ class MemoryStore(Store):
 
     async def claim_jobs(self, now: float, limit: int, lease: float) -> list[Job]:
         async with self.lock:
-            out = []
+            out: list[Job] = []
             for j in sorted(self.jobs.values(), key=lambda x: x.next_run_at):
                 if len(out) >= limit:
                     break
@@ -912,3 +914,83 @@ class MemoryStore(Store):
             p.last_error_at, p.last_error = self.clock(), error
             if rate_limited:
                 p.rate_limited += 1
+
+    # ---- v2.1.0: merchant webhooks, API keys, and VIP channel paywall
+    async def set_link_webhook(self, link_id: int, owner_user_id: int, url: str | None,
+                               secret_enc: bytes | None) -> bool:
+        async with self.lock:
+            lk = self.links.get(link_id)
+            if lk is None or lk.owner_user_id != owner_user_id or lk.status == "deleted":
+                return False
+            lk.webhook_url = url
+            lk.webhook_secret_enc = secret_enc
+            return True
+
+    async def set_link_vip(self, link_id: int, owner_user_id: int, chat_id: int | None,
+                           title: str | None) -> bool:
+        async with self.lock:
+            lk = self.links.get(link_id)
+            if lk is None or lk.owner_user_id != owner_user_id or lk.status == "deleted":
+                return False
+            lk.vip_chat_id = chat_id
+            lk.vip_chat_title = title
+            return True
+
+    async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str) -> MerchantApiKey:
+        async with self.lock:
+            if any(k.key_hash == key_hash for k in self.api_keys.values()):
+                raise DuplicateError("api key")
+            k = MerchantApiKey(next(self.ids), user_id, label, key_hash, key_hint, "active", self.clock())
+            self.api_keys[k.id] = k
+            return _c(k)
+
+    async def list_api_keys(self, user_id: int) -> list[MerchantApiKey]:
+        return [_c(k) for k in sorted(self.api_keys.values(), key=lambda x: -x.id)
+                if k.user_id == user_id and k.status == "active"]
+
+    async def revoke_api_key(self, user_id: int, key_id: int) -> bool:
+        async with self.lock:
+            k = self.api_keys.get(key_id)
+            if k is None or k.user_id != user_id or k.status != "active":
+                return False
+            k.status = "revoked"
+            return True
+
+    async def authenticate_api_key(self, key_hash: str) -> MerchantApiKey | None:
+        async with self.lock:
+            for k in self.api_keys.values():
+                if k.key_hash == key_hash and k.status == "active":
+                    k.last_used_at = self.clock()
+                    return _c(k)
+            return None
+
+    async def enqueue_webhook(self, intent_id: str, link_id: int, event: str, url: str,
+                              payload: dict[str, Any], now: float) -> WebhookDelivery | None:
+        async with self.lock:
+            if any(w.intent_id == intent_id and w.event == event for w in self.webhooks.values()):
+                return None
+            w = WebhookDelivery(next(self.ids), intent_id, link_id, event, url, _c(payload), "pending", 0, now,
+                                created_at=now)
+            self.webhooks[w.id] = w
+            return _c(w)
+
+    async def due_webhooks(self, now: float, limit: int, lease: float = 60.0) -> list[WebhookDelivery]:
+        async with self.lock:
+            due = [w for w in sorted(self.webhooks.values(), key=lambda x: x.id)
+                   if w.status == "pending" and w.next_at <= now][:limit]
+            for w in due:
+                w.next_at = now + lease
+            return [_c(w) for w in due]
+
+    async def mark_webhook(self, delivery_id: int, status: str, http_status: int | None,
+                           error: str | None, next_at: float | None) -> None:
+        async with self.lock:
+            w = self.webhooks[delivery_id]
+            w.status = status
+            w.http_status = http_status
+            w.last_error = error
+            w.attempts += 1
+            if next_at is not None:
+                w.next_at = next_at
+            if status == "sent":
+                w.sent_at = self.clock()

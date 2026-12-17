@@ -18,6 +18,7 @@ from .services.notifier import Notifier
 from .services.broadcast import broadcast_once
 from .services.daily import send_daily_summaries
 from .services.prices import PriceService
+from .services.webhooks import WebhookDispatcher
 from .store.base import Store
 from .telegram.client import BotApi
 from .ton.providers.base import ProviderPool
@@ -36,7 +37,8 @@ class Worker:
         self.pool: ProviderPool | None = None
         self.engine: PaymentEngine | None = None
         self.prices = PriceService()
-        self.notifier = Notifier(api, store, settings, prices=self.prices)
+        self.webhooks = WebhookDispatcher(store, box)
+        self.notifier = Notifier(api, store, settings, prices=self.prices, webhooks=self.webhooks)
         self.worker_id = f"{socket.gethostname()}:{os.getpid()}"
         self._providers_version: object = None
         self._stop = asyncio.Event()
@@ -74,6 +76,7 @@ class Worker:
                  self._loop(self.scan_once, self.s.scan_interval_seconds, "scan"),
                  self._loop(self.sweep_once, 30, "expiry"),
                  self._loop(self.notifier.run_once, 2, "notify"),
+                 self._loop(self.webhooks.run_once, 3, "webhooks"),
                  self._loop(self.heartbeat, 15, "heartbeat"),
                  self._loop(self.reload_providers, 10, "providers"),
                  self._loop(self.retention_once, 3600, "retention"),
@@ -88,6 +91,8 @@ class Worker:
             await self.pool.aclose()
         if self.tron is not None:
             await self.tron.aclose()
+        await self.prices.aclose()
+        await self.webhooks.aclose()
 
     async def _loop(self, fn, interval: float, name: str) -> None:  # type: ignore[no-untyped-def]
         while not self._stop.is_set():

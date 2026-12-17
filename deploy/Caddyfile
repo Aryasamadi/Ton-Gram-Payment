@@ -1,7 +1,8 @@
-# Automatic HTTPS (Let's Encrypt) in front of the bot webhook. Only the webhook path is exposed.
+# Automatic HTTPS (Let's Encrypt) in front of the bot webhook, Web Checkout, and Merchant REST API.
+# Internal health/metrics endpoints stay on 127.0.0.1:8081 and are never exposed publicly.
 {$PUBLIC_DOMAIN} {
-    @hook path /telegram/webhook
-    handle @hook {
+    @public path /telegram/webhook /p/* /o/* /api/v1/*
+    handle @public {
         reverse_proxy bot:8080
     }
     handle {

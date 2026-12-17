@@ -331,17 +331,27 @@ def links_text(ls: list[PaymentLink], page: int, pages: int) -> str:
     return "\n".join(lines)
 
 
-def link_view(x: PaymentLink, url: str, paid_count: int) -> str:
-    return (tr("🔗 <b>جزئیات لینک پرداخت</b>\n\n<b>وضعیت:</b> {p0}\n<b>مبلغ:</b> {p1}\n<b>آدرس دریافت:</b>\n<code>{p2}</code>\n"
-               "<b>پرداخت‌های موفق:</b> {p3}\n<b>ساخت:</b> {p4}\n\n<b>لینک:</b>\n<code>{p5}</code>",
-               p0=link_status(x), p1=e(link_amount(x)), p2=e(friendly(x.recipient_address_raw)), p3=paid_count, p4=day(x.created_at),
-               p5=e(url)))
+def link_view(x: PaymentLink, url: str, paid_count: int, *, web_url: str | None = None) -> str:
+    text = tr("🔗 <b>جزئیات لینک پرداخت</b>\n\n<b>وضعیت:</b> {p0}\n<b>مبلغ:</b> {p1}\n<b>آدرس دریافت:</b>\n<code>{p2}</code>\n"
+              "<b>پرداخت‌های موفق:</b> {p3}\n<b>ساخت:</b> {p4}\n\n<b>لینک:</b>\n<code>{p5}</code>",
+              p0=link_status(x), p1=e(link_amount(x)), p2=e(friendly(x.recipient_address_raw)), p3=paid_count, p4=day(x.created_at),
+              p5=e(url))
+    if web_url:
+        text += "\n" + tr("<b>لینک وب (بدون نیاز به تلگرام):</b>\n<code>{p0}</code>", p0=e(web_url))
+    if x.webhook_url:
+        text += "\n" + tr("<b>🌐 وب‌هوک:</b> <code>{p0}</code>", p0=e(x.webhook_url))
+    if x.vip_chat_id is not None:
+        text += "\n" + tr("<b>🎟 کانال VIP:</b> {p0}", p0=e(x.vip_chat_title or str(x.vip_chat_id)))
+    return text
 
 
-def link_created(url: str, x: PaymentLink, usd_now: str = "") -> str:
-    return (tr("✅ <b>لینک پرداخت ساخته شد</b>\n\n<b>مبلغ:</b> {p0}\n<b>لینک:</b>\n{p1}\n\n<blockquote>این لینک را منتشر کنید. آدرس "
-               "دریافت آن ثابت است و تغییر نمی‌کند.</blockquote>",
-               p0=e(link_amount(x)) + usd_now, p1=e(url)))
+def link_created(url: str, x: PaymentLink, usd_now: str = "", *, web_url: str | None = None) -> str:
+    text = tr("✅ <b>لینک پرداخت ساخته شد</b>\n\n<b>مبلغ:</b> {p0}\n<b>لینک:</b>\n{p1}\n\n<blockquote>این لینک را منتشر کنید. آدرس "
+              "دریافت آن ثابت است و تغییر نمی‌کند.</blockquote>",
+              p0=e(link_amount(x)) + usd_now, p1=e(url))
+    if web_url:
+        text += "\n\n" + tr("<b>لینک وب (بدون نیاز به تلگرام):</b>\n<code>{p0}</code>", p0=e(web_url))
+    return text
 
 
 def usd_now(units: int | None, asset: str, rate: object) -> str:
