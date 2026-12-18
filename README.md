@@ -92,11 +92,11 @@ Open your bot in Telegram and send `/start`.
 > Copy `MASTER_KEY` and `BACKUP_PASSPHRASE` from `.env` into a password manager **outside the server** right away.
 > Without them, stored API keys and backups cannot be decrypted.
 
-**Webhook & Web Checkout with HTTPS (optional):** point a domain's DNS `A` record at the server and open ports `80` and `443`.
-Enter the domain at the prompt. Caddy then obtains a Let's Encrypt certificate automatically and exposes only the Telegram webhook (`/telegram/webhook`), Web Checkout (`/p/*`, `/o/*`), and Merchant API (`/api/v1/*`).
+**Webhook, Mini App & Web Checkout with HTTPS (optional):** point a domain's DNS `A` record at the server and open ports `80` and `443`.
+Enter the domain at the prompt. Caddy then obtains a Let's Encrypt certificate automatically and exposes only the Telegram webhook (`/telegram/webhook`), Web Checkout / Mini App (`/p/*`, `/o/*`, `/checkout.js`), and Merchant API (`/api/v1/*`).
 
 **Other servers:** anything that runs Docker Engine with Compose v2 works the same way: cloud VMs, a home server, or Docker Desktop for local testing.
-Behind your own reverse proxy (e.g. Nginx), proxy `/telegram/webhook`, `/p/*`, `/o/*`, and `/api/v1/*` to `127.0.0.1:8080` and leave Caddy off.
+Behind your own reverse proxy (e.g. Nginx), proxy `/telegram/webhook`, `/p/*`, `/o/*`, `/checkout.js`, and `/api/v1/*` to `127.0.0.1:8080` and leave Caddy off.
 See [docs/INSTALL_VPS.md](docs/INSTALL_VPS.md) for details.
 
 ## ⚙️ Configuration
@@ -168,7 +168,7 @@ Moving to a new server is covered in [docs/INSTALL_VPS.md](docs/INSTALL_VPS.md).
 
 - `.env` is never committed and is created with mode `600`; secrets are never printed by the installer.
 - Provider API keys are stored encrypted (AES-256-GCM) with a key from `MASTER_KEY`; keys can be rotated.
-- The webhook rejects requests without Telegram's secret token; only the webhook path is exposed publicly.
+- The Telegram webhook rejects requests without the secret token; only `/telegram/webhook`, Web Checkout / Mini App (`/p/*`, `/o/*`, `/checkout.js`), and Merchant API (`/api/v1/*`) are exposed publicly (health and Prometheus `/metrics` stay on loopback).
 - Payments are confirmed only from finalized on-chain data; no payment is ever confirmed by amount or time alone.
 - CI runs Ruff, Bandit, ShellCheck, dependency vulnerability audits and the full test suite on every pull request.
 
@@ -192,7 +192,7 @@ ruff check src tests
 - User-facing texts are written in Persian in the code and translated in `src/tongrampayment/i18n/` (see [docs/I18N.md](docs/I18N.md)).
 - Never commit secrets, tokens or `.env` files.
 
-Further reading: [architecture](docs/ARCHITECTURE.md) · [payment flow](docs/PAYMENT_FLOW.md) ·
+Further reading: [merchant API & webhooks](docs/MERCHANT_API.md) · [architecture](docs/ARCHITECTURE.md) · [payment flow](docs/PAYMENT_FLOW.md) ·
 [database](docs/DATABASE.md) · [admin panel](docs/ADMIN_PANEL.md) · [TRON](docs/TRON.md) · [USDT on TON](docs/USDT_TON.md) ·
 [mainnet testing](docs/MAINNET_TESTING.md) · [troubleshooting](docs/TROUBLESHOOTING.md) · [known limitations](docs/KNOWN_LIMITATIONS.md)
 
