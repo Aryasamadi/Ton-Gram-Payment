@@ -56,6 +56,7 @@ class Worker:
         if old_tron is not None:
             await old_tron.aclose()
         self.engine = PaymentEngine(self.store, self.pool, self.s, tron=self.tron)
+        self.engine.webhooks = self.webhooks
         self._providers_version = version
         if old:
             await old.aclose()
@@ -77,6 +78,7 @@ class Worker:
                  self._loop(self.sweep_once, 30, "expiry"),
                  self._loop(self.notifier.run_once, 2, "notify"),
                  self._loop(self.webhooks.run_once, 3, "webhooks"),
+                 self._loop(self.vip_once, 600, "vip_subscriptions"),
                  self._loop(self.heartbeat, 15, "heartbeat"),
                  self._loop(self.reload_providers, 10, "providers"),
                  self._loop(self.retention_once, 3600, "retention"),
@@ -162,3 +164,57 @@ class Worker:
     async def sweep_once(self) -> None:
         engine = self._engine()
         await engine.sweep_expired()
+
+    async def vip_once(self) -> int:
+        """Send 3-day renewal reminders and remove expired timed VIP subscribers (ban+unban so they can rejoin)."""
+        from .bot import texts as T
+        from .bot.keyboards import btn, kb
+        from .i18n import set_lang, tr
+        from .telegram.client import TelegramError
+
+        now = time.time()
+        handled = 0
+        for m in await self.store.due_vip_reminders(now, lead_seconds=3 * 86400, limit=50):
+            u = await self.store.get_user(m.user_id)
+            lk = await self.store.get_link(m.link_id)
+            set_lang(u.language if u else None)
+            title = (lk.vip_chat_title if lk and lk.vip_chat_title else "VIP")
+            days_left = max(1, int((m.expires_at - now + 43200) // 86400))
+            rows = []
+            if lk and lk.status == "active" and self.s.bot_username:
+                rows.append([btn(tr("🔄 تمدید اشتراک"), url=f"https://t.me/{self.s.bot_username}?start={lk.code}")])
+            try:
+                await self.api.send_message(
+                    m.user_id,
+                    tr("⏳ <b>یادآوری اشتراک VIP</b>\n\nاشتراک شما در <b>{p0}</b> حدود <b>{p1} روز</b> دیگر منقضی می‌شود.",
+                       p0=T.e(title), p1=days_left),
+                    reply_markup=kb(*rows) if rows else None)
+            except TelegramError as exc:
+                log.info("VIP reminder to %s skipped: %s", m.user_id, exc.description)
+            await self.store.mark_vip_reminded(m.id)
+            handled += 1
+
+        for m in await self.store.due_vip_removals(now, limit=50):
+            u = await self.store.get_user(m.user_id)
+            lk = await self.store.get_link(m.link_id)
+            set_lang(u.language if u else None)
+            title = (lk.vip_chat_title if lk and lk.vip_chat_title else "VIP")
+            try:
+                await self.api.ban_chat_member(m.chat_id, m.user_id)
+                await self.api.unban_chat_member(m.chat_id, m.user_id, only_if_banned=True)
+            except TelegramError as exc:
+                log.warning("VIP removal failed for user %s in chat %s: %s", m.user_id, m.chat_id, exc.description)
+            await self.store.mark_vip_removed(m.id)
+            rows = []
+            if lk and lk.status == "active" and self.s.bot_username:
+                rows.append([btn(tr("🔄 تمدید و ورود مجدد"), url=f"https://t.me/{self.s.bot_username}?start={lk.code}")])
+            try:
+                await self.api.send_message(
+                    m.user_id,
+                    tr("⌛ <b>پایان اشتراک VIP</b>\n\nمدت اشتراک شما در <b>{p0}</b> به پایان رسید. "
+                       "در هر زمان می‌توانید با تمدید، دوباره وارد شوید.", p0=T.e(title)),
+                    reply_markup=kb(*rows) if rows else None)
+            except TelegramError:
+                pass
+            handled += 1
+        return handled

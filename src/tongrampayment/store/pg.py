@@ -16,7 +16,8 @@ from ..ton.models import ChainTx
 from .base import DuplicateError, Store
 from .common import audience, plan_apply
 from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
-                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, Wallet, WebhookDelivery)
+                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
+                     WebhookDelivery)
 
 try:  # imported lazily so unit tests without asyncpg can import this package
     import asyncpg
@@ -65,7 +66,16 @@ def _link(r: Any) -> PaymentLink:
                        r["webhook_url"] if "webhook_url" in r else None,
                        bytes(enc) if enc else None,
                        r["vip_chat_id"] if "vip_chat_id" in r else None,
-                       r["vip_chat_title"] if "vip_chat_title" in r else None)
+                       r["vip_chat_title"] if "vip_chat_title" in r else None,
+                       r["return_url"] if "return_url" in r else None,
+                       r["max_uses"] if "max_uses" in r else None,
+                       r["vip_duration_days"] if "vip_duration_days" in r else None)
+
+
+def _vip(r: Any) -> VipMembership:
+    return VipMembership(r["id"], str(r["intent_id"]), r["link_id"], r["chat_id"], r["user_id"],
+                         ep(r["expires_at"]) or 0, ep(r["reminded_at"]), ep(r["removed_at"]),
+                         ep(r["created_at"]) or 0)
 
 
 def _api_key(r: Any) -> MerchantApiKey:
@@ -360,10 +370,11 @@ class PgStore(Store):
             r = await self.pool.fetchrow(
                 """INSERT INTO payment_links(code, owner_user_id, wallet_id, recipient_address_raw, title,
                    fixed_amount_nano, asset, usd_price_cents, webhook_url, webhook_secret_enc, vip_chat_id,
-                   vip_chat_title) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *""",
+                   vip_chat_title, return_url, max_uses, vip_duration_days)
+                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *""",
                 link.code, link.owner_user_id, link.wallet_id, link.recipient_address_raw, link.title,
                 D(link.fixed_amount_nano), link.asset, link.usd_price_cents, link.webhook_url, link.webhook_secret_enc,
-                link.vip_chat_id, link.vip_chat_title)
+                link.vip_chat_id, link.vip_chat_title, link.return_url, link.max_uses, link.vip_duration_days)
         except asyncpg.UniqueViolationError as exc:
             raise DuplicateError("link code") from exc
         return _link(r)
@@ -1170,12 +1181,87 @@ class PgStore(Store):
         return r.endswith(" 1")
 
     async def set_link_vip(self, link_id: int, owner_user_id: int, chat_id: int | None,
-                           title: str | None) -> bool:
+                           title: str | None, duration_days: int | None = None) -> bool:
+        dur = duration_days if chat_id is not None else None
         r = await self.pool.execute(
-            """UPDATE payment_links SET vip_chat_id=$3, vip_chat_title=$4
+            """UPDATE payment_links SET vip_chat_id=$3, vip_chat_title=$4, vip_duration_days=$5
                WHERE id=$1 AND owner_user_id=$2 AND status<>'deleted'""",
-            link_id, owner_user_id, chat_id, title)
+            link_id, owner_user_id, chat_id, title, dur)
         return r.endswith(" 1")
+
+    async def set_link_options(self, link_id: int, owner_user_id: int, *, return_url: str | None = None,
+                               max_uses: int | None = None, update_return_url: bool = False,
+                               update_max_uses: bool = False) -> bool:
+        sets: list[str] = []
+        vals: list[Any] = [link_id, owner_user_id]
+        if update_return_url:
+            vals.append(return_url)
+            sets.append(f"return_url=${len(vals)}")
+        if update_max_uses:
+            vals.append(max_uses)
+            sets.append(f"max_uses=${len(vals)}")
+        if not sets:
+            return False
+        r = await self.pool.execute(
+            f"UPDATE payment_links SET {', '.join(sets)} WHERE id=$1 AND owner_user_id=$2 AND status<>'deleted'",
+            *vals)
+        return r.endswith(" 1")
+
+    async def add_vip_membership(self, intent_id: str, link_id: int, chat_id: int, user_id: int,
+                                 expires_at: float) -> VipMembership | None:
+        r = await self.pool.fetchrow(
+            """INSERT INTO vip_memberships(intent_id, link_id, chat_id, user_id, expires_at)
+               VALUES ($1,$2,$3,$4,$5) ON CONFLICT (intent_id) DO NOTHING RETURNING *""",
+            U(intent_id), link_id, chat_id, user_id, dt(expires_at))
+        return _vip(r) if r else None
+
+    async def due_vip_reminders(self, now: float, lead_seconds: float, limit: int = 50) -> list[VipMembership]:
+        rows = await self.pool.fetch(
+            """SELECT * FROM vip_memberships
+               WHERE removed_at IS NULL AND reminded_at IS NULL AND expires_at > $1 AND expires_at <= $2
+               ORDER BY expires_at LIMIT $3""", dt(now), dt(now + lead_seconds), limit)
+        return [_vip(r) for r in rows]
+
+    async def mark_vip_reminded(self, membership_id: int) -> None:
+        await self.pool.execute("UPDATE vip_memberships SET reminded_at=now() WHERE id=$1", membership_id)
+
+    async def due_vip_removals(self, now: float, limit: int = 50) -> list[VipMembership]:
+        rows = await self.pool.fetch(
+            """SELECT * FROM vip_memberships
+               WHERE removed_at IS NULL AND expires_at <= $1
+               ORDER BY expires_at LIMIT $2""", dt(now), limit)
+        return [_vip(r) for r in rows]
+
+    async def mark_vip_removed(self, membership_id: int) -> None:
+        await self.pool.execute("UPDATE vip_memberships SET removed_at=now() WHERE id=$1", membership_id)
+
+    async def user_analytics(self, user_id: int, since: float) -> dict[str, Any]:
+        tot = await self.pool.fetchrow(
+            """SELECT count(*) AS total_orders,
+                      count(*) FILTER (WHERE status IN ('confirmed','overpaid')) AS paid_orders
+               FROM payment_intents
+               WHERE recipient_user_id=$1 AND parent_id IS NULL AND created_at >= $2""",
+            user_id, dt(since))
+        assets = await self.pool.fetch(
+            """SELECT asset, COALESCE(SUM(COALESCE(received_nano, amount_nano)), 0) AS total
+               FROM payment_intents
+               WHERE recipient_user_id=$1 AND parent_id IS NULL AND created_at >= $2
+                 AND status IN ('confirmed','overpaid')
+               GROUP BY asset""",
+            user_id, dt(since))
+        top = await self.pool.fetch(
+            """SELECT link_id, count(*) AS cnt
+               FROM payment_intents
+               WHERE recipient_user_id=$1 AND parent_id IS NULL AND created_at >= $2
+                 AND link_id IS NOT NULL AND status IN ('confirmed','overpaid')
+               GROUP BY link_id ORDER BY cnt DESC LIMIT 5""",
+            user_id, dt(since))
+        return {
+            "total_orders": int((tot["total_orders"] if tot else 0) or 0),
+            "paid_orders": int((tot["paid_orders"] if tot else 0) or 0),
+            "by_asset": {r["asset"]: int(r["total"] or 0) for r in assets},
+            "top_links": [(int(r["link_id"]), int(r["cnt"])) for r in top],
+        }
 
     async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str) -> MerchantApiKey:
         try:

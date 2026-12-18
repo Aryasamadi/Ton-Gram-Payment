@@ -160,3 +160,10 @@ class BotApi:
                                       name: str | None = None) -> dict[str, Any]:
         return await self.call("createChatInviteLink", chat_id=chat_id, member_limit=member_limit,
                                name=name[:32] if name else None, _retries=1)
+
+    async def ban_chat_member(self, chat_id: int | str, user_id: int) -> Any:
+        return await self.call("banChatMember", chat_id=chat_id, user_id=user_id, _retries=1)
+
+    async def unban_chat_member(self, chat_id: int | str, user_id: int, only_if_banned: bool = True) -> Any:
+        return await self.call("unbanChatMember", chat_id=chat_id, user_id=user_id,
+                               only_if_banned=only_if_banned, _retries=1)

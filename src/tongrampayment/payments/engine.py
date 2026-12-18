@@ -86,6 +86,7 @@ class PaymentEngine:
         self.tron = tron
         self.tron_payments = TronPayments(self)
         self.prices: Any = None  # v1.7.0: PriceService for USD-priced links (set by the bot process)
+        self.webhooks: Any = None  # v2.1.0: WebhookDispatcher for decoupled event enqueueing
         configure_finality(settings.finality_mc_margin, settings.toncenter_finalized_value)
 
     # ------------------------------------------------------------------ intents
@@ -103,6 +104,8 @@ class PaymentEngine:
         """Create (or return the existing open) payment intent. Returns (intent, created)."""
         if link.status != "active":
             raise PaymentError(tr("این لینک پرداخت غیرفعال است."))
+        if link.max_uses is not None and await self.store.count_link_paid(link.id) >= link.max_uses:
+            raise PaymentError(tr("ظرفیت این لینک پرداخت تکمیل شده است."))
         if payer.status == "blocked":
             raise PaymentError(tr("حساب شما مسدود است."))
         if link.owner_user_id == payer.telegram_id:
@@ -160,6 +163,8 @@ class PaymentEngine:
         (no Telegram account required). TRC-20 USDT has no memo and still requires a Telegram-verified wallet."""
         if link.status != "active":
             raise PaymentError(tr("این لینک پرداخت غیرفعال است."))
+        if link.max_uses is not None and await self.store.count_link_paid(link.id) >= link.max_uses:
+            raise PaymentError(tr("ظرفیت این لینک پرداخت تکمیل شده است."))
         if link.usd_price_cents is not None:
             amount_nano, _ = await self.usd_link_amount(link)
         elif link.fixed_amount_nano is not None:
@@ -781,4 +786,11 @@ class PaymentEngine:
                 expected={s.value for s in OPEN}, notify=[(k, u, "") for k, u in note if u is not None])
             if done:
                 n += 1
+                if self.webhooks is not None:
+                    expired_it = await self.store.get_intent(it.id)
+                    if expired_it is not None:
+                        try:
+                            await self.webhooks.enqueue_for_intent(expired_it)
+                        except Exception:  # noqa: BLE001
+                            log.exception("webhook enqueue failed on expiry for %s", it.tracking_code)
         return n

@@ -14,7 +14,8 @@ from ..ton.models import ChainTx
 from .base import DuplicateError, Store
 from .common import audience, plan_apply
 from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
-                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, Wallet, WebhookDelivery)
+                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
+                     WebhookDelivery)
 
 
 def _c(x: Any) -> Any:
@@ -50,6 +51,7 @@ class MemoryStore(Store):
         self.tickets: dict[int, Ticket] = {}
         self.api_keys: dict[int, MerchantApiKey] = {}
         self.webhooks: dict[int, WebhookDelivery] = {}
+        self.vip_memberships: dict[int, VipMembership] = {}
 
     # ---- updates
     async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> int:
@@ -927,14 +929,74 @@ class MemoryStore(Store):
             return True
 
     async def set_link_vip(self, link_id: int, owner_user_id: int, chat_id: int | None,
-                           title: str | None) -> bool:
+                           title: str | None, duration_days: int | None = None) -> bool:
         async with self.lock:
             lk = self.links.get(link_id)
             if lk is None or lk.owner_user_id != owner_user_id or lk.status == "deleted":
                 return False
             lk.vip_chat_id = chat_id
             lk.vip_chat_title = title
+            lk.vip_duration_days = duration_days if chat_id is not None else None
             return True
+
+    async def set_link_options(self, link_id: int, owner_user_id: int, *, return_url: str | None = None,
+                               max_uses: int | None = None, update_return_url: bool = False,
+                               update_max_uses: bool = False) -> bool:
+        async with self.lock:
+            lk = self.links.get(link_id)
+            if lk is None or lk.owner_user_id != owner_user_id or lk.status == "deleted":
+                return False
+            if update_return_url:
+                lk.return_url = return_url
+            if update_max_uses:
+                lk.max_uses = max_uses
+            return True
+
+    async def add_vip_membership(self, intent_id: str, link_id: int, chat_id: int, user_id: int,
+                                 expires_at: float) -> VipMembership | None:
+        async with self.lock:
+            if any(m.intent_id == intent_id for m in self.vip_memberships.values()):
+                return None
+            m = VipMembership(next(self.ids), intent_id, link_id, chat_id, user_id, expires_at,
+                              created_at=self.clock())
+            self.vip_memberships[m.id] = m
+            return _c(m)
+
+    async def due_vip_reminders(self, now: float, lead_seconds: float, limit: int = 50) -> list[VipMembership]:
+        cutoff = now + lead_seconds
+        out = [m for m in sorted(self.vip_memberships.values(), key=lambda x: x.expires_at)
+               if m.removed_at is None and m.reminded_at is None and now < m.expires_at <= cutoff][:limit]
+        return [_c(m) for m in out]
+
+    async def mark_vip_reminded(self, membership_id: int) -> None:
+        async with self.lock:
+            m = self.vip_memberships.get(membership_id)
+            if m is not None:
+                m.reminded_at = self.clock()
+
+    async def due_vip_removals(self, now: float, limit: int = 50) -> list[VipMembership]:
+        out = [m for m in sorted(self.vip_memberships.values(), key=lambda x: x.expires_at)
+               if m.removed_at is None and m.expires_at <= now][:limit]
+        return [_c(m) for m in out]
+
+    async def mark_vip_removed(self, membership_id: int) -> None:
+        async with self.lock:
+            m = self.vip_memberships.get(membership_id)
+            if m is not None:
+                m.removed_at = self.clock()
+
+    async def user_analytics(self, user_id: int, since: float) -> dict[str, Any]:
+        mine = [it for it in self.intents.values()
+                if it.recipient_user_id == user_id and it.created_at >= since and it.parent_id is None]
+        paid = [it for it in mine if it.status in ("confirmed", "overpaid")]
+        by_asset: dict[str, int] = {}
+        by_link: dict[int, int] = {}
+        for it in paid:
+            by_asset[it.asset] = by_asset.get(it.asset, 0) + int(it.received_nano or it.amount_nano)
+            if it.link_id is not None:
+                by_link[it.link_id] = by_link.get(it.link_id, 0) + 1
+        top = sorted(by_link.items(), key=lambda kv: -kv[1])[:5]
+        return {"total_orders": len(mine), "paid_orders": len(paid), "by_asset": by_asset, "top_links": top}
 
     async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str) -> MerchantApiKey:
         async with self.lock:

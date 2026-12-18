@@ -1527,4 +1527,150 @@ T: dict[str, str] = {
      "بررسی می‌کند."):
         ("Enter the tracking code exactly in the Comment / Memo field. This page automatically checks blockchain "
          "confirmation status."),
+    ("\n💸 مبلغ اضافه: <b>{p0} {p1}</b>. سفارش دوباره تأیید نمیشود. ربات به کیف پولها دسترسی ندارد؛ "
+     "بازگرداندن این مبلغ (در صورت لزوم) باید توسط دریافتکننده و خارج از ربات انجام شود."):
+        ("\n💸 Excess amount: <b>{p0} {p1}</b>. The order will not be confirmed again. The bot has no access to "
+         "wallets; any refund must be sent by the recipient outside the bot."),
+    "<b>💰 مجموع دریافتی به تفکیک ارز:</b>":
+        "<b>💰 Total received by asset:</b>",
+    "{p0} از {p1}":
+        "{p0} of {p1}",
+    "{p0} روزه (حذف خودکار پس از انقضا)":
+        "{p0} days (auto-removed on expiry)",
+    "بازگشت به فروشگاه":
+        "Return to store",
+    "برای استفاده از ربات باید قوانین را بپذیرید.":
+        "You must accept the terms to use the bot.",
+    "دائمی":
+        "Lifetime",
+    "در این بازه هنوز پرداخت موفقی ثبت نشده است.":
+        "No confirmed payments in this period yet.",
+    "زمان باقی‌مانده":
+        "Time remaining",
+    "ظرفیت این لینک پرداخت تکمیل شده است.":
+        "This payment link has reached its maximum capacity.",
+    "مبلغ دقیق":
+        "Exact amount",
+    "مشاهده در اکسپلورر":
+        "View in explorer",
+    "نامحدود":
+        "Unlimited",
+    "کپی شد ✓":
+        "Copied ✓",
+    "۳۰ روزه":
+        "30 days",
+    "۷ روزه":
+        "7 days",
+    "• نرخ تبدیل: <b>{p0}%</b>":
+        "• Conversion rate: <b>{p0}%</b>",
+    "• پرداخت‌های موفق: <b>{p0}</b>":
+        "• Confirmed payments: <b>{p0}</b>",
+    "• کل سفارش‌ها: <b>{p0}</b>":
+        "• Total orders: <b>{p0}</b>",
+    "‹ تاریخچهٔ پرداختها":
+        "‹ Payment history",
+    "⌛ <b>پایان اشتراک VIP</b>\n\nمدت اشتراک شما در <b>{p0}</b> به پایان رسید. در هر زمان می‌توانید با تمدید، دوباره وارد شوید.":
+        "⌛ <b>VIP subscription ended</b>\n\nYour access to <b>{p0}</b> has expired. You can renew and rejoin anytime.",
+    "⏳ <b>یادآوری اشتراک VIP</b>\n\nاشتراک شما در <b>{p0}</b> حدود <b>{p1} روز</b> دیگر منقضی می‌شود.":
+        "⏳ <b>VIP renewal reminder</b>\n\nYour access to <b>{p0}</b> expires in about <b>{p1} day(s)</b>.",
+    "⏳ تعداد درخواستها زیاد است؛ کمی بعد تلاش کنید.":
+        "⏳ Too many requests; please try again shortly.",
+    "⏳ تغییر نام هر ۱۴ روز یک بار ممکن است. تاریخ آزادسازی: {p0}":
+        "⏳ Name can be changed once every 14 days. Available on: {p0}",
+    "⏸ لینک غیرفعال شد.":
+        "⏸ Link disabled.",
+    "♾ حذف سقف ظرفیت":
+        "♾ Remove capacity limit",
+    "♾ دائمی":
+        "♾ Lifetime",
+    "♾ سقف ظرفیت حذف شد.":
+        "♾ Capacity limit removed.",
+    ("⚙️ <b>تنظیمات پیشرفتهٔ لینک</b>\n\n<b>آدرس بازگشت پس از پرداخت:</b> {p0}\n"
+     "<b>ظرفیت فروش (تعداد مجاز):</b> {p1}\n\n"
+     "<blockquote>با تنظیم آدرس بازگشت (HTTPS)، مشتری پس از تأیید پرداخت در صفحهٔ وب یا مینی‌اپ می‌تواند "
+     "مستقیم به سایت شما برگردد. با تنظیم ظرفیت، پس از تکمیل فروش دیگر سفارش جدیدی ثبت نمی‌شود.</blockquote>"):
+        ("⚙️ <b>Advanced link settings</b>\n\n<b>Return URL:</b> {p0}\n"
+         "<b>Max uses (capacity):</b> {p1}\n\n"
+         "<blockquote>With an HTTPS Return URL, buyers can jump straight back to your site after confirmation. "
+         "With a capacity limit, new orders stop once sold out.</blockquote>"),
+    "⚙️ تنظیمات پیشرفتهٔ لینک":
+        "⚙️ Advanced link settings",
+    "⚙️ ظرفیت و بازگشت":
+        "⚙️ Capacity & Return",
+    "⚠️ آیا از حذف اتصال کانال VIP این لینک مطمئن هستید؟":
+        "⚠️ Are you sure you want to disconnect the VIP channel from this link?",
+    "⚠️ آیا از حذف وب‌هوک این لینک مطمئن هستید؟":
+        "⚠️ Are you sure you want to remove the webhook from this link?",
+    "⚠️ آیا از لغو دائمی این کلید API مطمئن هستید؟ سایت‌هایی که از این کلید استفاده می‌کنند قطع می‌شوند.":
+        "⚠️ Are you sure you want to permanently revoke this API key? Integrations using it will stop working.",
+    "⚠️ هنوز در کانال عضو نشده‌اید؛ لطفاً ابتدا عضو شوید و دوباره بزنید.":
+        "⚠️ You have not joined the channel yet; please join first and try again.",
+    "⛔️ فقط مدیر یا مالک کانال/گروه می‌تواند آن را به لینک پرداخت متصل کند.":
+        "⛔️ Only an administrator or owner of the channel or group can attach it to a payment link.",
+    "✅ آدرس بازگشت ذخیره شد: <code>{p0}</code>":
+        "✅ Return URL saved: <code>{p0}</code>",
+    "✅ سقف ظرفیت لینک روی <b>{p0}</b> پرداخت تنظیم شد.":
+        "✅ Link capacity set to <b>{p0}</b> payments.",
+    "✅ عضویت شما تأیید شد.":
+        "✅ Membership verified.",
+    "✅ قوانین پذیرفته شد.":
+        "✅ Terms accepted.",
+    "✅ لینک فعال شد.":
+        "✅ Link enabled.",
+    "✅ مدت اشتراک VIP به‌روزرسانی شد.":
+        "✅ VIP duration updated.",
+    "✅ پرداخت شما روی بلاکچین تأیید شد!":
+        "✅ Your payment is confirmed on-chain!",
+    "❌ آدرس نامعتبر است: {p0}\nآدرس باید با <code>https://</code> شروع شود.":
+        "❌ Invalid URL: {p0}\nURL must start with <code>https://</code>.",
+    "❌ ربات دسترسی ساخت لینک دعوت (Invite Users) را در این کانال/گروه ندارد.":
+        "❌ The bot does not have the Invite Users permission in this channel or group.",
+    "❌ یک عدد صحیح بین ۱ تا ۱٬۰۰۰٬۰۰۰ بفرستید یا /cancel.":
+        "❌ Send a whole number between 1 and 1,000,000, or /cancel.",
+    "⭐ به عنوان کیف پول پیش‌فرض تنظیم شد.":
+        "⭐ Set as default wallet.",
+    "🎟 <b>دسترسی VIP آماده است ({p1} روزه):</b> لینک دعوت یک‌بارمصرف شما برای <b>{p0}</b> ساخته شد.":
+        "🎟 <b>VIP access ready ({p1} days):</b> Your one-time invite link for <b>{p0}</b> is ready.",
+    ("🎟 <b>کانال یا گروه VIP (دعوت خودکار پس از پرداخت)</b>\n\n<b>کانال متصل:</b> {p0}\n<b>مدت اشتراک:</b> {p1}\n\n"
+     "<blockquote>اگر کانال یا گروه خصوصی خود را به این لینک متصل کنید، ربات پس از تأیید پرداخت روی بلاکچین "
+     "به‌طور خودکار یک <b>لینک دعوت یک‌بارمصرف</b> برای پرداخت‌کننده می‌سازد و در رسیدش می‌فرستد.</blockquote>"):
+        ("🎟 <b>VIP channel or group (auto-invite after payment)</b>\n\n<b>Connected chat:</b> {p0}\n<b>Duration:</b> {p1}\n\n"
+         "<blockquote>Attach your private channel or group and the bot will automatically generate a <b>one-time invite "
+         "link</b> on payment confirmation.</blockquote>"),
+    "🎟 مدیریت VIP و مدت اشتراک":
+        "🎟 Manage VIP & duration",
+    "🎫 تنظیم سقف ظرفیت":
+        "🎫 Set capacity limit",
+    "🎫 حداکثر تعداد پرداخت موفق مجاز برای این لینک را بفرستید (مثلاً <code>50</code>) یا /cancel.":
+        "🎫 Send the maximum number of confirmed payments allowed for this link (e.g. <code>50</code>) or /cancel.",
+    "💎 صفحهٔ پرداخت (مینی‌اپ)":
+        "💎 Payment Page (Mini App)",
+    "💎 پیش‌نمایش صفحهٔ پرداخت (مینی‌اپ)":
+        "💎 Preview Checkout (Mini App)",
+    "📊 <b>آمار فروش ({p0} روز گذشته)</b>":
+        "📊 <b>Sales Analytics (last {p0} days)</b>",
+    "📊 آمار فروش":
+        "📊 Analytics",
+    "🔄 تمدید اشتراک":
+        "🔄 Renew subscription",
+    "🔄 تمدید و ورود مجدد":
+        "🔄 Renew & rejoin",
+    "🔄 وضعیت: {p0}":
+        "🔄 Status: {p0}",
+    "🔗 آدرس HTTPS بازگشت پس از پرداخت را بفرستید (مثلاً <code>https://shop.example.com/thanks</code>) یا /cancel.":
+        "🔗 Send the HTTPS return URL after payment (e.g. <code>https://shop.example.com/thanks</code>) or /cancel.",
+    "🔗 تنظیم آدرس بازگشت":
+        "🔗 Set return URL",
+    "🗑 آدرس بازگشت حذف شد.":
+        "🗑 Return URL removed.",
+    "🗑 بله، لغو شود":
+        "🗑 Yes, revoke",
+    "🗑 حذف آدرس بازگشت":
+        "🗑 Remove return URL",
+    "🗑 لینک حذف شد.":
+        "🗑 Link deleted.",
+    "🗓 ۳۰ روز":
+        "🗓 30 days",
+    "🗓 ۹۰ روز":
+        "🗓 90 days",
 }

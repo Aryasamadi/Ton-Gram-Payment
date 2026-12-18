@@ -108,6 +108,11 @@ class Notifier:
         # v1.5.0: one clear message per payment and side. A later outcome supersedes an earlier unsent one, and
         # only the CURRENT state is ever shown (no stale "pending" after "confirmed"). The reason of every
         # message is logged so the server log explains why the user got it.
+        if self.webhooks is not None:
+            try:
+                await self.webhooks.enqueue_for_intent(it)
+            except Exception:  # noqa: BLE001 - webhook enqueue must never block user receipts
+                log.exception("webhook enqueue failed for %s", it.tracking_code)
         if it.status not in FINAL_MESSAGE_STATUSES:
             log.info("notification skipped", extra={"ctx": {"intent": it.tracking_code, "user": n.user_id, "kind": n.kind,
                                                              "status": it.status, "why": "not an outcome"}})
@@ -123,11 +128,6 @@ class Notifier:
             if rate is not None:
                 await self.store.set_usd_rate(it.id, str(rate))
                 it = await self.store.get_intent(it.id) or it
-        if self.webhooks is not None:
-            try:
-                await self.webhooks.enqueue_for_intent(it)
-            except Exception:  # noqa: BLE001 - webhook enqueue must never block user receipts
-                log.exception("webhook enqueue failed for %s", it.tracking_code)
         body = T.payment_message(it, for_recipient=for_recipient, payer=payer)
         rows = []
         if not for_recipient and it.status in ("confirmed", "overpaid") and it.link_id is not None:
@@ -139,8 +139,15 @@ class Notifier:
                     invite_url = (inv or {}).get("invite_link") if isinstance(inv, dict) else None
                     if isinstance(invite_url, str) and invite_url.startswith("https://"):
                         title = link.vip_chat_title or "VIP"
-                        body += "\n\n" + tr("🎟 <b>دسترسی VIP آماده است:</b> لینک دعوت یک‌بارمصرف شما برای <b>{p0}</b> ساخته شد.",
-                                            p0=T.e(title))
+                        if link.vip_duration_days:
+                            expires_at = self.clock() + link.vip_duration_days * 86400
+                            await self.store.add_vip_membership(it.id, link.id, link.vip_chat_id, n.user_id, expires_at)
+                            body += "\n\n" + tr(
+                                "🎟 <b>دسترسی VIP آماده است ({p1} روزه):</b> لینک دعوت یک‌بارمصرف شما برای <b>{p0}</b> ساخته شد.",
+                                p0=T.e(title), p1=link.vip_duration_days)
+                        else:
+                            body += "\n\n" + tr("🎟 <b>دسترسی VIP آماده است:</b> لینک دعوت یک‌بارمصرف شما برای <b>{p0}</b> ساخته شد.",
+                                                p0=T.e(title))
                         rows.append([btn(tr("🎟 ورود به {p0}", p0=title[:24]), url=invite_url)])
                 except TelegramError as exc:
                     log.warning("VIP invite creation failed for %s: %s", it.tracking_code, exc.description)

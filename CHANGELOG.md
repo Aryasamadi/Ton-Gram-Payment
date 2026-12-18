@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1.0 — Telegram Mini App, Web Checkout, Merchant API, Timed VIP & Security Hardening
+- **Telegram Mini App & Web Checkout (`/p/{code}`, `/o/{tracking}`, `/checkout.js`):**
+  - Browser & native Telegram Mini App checkout (`telegram-web-app.js`) with automatic Telegram theme adaptation, haptic feedback, live countdown timer + progress bar, pure-Python SVG/PNG QR codes, copyable amount/address/memo with toast notifications, language-preserving live polling, `return_url` redirect after confirmation, and limited-seats capacity (`max_uses`).
+  - One-line embeddable modal script (`/checkout.js`) for any website (`<button data-tgp-link="CODE">Pay</button>`).
+- **Merchant REST API & HMAC Webhooks (`/api/v1/*`):**
+  - Per-merchant API keys (`tgp_live_…`) managed in Telegram with 2-step revoke confirmation, SSRF-safe HTTPS outgoing webhooks signed with `X-TGP-Signature` (HMAC-SHA256), durable retry queue, decoupled from Telegram notification delivery, and automatic retention cleanup in `tongrampayment_purge_operational`.
+- **VIP Channel Paywall & Timed Subscriptions:**
+  - Auto-generated one-time invite links on confirmed payments, optional subscription durations (Lifetime / 30d / 90d) with 3-day renewal reminders and automatic expiry removal in `Worker`.
+  - Security hardening: verifies both caller admin/owner status and bot `can_invite_users` permission before attaching any VIP chat.
+- **TronGrid Automatic Fallback & Binance Price Fallback:**
+  - `TronGrid` uses the configured user/admin API key by default and transparently falls back to the system/public TronGrid endpoint on errors or rate limits.
+  - `PriceService` adds Binance public ticker as a third fallback source.
+- **UX, Popups, Analytics & Performance:**
+  - Full Telegram Toast & Modal Alert coverage across bot actions (fixed 2.5s watchdog silent drop), 2-step confirmations for API/webhook/VIP removal, 7/30-day Merchant Analytics in profile, Prometheus `/metrics`, PostgreSQL composite indexes (`0016`), and complete 4-language (`fa`, `en`, `ru`, `ar`) translations.
+  - Migrations: `0016_perf_indexes.sql`, `0017_gateway_paywall.sql`, `0018_enhancements.sql`.
+
 ## 2.0.0 — E: بازبینی نصب، بهروزرسانی و مستندات
 - `update.sh`: شکست `git pull` (تغییر محلی، تاریخچهٔ جداشده، قطع شبکه) قبلاً پنهان میشد و همان نسخهٔ قدیمی دوباره ساخته میشد و
   «موفق» گزارش میشد؛ حالا بهروزرسانی با پیام روشن متوقف میشود.

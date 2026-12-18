@@ -9,7 +9,8 @@ from typing import Any
 from ..ton.models import ChainTx
 from ..payments.verifier import Verdict
 from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
-                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, Wallet, WebhookDelivery)
+                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
+                     WebhookDelivery)
 
 
 class DuplicateError(Exception):
@@ -451,7 +452,31 @@ class Store(ABC):
         raise NotImplementedError
 
     async def set_link_vip(self, link_id: int, owner_user_id: int, chat_id: int | None,
-                           title: str | None) -> bool:
+                           title: str | None, duration_days: int | None = None) -> bool:
+        raise NotImplementedError
+
+    async def set_link_options(self, link_id: int, owner_user_id: int, *, return_url: str | None = None,
+                               max_uses: int | None = None, update_return_url: bool = False,
+                               update_max_uses: bool = False) -> bool:
+        raise NotImplementedError
+
+    async def add_vip_membership(self, intent_id: str, link_id: int, chat_id: int, user_id: int,
+                                 expires_at: float) -> VipMembership | None:
+        raise NotImplementedError
+
+    async def due_vip_reminders(self, now: float, lead_seconds: float, limit: int = 50) -> list[VipMembership]:
+        raise NotImplementedError
+
+    async def mark_vip_reminded(self, membership_id: int) -> None:
+        raise NotImplementedError
+
+    async def due_vip_removals(self, now: float, limit: int = 50) -> list[VipMembership]:
+        raise NotImplementedError
+
+    async def mark_vip_removed(self, membership_id: int) -> None:
+        raise NotImplementedError
+
+    async def user_analytics(self, user_id: int, since: float) -> dict[str, Any]:
         raise NotImplementedError
 
     async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str) -> MerchantApiKey:

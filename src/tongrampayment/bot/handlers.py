@@ -309,6 +309,7 @@ class BotHandlers:
         set_lang(code)
         user.language = code
         if parts[1] == "chg" and user.terms_accepted_at:
+            await self.notice(cid, tr("✅ زبان ربات تغییر کرد."), alert=False)
             await self.show(cid, mid, tr("✅ زبان ربات تغییر کرد."), kb(*home_rows()))
             return
         state, st = await self.store.get_user_state(user.telegram_id)
@@ -375,6 +376,7 @@ class BotHandlers:
         resume = data.get("resume") or await self._pending(user)
         if not await self.channel_ok(user, cid, mid, resume):
             return
+        await self.notice(cid, tr("✅ قوانین پذیرفته شد."), alert=False)
         if resume and LINK_RE.match(resume):
             await self.show(cid, mid, tr("✅ قوانین پذیرفته شد. ادامهٔ پرداخت…"))
             await self.open_link(user, cid, resume)
@@ -434,6 +436,10 @@ class BotHandlers:
             await self.link_webhook_save(user, cid, text, int(data["link_id"]))
         elif state == "await_link_vip":
             await self.link_vip_save(user, cid, text, int(data["link_id"]))
+        elif state == "await_link_return_url":
+            await self.link_return_url_save(user, cid, text, int(data["link_id"]))
+        elif state == "await_link_max_uses":
+            await self.link_max_uses_save(user, cid, text, int(data["link_id"]))
         else:
             await self.home(user, cid, None)
 
@@ -589,7 +595,7 @@ class BotHandlers:
             text += T.assets_text(rows, rates)
         await self.show(cid, mid, text, kb(
             [btn(tr("🔄 بهروزرسانی"), "u:me"), btn(tr("✍️ تغییر نام"), "u:name")],
-            [btn(tr("🔑 کلید API فروشگاه"), "api:menu")],
+            [btn(tr("📊 آمار فروش"), "u:stats:30"), btn(tr("🔑 کلید API فروشگاه"), "api:menu")],
             back(),
         ))
 
@@ -812,10 +818,12 @@ class BotHandlers:
         rows = [
             top_row,
             [btn(tr("✏️ ویرایش مبلغ"), f"l:ed:{x.id}"), btn(tr("🌐 وب‌هوک سایت"), f"l:wh:{x.id}")],
-            [btn(tr("🎟 کانال VIP"), f"l:vip:{x.id}"), toggle],
-            [btn(tr("🗑 حذف لینک"), f"l:del:{x.id}")],
-            back("l:list"),
+            [btn(tr("🎟 کانال VIP"), f"l:vip:{x.id}"), btn(tr("⚙️ ظرفیت و بازگشت"), f"l:opt:{x.id}")],
+            [toggle, btn(tr("🗑 حذف لینک"), f"l:del:{x.id}")],
         ]
+        if web_url and web_url.startswith("https://"):
+            rows.insert(1, [btn(tr("💎 پیش‌نمایش صفحهٔ پرداخت (مینی‌اپ)"), web_app=web_url)])
+        rows.append(back("l:list"))
         await self.show(cid, mid, T.link_view(x, url, paid, web_url=web_url), kb(*rows))
 
     async def send_link_qr(self, user: User, cid: int, link_id: int) -> None:
@@ -841,7 +849,7 @@ class BotHandlers:
                   "امضاشده با HMAC-SHA256 (هدر <code>X-TGP-Signature</code>) به سرور شما ارسال می‌شود.</blockquote>", p0=cur)
         rows = [[btn(tr("✏️ تنظیم آدرس وب‌هوک"), f"l:whs:{x.id}")]]
         if x.webhook_url:
-            rows.append([btn(tr("🧪 ارسال تست"), f"l:wht:{x.id}"), btn(tr("🗑 حذف وب‌هوک"), f"l:whd:{x.id}")])
+            rows.append([btn(tr("🧪 ارسال تست"), f"l:wht:{x.id}"), btn(tr("🗑 حذف وب‌هوک"), f"l:whdc:{x.id}")])
         rows.append(back(f"l:v:{x.id}"))
         await self.show(cid, mid, text, kb(*rows))
 
@@ -887,13 +895,21 @@ class BotHandlers:
             await self.notice(cid, tr("لینک یافت نشد."))
             return
         cur = T.e(x.vip_chat_title or str(x.vip_chat_id)) if x.vip_chat_id is not None else tr("متصل نیست")
-        text = tr("🎟 <b>کانال یا گروه VIP (دعوت خودکار پس از پرداخت)</b>\n\n<b>وضعیت فعلی:</b> {p0}\n\n"
+        dur_lbl = (tr("{p0} روزه (حذف خودکار پس از انقضا)", p0=x.vip_duration_days)
+                   if x.vip_duration_days else tr("دائمی"))
+        text = tr("🎟 <b>کانال یا گروه VIP (دعوت خودکار پس از پرداخت)</b>\n\n"
+                  "<b>کانال متصل:</b> {p0}\n<b>مدت اشتراک:</b> {p1}\n\n"
                   "<blockquote>اگر کانال یا گروه خصوصی خود را به این لینک متصل کنید، ربات پس از تأیید پرداخت روی بلاکچین "
                   "به‌طور خودکار یک <b>لینک دعوت یک‌بارمصرف</b> برای پرداخت‌کننده می‌سازد و در رسیدش می‌فرستد.</blockquote>",
-                  p0=cur)
+                  p0=cur, p1=dur_lbl)
         rows = [[btn(tr("➕ اتصال کانال/گروه VIP"), f"l:vips:{x.id}")]]
         if x.vip_chat_id is not None:
-            rows.append([btn(tr("🗑 حذف اتصال VIP"), f"l:vipd:{x.id}")])
+            rows.append([
+                btn(("✓ " if not x.vip_duration_days else "") + tr("♾ دائمی"), f"l:vipdur:{x.id}:0"),
+                btn(("✓ " if x.vip_duration_days == 30 else "") + tr("🗓 ۳۰ روز"), f"l:vipdur:{x.id}:30"),
+                btn(("✓ " if x.vip_duration_days == 90 else "") + tr("🗓 ۹۰ روز"), f"l:vipdur:{x.id}:90"),
+            ])
+            rows.append([btn(tr("🗑 حذف اتصال VIP"), f"l:vipdc:{x.id}")])
         rows.append(back(f"l:v:{x.id}"))
         await self.show(cid, mid, text, kb(*rows))
 
@@ -916,23 +932,125 @@ class BotHandlers:
         try:
             info = await self.api.get_chat(chat)
             me = await self.api.get_me()
-            member = await self.api.get_chat_member(chat, int(me["id"]))
+            bot_member = await self.api.get_chat_member(chat, int(me["id"]))
+            user_member = await self.api.get_chat_member(chat, user.telegram_id)
         except (TelegramError, KeyError, TypeError, ValueError) as exc:
             await self.send(cid, tr("❌ دسترسی به کانال/گروه ممکن نشد: {p0}\nابتدا ربات را با دسترسی ساخت لینک دعوت ادمین کنید.",
                                     p0=T.e(getattr(exc, "description", exc))),
                             kb(back(f"l:vip:{x.id}", tr("✖️ انصراف"))))
             return
-        if (member or {}).get("status") not in ("administrator", "creator"):
+        bot_status = (bot_member or {}).get("status")
+        if bot_status not in ("administrator", "creator"):
             await self.send(cid, tr("❌ ربات در این کانال/گروه ادمین نیست؛ ابتدا آن را ادمین کنید."),
+                            kb(back(f"l:vip:{x.id}", tr("✖️ انصراف"))))
+            return
+        if bot_status == "administrator" and not (bot_member or {}).get("can_invite_users", True):
+            await self.send(cid, tr("❌ ربات دسترسی ساخت لینک دعوت (Invite Users) را در این کانال/گروه ندارد."),
+                            kb(back(f"l:vip:{x.id}", tr("✖️ انصراف"))))
+            return
+        if (user_member or {}).get("status") not in ("administrator", "creator"):
+            await self.send(cid, tr("⛔️ فقط مدیر یا مالک کانال/گروه می‌تواند آن را به لینک پرداخت متصل کند."),
                             kb(back(f"l:vip:{x.id}", tr("✖️ انصراف"))))
             return
         chat_id = int((info or {}).get("id") or (chat if isinstance(chat, int) else 0))
         title = str((info or {}).get("title") or chat)
-        await self.store.set_link_vip(x.id, user.telegram_id, chat_id, title)
+        await self.store.set_link_vip(x.id, user.telegram_id, chat_id, title, duration_days=x.vip_duration_days)
         await self.store.set_user_state(user.telegram_id, None)
         await self.store.audit(user.telegram_id, "link.vip_set", "link", str(x.id), {"chat_id": chat_id})
         await self.send(cid, tr("✅ کانال/گروه VIP متصل شد: <b>{p0}</b>", p0=T.e(title)),
-                        kb([btn(tr("🔗 مدیریت این لینک"), f"l:v:{x.id}")]))
+                        kb([btn(tr("🎟 مدیریت VIP و مدت اشتراک"), f"l:vip:{x.id}")], back(f"l:v:{x.id}")))
+
+    async def link_options_menu(self, user: User, cid: int, mid: int | None, link_id: int) -> None:
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
+            await self.notice(cid, tr("لینک یافت نشد."))
+            return
+        paid = await self.store.count_link_paid(x.id)
+        ret = f"<code>{T.e(x.return_url)}</code>" if x.return_url else tr("تنظیم نشده")
+        cap = tr("{p0} از {p1}", p0=paid, p1=x.max_uses) if x.max_uses else tr("نامحدود")
+        text = tr("⚙️ <b>تنظیمات پیشرفتهٔ لینک</b>\n\n"
+                  "<b>آدرس بازگشت پس از پرداخت:</b> {p0}\n"
+                  "<b>ظرفیت فروش (تعداد مجاز):</b> {p1}\n\n"
+                  "<blockquote>با تنظیم آدرس بازگشت (HTTPS)، مشتری پس از تأیید پرداخت در صفحهٔ وب یا مینی‌اپ می‌تواند "
+                  "مستقیم به سایت شما برگردد. با تنظیم ظرفیت، پس از تکمیل فروش دیگر سفارش جدیدی ثبت نمی‌شود.</blockquote>",
+                  p0=ret, p1=cap)
+        rows = [
+            [btn(tr("🔗 تنظیم آدرس بازگشت"), f"l:rets:{x.id}"), btn(tr("🎫 تنظیم سقف ظرفیت"), f"l:caps:{x.id}")],
+        ]
+        clr = []
+        if x.return_url:
+            clr.append(btn(tr("🗑 حذف آدرس بازگشت"), f"l:retd:{x.id}"))
+        if x.max_uses:
+            clr.append(btn(tr("♾ حذف سقف ظرفیت"), f"l:capd:{x.id}"))
+        if clr:
+            rows.append(clr)
+        rows.append(back(f"l:v:{x.id}"))
+        await self.show(cid, mid, text, kb(*rows))
+
+    async def link_return_url_save(self, user: User, cid: int, text: str, link_id: int) -> None:
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
+            await self.store.set_user_state(user.telegram_id, None)
+            await self.send(cid, tr("لینک یافت نشد."))
+            return
+        try:
+            url = validate_webhook_url(text)
+        except WebhookUrlError as exc:
+            await self.send(cid, tr("❌ آدرس نامعتبر است: {p0}\nآدرس باید با <code>https://</code> شروع شود.",
+                                    p0=T.e(exc)), kb(back(f"l:opt:{x.id}", tr("✖️ انصراف"))))
+            return
+        await self.store.set_link_options(x.id, user.telegram_id, return_url=url, update_return_url=True)
+        await self.store.set_user_state(user.telegram_id, None)
+        await self.store.audit(user.telegram_id, "link.return_url_set", "link", str(x.id), {"url": url})
+        await self.send(cid, tr("✅ آدرس بازگشت ذخیره شد: <code>{p0}</code>", p0=T.e(url)),
+                        kb([btn(tr("⚙️ تنظیمات پیشرفتهٔ لینک"), f"l:opt:{x.id}")]))
+
+    async def link_max_uses_save(self, user: User, cid: int, text: str, link_id: int) -> None:
+        x = await self.store.get_link(link_id)
+        if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
+            await self.store.set_user_state(user.telegram_id, None)
+            await self.send(cid, tr("لینک یافت نشد."))
+            return
+        raw = text.strip()
+        if not raw.isdigit() or not 1 <= int(raw) <= 1_000_000:
+            await self.send(cid, tr("❌ یک عدد صحیح بین ۱ تا ۱٬۰۰۰٬۰۰۰ بفرستید یا /cancel."),
+                            kb(back(f"l:opt:{x.id}", tr("✖️ انصراف"))))
+            return
+        cap = int(raw)
+        await self.store.set_link_options(x.id, user.telegram_id, max_uses=cap, update_max_uses=True)
+        await self.store.set_user_state(user.telegram_id, None)
+        await self.store.audit(user.telegram_id, "link.max_uses_set", "link", str(x.id), {"max_uses": cap})
+        await self.send(cid, tr("✅ سقف ظرفیت لینک روی <b>{p0}</b> پرداخت تنظیم شد.", p0=cap),
+                        kb([btn(tr("⚙️ تنظیمات پیشرفتهٔ لینک"), f"l:opt:{x.id}")]))
+
+    async def analytics(self, user: User, cid: int, mid: int | None, days: int = 30) -> None:
+        days = 7 if days == 7 else 30
+        since = self.clock() - days * 86400
+        st = await self.store.user_analytics(user.telegram_id, since)
+        total = int(st.get("total_orders") or 0)
+        paid = int(st.get("paid_orders") or 0)
+        rate = (paid / total * 100.0) if total else 0.0
+        lines = [
+            tr("📊 <b>آمار فروش ({p0} روز گذشته)</b>", p0=days),
+            "",
+            tr("• کل سفارش‌ها: <b>{p0}</b>", p0=total),
+            tr("• پرداخت‌های موفق: <b>{p0}</b>", p0=paid),
+            tr("• نرخ تبدیل: <b>{p0}%</b>", p0=f"{rate:.1f}"),
+        ]
+        by_asset = st.get("by_asset") or {}
+        if by_asset:
+            lines.append("")
+            lines.append(tr("<b>💰 مجموع دریافتی به تفکیک ارز:</b>"))
+            for code, units in sorted(by_asset.items()):
+                lines.append(f"• <b>{T.e(format_amount(int(units), code, symbol=True))}</b>")
+        else:
+            lines.append("\n" + tr("در این بازه هنوز پرداخت موفقی ثبت نشده است."))
+        rows = [
+            [btn(("✓ " if days == 7 else "") + tr("۷ روزه"), "u:stats:7"),
+             btn(("✓ " if days == 30 else "") + tr("۳۰ روزه"), "u:stats:30")],
+            back("u:me", tr("‹ پروفایل من")),
+        ]
+        await self.show(cid, mid, "\n".join(lines), kb(*rows))
 
     async def api_keys_menu(self, user: User, cid: int, mid: int | None) -> None:
         keys = await self.store.list_api_keys(user.telegram_id)
@@ -943,7 +1061,7 @@ class BotHandlers:
         if keys:
             for k in keys:
                 lines.append(f"• <code>{T.e(k.key_hint)}</code> · {T.day(k.created_at)}")
-                rows.append([btn(tr("🗑 لغو {p0}", p0=k.key_hint), f"api:rev:{k.id}")])
+                rows.append([btn(tr("🗑 لغو {p0}", p0=k.key_hint), f"api:revc:{k.id}")])
         else:
             lines.append(tr("هنوز کلید API نساخته‌اید."))
         lines.append("\n" + tr("<blockquote>با این کلید می‌توانید از سایت، وردپرس یا ربات دیگر لینک و سفارش پرداخت بسازید "
@@ -990,6 +1108,12 @@ class BotHandlers:
         if await self.store.set_link_status(x.id, user.telegram_id, status):
             action = {"active": "link.enable", "disabled": "link.disable", "deleted": "link.delete"}[status]
             await self.store.audit(user.telegram_id, action, "link", str(x.id))
+            if status == "active":
+                await self.notice(cid, tr("✅ لینک فعال شد."), alert=False)
+            elif status == "disabled":
+                await self.notice(cid, tr("⏸ لینک غیرفعال شد."), alert=False)
+            elif status == "deleted":
+                await self.notice(cid, tr("🗑 لینک حذف شد."), alert=False)
         if status == "deleted":
             await self.show(cid, mid, tr("🗑 لینک حذف شد. تاریخچهٔ پرداخت‌های آن حفظ شده است."),
                             kb([btn(tr("🔗 لینک‌های پرداخت"), "l:list")]))
@@ -1215,12 +1339,17 @@ class BotHandlers:
             return
         await self.store.set_widget_message(it.id, cid, int(msg["message_id"]))
 
+    def _web_pay_btn(self, web_u: str) -> dict[str, Any]:
+        if web_u.startswith("https://"):
+            return btn(tr("💎 صفحهٔ پرداخت (مینی‌اپ)"), web_app=web_u)
+        return btn(tr("🌐 صفحهٔ پرداخت وب"), url=web_u)
+
     def checkout_markup(self, it: Intent) -> dict[str, Any]:
         web_u = self.web_order_url(it.tracking_code)
         if is_tron_asset(it.asset):
             rows = [[btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}"), btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")]]
             if web_u and it.asset != "USDT_TRON":
-                rows.append([btn(tr("🌐 صفحهٔ پرداخت وب"), url=web_u)])
+                rows.append([self._web_pay_btn(web_u)])
             return kb(*rows)
         addr = T.friendly(it.recipient_address_raw)
         if it.asset != "TON":
@@ -1231,7 +1360,7 @@ class BotHandlers:
                 [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")],
             ]
             if web_u:
-                rows.append([btn(tr("🌐 صفحهٔ پرداخت وب"), url=web_u)])
+                rows.append([self._web_pay_btn(web_u)])
             return kb(*rows)
         rows = [
             [btn(tr("💎 پرداخت با Money تلگرام"), url=self.money_link(addr, it.amount_nano))],
@@ -1239,7 +1368,7 @@ class BotHandlers:
             [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")],
         ]
         if web_u:
-            rows.append([btn(tr("🌐 صفحهٔ پرداخت وب"), url=web_u)])
+            rows.append([self._web_pay_btn(web_u)])
         return kb(*rows)
 
     async def send_order_qr(self, user: User, cid: int, code: str) -> None:
@@ -1306,6 +1435,7 @@ class BotHandlers:
         await self.show(cid, mid, T.receipt(it, for_recipient=user.telegram_id == it.recipient_user_id,
                                             explorer_tx_url=T.explorer_for(it, self.s), payer=payer),
                         kb(*rows))
+        await self.notice(cid, tr("🔄 وضعیت: {p0}", p0=status_text(it.status)), alert=False)
 
     async def payments(self, user: User, cid: int, mid: int | None, page: int = 0, query: str | None = None) -> None:
         """History (6 per page). With ``query``: only the user's payments matching it (tracking code, the other
@@ -1501,10 +1631,9 @@ class BotHandlers:
         token = _CALLBACK.set(ctx)
 
         async def _watchdog() -> None:
-            # v1.8.1: never leave the button spinner hanging behind a slow database/provider call.
-            # Telegram accepts one answer per callback; a late toast is sacrificed, the screen still
-            # updates when the body finishes.
-            await asyncio.sleep(2.5)
+            # Never leave the button spinner hanging behind a slow database/provider call.
+            # Give slow actions (webhook test, QR upload) up to 4.5s before releasing the spinner.
+            await asyncio.sleep(4.5)
             if not ctx["answered"]:
                 ctx["answered"] = True
                 await self.api.answer_callback(q["id"], None, False)
@@ -1521,17 +1650,22 @@ class BotHandlers:
 
     async def notice(self, cid: int, text: str, alert: bool = True) -> None:
         """Short notice, warning or error. From a button: a popup (alert) or a toast at the top of the chat,
-        so no extra message piles up. From a typed message or command: one chat message."""
+        so no extra message piles up. If the watchdog already answered a slow callback, deliver alerts as a
+        chat message so important feedback is never silently lost."""
         ctx = _CALLBACK.get()
         if ctx is not None:
-            ctx["text"], ctx["alert"] = text[:200], alert
-            return
+            if not ctx["answered"]:
+                ctx["text"], ctx["alert"] = text[:200], alert
+                return
+            if not alert:
+                return
         await self.send(cid, text)
 
     async def _callback_body(self, user: User, data: str, msg: dict[str, Any], cid: int, mid: int | None) -> None:
         if (msg.get("chat") or {}).get("type") not in (None, "private"):
             return
         if user.status == "blocked" and not (self.admin and self.admin.is_admin(user.telegram_id)):
+            await self.notice(cid, tr("⛔️ حساب شما مسدود است."), alert=True)
             return
         if data.startswith("ad:") and self.admin:
             ctx = _CALLBACK.get()
@@ -1551,6 +1685,7 @@ class BotHandlers:
             return
         if data == "t:no":
             await self.store.audit(user.telegram_id, "user.terms_rejected", "user", str(user.telegram_id))
+            await self.notice(cid, tr("برای استفاده از ربات باید قوانین را بپذیرید."), alert=True)
             await self.show(cid, mid, T.TERMS_REJECTED(), kb([btn(tr("📜 مرور دوبارهٔ قوانین"), "t:show")]))
             return
         if data == "t:show":
@@ -1559,7 +1694,9 @@ class BotHandlers:
         if data == "c:chk":
             _, st = await self.store.get_user_state(user.telegram_id)
             if not await self.gate(user, cid, mid):
+                await self.notice(cid, tr("⚠️ هنوز در کانال عضو نشده‌اید؛ لطفاً ابتدا عضو شوید و دوباره بزنید."), alert=True)
                 return
+            await self.notice(cid, tr("✅ عضویت شما تأیید شد."), alert=False)
             resume = st.get("resume") or await self._pending(user)
             await self.store.set_user_state(user.telegram_id, None)
             if resume and LINK_RE.match(resume):
@@ -1588,8 +1725,12 @@ class BotHandlers:
             await self.home(user, cid, mid)
         elif data == "u:me":
             await self.profile(user, cid, mid)
+        elif parts[:2] == ["u", "stats"]:
+            await self.analytics(user, cid, mid, int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 30)
         elif data == "u:name" and self.name_locked_until(user) is not None:
-            await self.show(cid, mid, T.NAME_LOCKED(self.name_locked_until(user) or 0), kb(back("u:me", tr("‹ پروفایل من"))))
+            until = self.name_locked_until(user) or 0
+            await self.notice(cid, tr("⏳ تغییر نام هر ۱۴ روز یک بار ممکن است. تاریخ آزادسازی: {p0}", p0=T.day(until)), alert=True)
+            await self.show(cid, mid, T.NAME_LOCKED(until), kb(back("u:me", tr("‹ پروفایل من"))))
         elif data == "u:name":
             await self.store.set_user_state(uid, "await_display_name", {}, ttl=900)
             await self.show(cid, mid, tr("✍️ نام فعلی: <b>{p0}</b>\nنام جدید را بفرستید یا /cancel.", p0=T.e(user.display_name)))
@@ -1614,6 +1755,7 @@ class BotHandlers:
             await self.check_micropay(user, cid, mid, parts[2])
         elif parts[:2] == ["w", "def"]:
             await self.store.set_default_wallet(uid, int(parts[2]))
+            await self.notice(cid, tr("⭐ به عنوان کیف پول پیش‌فرض تنظیم شد."), alert=False)
             await self.wallet_view(user, cid, mid, int(parts[2]))
         elif parts[:2] == ["w", "del"]:
             await self.show(cid, mid, T.WALLET_DELETE_CONFIRM(),
@@ -1622,6 +1764,7 @@ class BotHandlers:
             ok = await self.store.remove_wallet(uid, int(parts[2]))
             if ok:
                 await self.store.audit(uid, "wallet.remove", "wallet", parts[2])
+            await self.notice(cid, tr("🗑 کیف پول حذف شد.") if ok else tr("کیف پول یافت نشد."), alert=not ok)
             await self.show(cid, mid, tr("🗑 کیف پول حذف شد.") if ok else tr("کیف پول یافت نشد."),
                             kb([btn(tr("👛 کیف پول‌های من"), "w:list")]))
         elif parts[:2] == ["l", "list"]:
@@ -1664,6 +1807,9 @@ class BotHandlers:
                             kb(back(f"l:wh:{parts[2]}", tr("✖️ انصراف"))))
         elif parts[:2] == ["l", "wht"]:
             await self.link_webhook_test(user, cid, mid, int(parts[2]))
+        elif parts[:2] == ["l", "whdc"]:
+            await self.show(cid, mid, tr("⚠️ آیا از حذف وب‌هوک این لینک مطمئن هستید؟"),
+                            kb([btn(tr("🗑 بله، حذف شود"), f"l:whd:{parts[2]}")], back(f"l:wh:{parts[2]}", tr("✖️ انصراف"))))
         elif parts[:2] == ["l", "whd"]:
             ok = await self.store.set_link_webhook(int(parts[2]), uid, None, None)
             if ok:
@@ -1677,16 +1823,51 @@ class BotHandlers:
             await self.show(cid, mid, tr("🎟 شناسهٔ کانال یا گروه خصوصی را بفرستید: <code>@channel</code> یا <code>-100…</code>\n"
                                          "<blockquote>ربات باید با دسترسی ساخت لینک دعوت در آن کانال/گروه ادمین باشد.</blockquote>"),
                             kb(back(f"l:vip:{parts[2]}", tr("✖️ انصراف"))))
+        elif parts[:2] == ["l", "vipdur"] and len(parts) == 4:
+            lid, dur_val = int(parts[2]), int(parts[3])
+            x = await self.store.get_link(lid)
+            if x is None or x.owner_user_id != uid or x.vip_chat_id is None:
+                await self.notice(cid, tr("لینک یافت نشد."))
+            else:
+                dur = dur_val if dur_val > 0 else None
+                await self.store.set_link_vip(lid, uid, x.vip_chat_id, x.vip_chat_title, duration_days=dur)
+                await self.notice(cid, tr("✅ مدت اشتراک VIP به‌روزرسانی شد."), alert=False)
+                await self.link_vip_menu(user, cid, mid, lid)
+        elif parts[:2] == ["l", "vipdc"]:
+            await self.show(cid, mid, tr("⚠️ آیا از حذف اتصال کانال VIP این لینک مطمئن هستید؟"),
+                            kb([btn(tr("🗑 بله، حذف شود"), f"l:vipd:{parts[2]}")], back(f"l:vip:{parts[2]}", tr("✖️ انصراف"))))
         elif parts[:2] == ["l", "vipd"]:
             ok = await self.store.set_link_vip(int(parts[2]), uid, None, None)
             if ok:
                 await self.store.audit(uid, "link.vip_remove", "link", parts[2])
             await self.notice(cid, tr("🗑 اتصال کانال VIP حذف شد.") if ok else tr("لینک یافت نشد."), alert=not ok)
             await self.link_vip_menu(user, cid, mid, int(parts[2]))
+        elif parts[:2] == ["l", "opt"]:
+            await self.link_options_menu(user, cid, mid, int(parts[2]))
+        elif parts[:2] == ["l", "rets"]:
+            await self.store.set_user_state(uid, "await_link_return_url", {"link_id": int(parts[2])}, ttl=900)
+            await self.show(cid, mid, tr("🔗 آدرس HTTPS بازگشت پس از پرداخت را بفرستید "
+                                         "(مثلاً <code>https://shop.example.com/thanks</code>) یا /cancel."),
+                            kb(back(f"l:opt:{parts[2]}", tr("✖️ انصراف"))))
+        elif parts[:2] == ["l", "retd"]:
+            ok = await self.store.set_link_options(int(parts[2]), uid, return_url=None, update_return_url=True)
+            await self.notice(cid, tr("🗑 آدرس بازگشت حذف شد.") if ok else tr("لینک یافت نشد."), alert=not ok)
+            await self.link_options_menu(user, cid, mid, int(parts[2]))
+        elif parts[:2] == ["l", "caps"]:
+            await self.store.set_user_state(uid, "await_link_max_uses", {"link_id": int(parts[2])}, ttl=900)
+            await self.show(cid, mid, tr("🎫 حداکثر تعداد پرداخت موفق مجاز برای این لینک را بفرستید (مثلاً <code>50</code>) یا /cancel."),
+                            kb(back(f"l:opt:{parts[2]}", tr("✖️ انصراف"))))
+        elif parts[:2] == ["l", "capd"]:
+            ok = await self.store.set_link_options(int(parts[2]), uid, max_uses=None, update_max_uses=True)
+            await self.notice(cid, tr("♾ سقف ظرفیت حذف شد.") if ok else tr("لینک یافت نشد."), alert=not ok)
+            await self.link_options_menu(user, cid, mid, int(parts[2]))
         elif data == "api:menu":
             await self.api_keys_menu(user, cid, mid)
         elif data == "api:new":
             await self.api_key_create(user, cid, mid)
+        elif parts[:2] == ["api", "revc"]:
+            await self.show(cid, mid, tr("⚠️ آیا از لغو دائمی این کلید API مطمئن هستید؟ سایت‌هایی که از این کلید استفاده می‌کنند قطع می‌شوند."),
+                            kb([btn(tr("🗑 بله، لغو شود"), f"api:rev:{parts[2]}")], back("api:menu", tr("✖️ انصراف"))))
         elif parts[:2] == ["api", "rev"]:
             await self.api_key_revoke(user, cid, mid, int(parts[2]))
         elif parts[:2] == ["pay", "go"]:

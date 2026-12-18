@@ -1,7 +1,7 @@
-"""Web Checkout (browser payment pages with QR & live status) and Merchant REST API (/api/v1/*).
+"""Web Checkout (browser + Telegram Mini App payment pages with QR & live status) and Merchant REST API (/api/v1/*).
 
 Mounted on the bot's HTTP server alongside ``/telegram/webhook`` so a single domain (Caddy) serves
-both Telegram updates and browser/merchant payments without extra containers or ports.
+Telegram updates, Mini App / browser checkout, embeddable ``/checkout.js``, and Merchant API without extra ports.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import secrets
 import time
 from decimal import Decimal
 from typing import Any
+from urllib.parse import quote_plus
 
 from aiohttp import web
 
@@ -37,11 +38,11 @@ API_KEY_PREFIX = "tgp_live_"
 
 _SEC_HEADERS = {
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-        "img-src data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'"
+        "default-src 'none'; style-src 'unsafe-inline'; "
+        "script-src 'unsafe-inline' https://telegram.org; "
+        "img-src data:; connect-src 'self'; form-action 'self'"
     ),
 }
 
@@ -59,8 +60,11 @@ def hash_api_key(token: str) -> str:
 
 
 def _client_ip(request: web.Request) -> str:
-    xff = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-    return xff or (request.remote or "unknown")
+    """Use the rightmost hop added by our local reverse proxy (Caddy/Nginx) to prevent XFF spoofing."""
+    xff = [p.strip() for p in request.headers.get("X-Forwarded-For", "").split(",") if p.strip()]
+    if xff:
+        return xff[-1]
+    return request.remote or "unknown"
 
 
 def _pick_lang(request: web.Request, fallback: str = "en") -> str:
@@ -79,40 +83,72 @@ def _page_shell(title: str, body: str, lang: str) -> str:
     direction = "rtl" if lang in RTL else "ltr"
     return (
         f'<!DOCTYPE html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
         f'<title>{html.escape(title)} — Ton Gram Payment</title>'
+        '<script src="https://telegram.org/js/telegram-web-app.js"></script>'
         '<style>'
-        ':root{--bg:#0b1120;--card:#111827;--bd:#1f2937;--tx:#f3f4f6;--mu:#9ca3af;--ac:#0098ea;--ok:#10b981;--wn:#f59e0b;--er:#ef4444}'
-        '@media(prefers-color-scheme:light){:root{--bg:#f3f4f6;--card:#ffffff;--bd:#e5e7eb;--tx:#111827;--mu:#6b7280}}'
-        '*{box-sizing:border-box}body{margin:0;padding:20px 14px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
+        ':root{--bg:var(--tg-theme-bg-color,#0b1120);--card:var(--tg-theme-secondary-bg-color,#111827);'
+        '--bd:rgba(148,163,184,.2);--tx:var(--tg-theme-text-color,#f3f4f6);--mu:var(--tg-theme-hint-color,#9ca3af);'
+        '--ac:var(--tg-theme-button-color,#0098ea);--actx:var(--tg-theme-button-text-color,#ffffff);'
+        '--ok:#10b981;--wn:#f59e0b;--er:#ef4444}'
+        '@media(prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#f3f4f6);'
+        '--card:var(--tg-theme-secondary-bg-color,#ffffff);--bd:rgba(15,23,42,.12);'
+        '--tx:var(--tg-theme-text-color,#111827);--mu:var(--tg-theme-hint-color,#6b7280)}}'
+        '*{box-sizing:border-box}body{margin:0;padding:18px 14px 32px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
         'background:var(--bg);color:var(--tx);display:flex;justify-content:center;min-height:100vh}'
-        '.wrap{width:100%;max-width:440px}.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;'
-        'padding:22px;box-shadow:0 12px 32px rgba(0,0,0,.18)}.brand{display:flex;justify-content:space-between;align-items:center;'
-        'margin-bottom:14px;font-size:.9rem;color:var(--mu)}.brand b{color:var(--tx)}.langs a{color:var(--mu);text-decoration:none;'
-        'margin:0 4px;font-size:.82rem}.langs a.on{color:var(--ac);font-weight:700}'
-        'h1{margin:0 0 8px;font-size:1.25rem}.sub{color:var(--mu);font-size:.9rem;margin:0 0 16px}'
-        '.amt{font-size:1.75rem;font-weight:800;letter-spacing:-.02em;margin:12px 0 4px}'
-        '.usd{color:var(--mu);font-size:.95rem;margin-bottom:14px}'
-        '.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.82rem;font-weight:600;'
-        'margin-bottom:12px;background:rgba(0,152,234,.14);color:var(--ac)}'
+        '.wrap{width:100%;max-width:440px}.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;'
+        'padding:22px;box-shadow:0 14px 36px rgba(0,0,0,.16)}.brand{display:flex;justify-content:space-between;align-items:center;'
+        'margin-bottom:14px;font-size:.88rem;color:var(--mu)}.brand b{color:var(--tx)}.langs a{color:var(--mu);text-decoration:none;'
+        'margin:0 4px;font-size:.8rem;padding:2px 5px;border-radius:6px}'
+        '.langs a.on{color:var(--ac);font-weight:700;background:rgba(0,152,234,.12)}'
+        'h1{margin:0 0 8px;font-size:1.25rem;line-height:1.3}.sub{color:var(--mu);font-size:.9rem;margin:0 0 16px;line-height:1.5}'
+        '.amt{font-size:1.85rem;font-weight:800;letter-spacing:-.02em;margin:10px 0 4px}'
+        '.usd{color:var(--mu);font-size:.92rem;margin-bottom:14px}'
+        '.pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}'
+        '.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:.82rem;font-weight:600;'
+        'background:rgba(0,152,234,.14);color:var(--ac)}'
         '.badge.ok{background:rgba(16,185,129,.16);color:var(--ok)}'
         '.badge.wn{background:rgba(245,158,11,.16);color:var(--wn)}'
         '.badge.er{background:rgba(239,68,68,.16);color:var(--er)}'
+        '.dot{width:8px;height:8px;border-radius:50%;background:currentColor;animation:pulse 1.6s infinite}'
+        '@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}'
+        '.timer{display:flex;justify-content:space-between;align-items:center;font-size:.82rem;color:var(--mu);margin:6px 0 8px}'
+        '.bar{height:5px;border-radius:999px;background:var(--bd);overflow:hidden;margin-bottom:14px}'
+        '.bar>i{display:block;height:100%;background:var(--ac);transition:width 1s linear}'
         '.qr{display:flex;justify-content:center;margin:14px 0}'
-        '.qr svg{border-radius:12px;background:#fff;padding:6px;max-width:220px;height:auto}'
-        '.row{margin:10px 0}.lbl{font-size:.8rem;color:var(--mu);margin-bottom:4px}'
+        '.qr svg{border-radius:14px;background:#fff;padding:8px;max-width:216px;height:auto;box-shadow:0 6px 18px rgba(0,0,0,.12)}'
+        '.row{margin:10px 0}.lbl{font-size:.78rem;color:var(--mu);margin-bottom:4px;font-weight:600}'
         '.box{display:flex;align-items:center;gap:8px;background:rgba(127,127,127,.08);border:1px solid var(--bd);'
-        'border-radius:10px;padding:9px 11px}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86rem;'
+        'border-radius:12px;padding:9px 11px}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;'
         'word-break:break-all;flex:1;direction:ltr;text-align:left}'
-        '.cp{border:0;background:var(--ac);color:#fff;border-radius:8px;padding:6px 10px;font-size:.8rem;cursor:pointer;font-weight:600}'
-        '.btn{display:block;width:100%;text-align:center;text-decoration:none;border:0;border-radius:12px;padding:12px 16px;'
-        'font-size:.96rem;font-weight:700;cursor:pointer;margin-top:10px;background:var(--ac);color:#fff}'
+        '.cp{border:0;background:var(--ac);color:var(--actx);border-radius:8px;padding:6px 11px;'
+        'font-size:.78rem;cursor:pointer;font-weight:600;transition:transform .1s}'
+        '.cp:active{transform:scale(.95)}'
+        '.btn{display:block;width:100%;text-align:center;text-decoration:none;border:0;border-radius:12px;padding:13px 16px;'
+        'font-size:.95rem;font-weight:700;cursor:pointer;margin-top:10px;background:var(--ac);color:var(--actx);transition:opacity .15s}'
+        '.btn:active{opacity:.88}.btn.ok{background:var(--ok);color:#fff}'
         '.btn.sec{background:transparent;border:1px solid var(--bd);color:var(--tx)}'
-        'input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:transparent;color:var(--tx);'
-        'font-size:1rem;margin-top:4px}.note{margin-top:14px;font-size:.82rem;color:var(--mu);line-height:1.5}'
-        '.err{color:var(--er);font-size:.9rem;margin:8px 0}.ft{text-align:center;color:var(--mu);font-size:.78rem;margin-top:14px}'
+        'input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:transparent;color:var(--tx);'
+        'font-size:1rem;margin-top:4px;outline:none}input:focus{border-color:var(--ac)}'
+        '.note{margin-top:14px;font-size:.8rem;color:var(--mu);line-height:1.55}'
+        '.err{color:var(--er);font-size:.88rem;margin:8px 0;padding:9px 11px;border-radius:10px;background:rgba(239,68,68,.12)}'
+        '.done-box{display:none;text-align:center;padding:14px;border-radius:14px;'
+        'background:rgba(16,185,129,.12);margin:12px 0;color:var(--ok);font-weight:700}'
+        '.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(80px);background:#111827;color:#fff;'
+        'padding:9px 16px;border-radius:999px;font-size:.84rem;font-weight:600;'
+        'opacity:0;transition:all .22s;pointer-events:none;z-index:99}'
+        '.toast.show{transform:translateX(-50%) translateY(0);opacity:1}'
+        '.ft{text-align:center;color:var(--mu);font-size:.76rem;margin-top:14px}'
         '</style></head><body><div class="wrap"><div class="card">'
-        f'{body}</div><div class="ft">Non-custodial on-chain verification · Ton Gram Payment</div></div></body></html>'
+        f'{body}</div><div class="ft">Non-custodial on-chain verification · Ton Gram Payment</div></div>'
+        '<div id="toast" class="toast"></div>'
+        '<script>'
+        '(function(){var tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();}})();'
+        'function haptic(k){var tg=window.Telegram&&window.Telegram.WebApp;if(!tg||!tg.HapticFeedback)return;'
+        'if(k=="ok")tg.HapticFeedback.notificationOccurred("success");else tg.HapticFeedback.impactOccurred("light");}'
+        'function showToast(m){var t=document.getElementById("toast");if(!t)return;t.textContent=m;t.classList.add("show");'
+        'clearTimeout(t._tm);t._tm=setTimeout(function(){t.classList.remove("show")},1800);}'
+        '</script></body></html>'
     )
 
 
@@ -182,8 +218,25 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         verified = bool(w and w.status == "verified" and w.address_raw == link.recipient_address_raw)
         name = html.escape((owner.display_name or owner.tg_name) if owner else "Merchant")
         ver_badge = f'<span class="badge ok">✓ {html.escape(tr_in(lang, "✅ تأییدشده"))}</span>' if verified else ""
+        seats_badge = ""
+        sold_out = False
+        if link.max_uses is not None:
+            paid_cnt = await store.count_link_paid(link.id)
+            rem = max(0, link.max_uses - paid_cnt)
+            sold_out = rem == 0
+            seats_cls = "er" if sold_out else ""
+            seats_badge = f'<span class="badge {seats_cls}">🎫 {paid_cnt} / {link.max_uses}</span>'
         err_msg = html.escape(request.query.get("err", ""))
         err_html = f'<div class="err">{err_msg}</div>' if err_msg else ""
+
+        if sold_out:
+            sold_txt = html.escape(tr_in(lang, "ظرفیت این لینک پرداخت تکمیل شده است."))
+            body = (
+                f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/p/{link.code}", lang)}</div>'
+                f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div>'
+                f'<p class="sub">{sold_txt}</p>'
+            )
+            return _html(_page_shell(f"Pay {name}", body, lang))
 
         if link.asset == "USDT_TRON":
             tg_url = f"https://t.me/{settings.bot_username}?start={link.code}" if settings.bot_username else ""
@@ -192,7 +245,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             tron_note = html.escape(tr_in(lang, "پرداخت USDT روی ترون فقط از طریق ربات تلگرام (با کیف پول تأییدشده) ممکن است."))
             body = (
                 f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/p/{link.code}", lang)}</div>'
-                f'<h1>{name}</h1>{ver_badge}<p class="sub">{tron_note}</p>{tg_btn}'
+                f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div><p class="sub">{tron_note}</p>{tg_btn}'
             )
             return _html(_page_shell(f"Pay {name}", body, lang))
 
@@ -219,7 +272,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
 
         body = (
             f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/p/{link.code}", lang)}</div>'
-            f'<h1>{name}</h1>{ver_badge}'
+            f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div>'
             f'{price_block}{err_html}'
             f'<form method="post" action="/p/{html.escape(link.code)}/order?lang={lang}">'
             f'{amount_input}{payer_input}'
@@ -248,14 +301,14 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             try:
                 amount = parse_amount(raw_amt, get_asset(link.asset))
             except AmountError:
-                raise web.HTTPFound(f"/p/{code}?lang={lang}&err=Invalid+amount") from None
+                raise web.HTTPFound(f"/p/{code}?lang={lang}&err={quote_plus('Invalid amount')}") from None
         try:
             it = await engine.create_guest_intent(link, amount, payer_label=payer_label)
         except PaymentError as exc:
-            raise web.HTTPFound(f"/p/{code}?lang={lang}&err={html.escape(str(exc)[:120])}") from None
+            raise web.HTTPFound(f"/p/{code}?lang={lang}&err={quote_plus(str(exc)[:120])}") from None
         raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}")
 
-    # ------------------------------------------------------------------ Web Checkout: live order page
+    # ------------------------------------------------------------------ Web Checkout & Mini App: live order page
     async def order_page(request: web.Request) -> web.Response:
         if not ip_limiter.allow(_client_ip(request)):
             return web.Response(status=429, text="Too many requests")
@@ -266,13 +319,17 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         it = await store.get_intent_by_tracking(tracking)
         if it is None:
             return _html(_page_shell("Not found", "<h1>Order not found</h1>", lang), 404)
+        link = await store.get_link(it.link_id) if it.link_id is not None else None
+        ret_url = link.return_url if link and link.return_url else ""
         addr = T.friendly(it.recipient_address_raw, bounceable=False)
+        amt_plain = format_amount(it.amount_nano, it.asset, symbol=False)
         amt_str = format_amount(it.amount_nano, it.asset, symbol=True)
         links = engine.external_links(it)
         qr_payload = links.get("ton") or addr
         svg = qr_svg(qr_payload, scale=5, border=3)
         st_lbl = tr_in(lang, status_label(it.status))
         st_cls = _status_class(it.status)
+        is_paid = it.status in ("confirmed", "overpaid")
         wallet_btns = ""
         if "tonkeeper" in links:
             wallet_btns += f'<a class="btn" href="{html.escape(links["tonkeeper"])}" target="_blank" rel="noopener">💎 Tonkeeper</a>'
@@ -282,42 +339,104 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         exp_html = (f'<a id="exp" class="btn sec" href="{html.escape(exp_url)}" target="_blank" rel="noopener">'
                     f'🔍 {html.escape(tr_in(lang, "مشاهده در اکسپلورر"))}</a>'
                     if exp_url else '<a id="exp" class="btn sec" style="display:none" target="_blank" rel="noopener">🔍 Explorer</a>')
+        ret_html = (f'<a id="ret" class="btn ok" style="display:{"block" if is_paid else "none"}" '
+                    f'href="{html.escape(ret_url)}">↩️ {html.escape(tr_in(lang, "بازگشت به فروشگاه"))}</a>'
+                    if ret_url else "")
         cp_lbl = html.escape(tr_in(lang, "کپی"))
+        copied_lbl = tr_in(lang, "کپی شد ✓")
+        paid_msg = html.escape(tr_in(lang, "✅ پرداخت شما روی بلاکچین تأیید شد!"))
         note_txt = html.escape(tr_in(
             lang,
             "کد پیگیری را دقیقاً در فیلد Comment / Memo تراکنش وارد کنید. "
             "این صفحه به‌صورت خودکار وضعیت تأیید روی بلاکچین را بررسی می‌کند.",
         ))
+        ttl_total = max(60, int(it.expires_at - it.created_at) if it.created_at else settings.intent_ttl_seconds)
+        dot_html = "" if st_cls in ("ok", "er") else '<span class="dot"></span>'
         body = (
             f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/o/{it.tracking_code}", lang)}</div>'
-            f'<span id="st" class="badge {st_cls}">{html.escape(st_lbl)}</span>'
+            f'<div class="pills"><span id="st" class="badge {st_cls}">{dot_html}<span id="stxt">{html.escape(st_lbl)}</span></span></div>'
             f'<div class="amt">{html.escape(amt_str)}</div>'
+            f'<div id="trow" class="timer"><span>⏱ {html.escape(tr_in(lang, "زمان باقی‌مانده"))}</span><b id="cd">--:--</b></div>'
+            f'<div id="tbar" class="bar"><i id="barf" style="width:100%"></i></div>'
+            f'<div id="done" class="done-box" style="display:{"block" if is_paid else "none"}">{paid_msg}</div>'
             f'<div class="qr">{svg}</div>'
+            f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "مبلغ دقیق"))}</div>'
+            f'<div class="box"><span class="code" id="amt">{html.escape(amt_plain)}</span>'
+            f'<button class="cp" onclick="cp(\'amt\',this)">{cp_lbl}</button></div></div>'
             f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "آدرس کیف پول"))}</div>'
             f'<div class="box"><span class="code" id="addr">{html.escape(addr)}</span>'
             f'<button class="cp" onclick="cp(\'addr\',this)">{cp_lbl}</button></div></div>'
             f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "کد پیگیری (Memo / Comment)"))}</div>'
             f'<div class="box"><span class="code" id="memo">{html.escape(it.comment)}</span>'
             f'<button class="cp" onclick="cp(\'memo\',this)">{cp_lbl}</button></div></div>'
-            f'{wallet_btns}{exp_html}'
+            f'{ret_html}{wallet_btns}{exp_html}'
             f'<div class="note">{note_txt}</div>'
             '<script>'
             'function cp(id,b){var t=document.getElementById(id).textContent;'
-            'if(navigator.clipboard)navigator.clipboard.writeText(t);b.textContent="✓";setTimeout(function(){b.textContent='
+            'if(navigator.clipboard)navigator.clipboard.writeText(t);haptic("tap");'
+            f'showToast({json.dumps(copied_lbl)});b.textContent="✓";setTimeout(function(){{b.textContent='
             f'{json.dumps(cp_lbl)}}},1400)}}'
-            f'var trk={json.dumps(it.tracking_code)};'
+            f'var trk={json.dumps(it.tracking_code)},lng={json.dumps(lang)},expAt={int(it.expires_at)},ttl={ttl_total};'
             'var fin={"confirmed":1,"overpaid":1,"underpaid":1,"failed":1,"bounced":1,"expired":1};'
             'function cls(s){return s=="confirmed"||s=="overpaid"?"ok":'
             '(s=="expired"||s=="failed"||s=="bounced"?"er":(s=="underpaid"||s=="manual_review"?"wn":""))}'
-            'function poll(){fetch("/api/v1/public/orders/"+trk).then(function(r){return r.json()}).then(function(d){'
-            'if(!d||!d.status)return;var el=document.getElementById("st");el.textContent=d.status_label||d.status;'
-            'el.className="badge "+cls(d.status);'
-            'if(d.explorer_url){var x=document.getElementById("exp");x.href=d.explorer_url;x.style.display="block";}'
-            'if(!fin[d.status])setTimeout(poll,4000);}).catch(function(){setTimeout(poll,6000);})}'
-            'if(!fin[' + json.dumps(it.status) + '])setTimeout(poll,4000);'
+            'function tick(){var r=Math.max(0,expAt-Math.floor(Date.now()/1000));'
+            'var m=Math.floor(r/60),s=r%60;var el=document.getElementById("cd");'
+            'if(el)el.textContent=(m<10?"0":"")+m+":"+(s<10?"0":"")+s;'
+            'var bf=document.getElementById("barf");if(bf)bf.style.width=Math.max(0,Math.min(100,Math.round(r/ttl*100)))+"%";'
+            'if(r>0&&!window._done)setTimeout(tick,1000);}'
+            'function poll(){fetch("/api/v1/public/orders/"+trk+"?lang="+encodeURIComponent(lng))'
+            '.then(function(r){return r.json()}).then(function(d){'
+            'if(!d||!d.status)return;var el=document.getElementById("st"),tx=document.getElementById("stxt");'
+            'var c=cls(d.status);el.className="badge "+c;if(tx)tx.textContent=d.status_label||d.status;'
+            'if(d.explorer_url){var x=document.getElementById("exp");if(x){x.href=d.explorer_url;x.style.display="block";}}'
+            'if(d.status=="confirmed"||d.status=="overpaid"){window._done=1;haptic("ok");'
+            'var db=document.getElementById("done");if(db)db.style.display="block";'
+            'var rb=document.getElementById("ret");if(rb)rb.style.display="block";'
+            'var tr=document.getElementById("trow"),tb=document.getElementById("tbar");'
+            'if(tr)tr.style.display="none";if(tb)tb.style.display="none";}'
+            'if(!fin[d.status])setTimeout(poll,4000);else window._done=1;}).catch(function(){setTimeout(poll,6000);})}'
+            f'window._done={1 if st_cls in ("ok", "er") else 0};'
+            'if(!window._done){tick();setTimeout(poll,4000);}'
+            'else{var tr=document.getElementById("trow"),tb=document.getElementById("tbar");'
+            'if(tr)tr.style.display="none";if(tb)tb.style.display="none";}'
             '</script>'
         )
         return _html(_page_shell(f"Order {it.tracking_code}", body, lang))
+
+    # ------------------------------------------------------------------ Embeddable 1-line Checkout Script
+    async def checkout_js(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.Response(status=429, text="Too many requests")
+        base = _public_base(settings) or f"{request.scheme}://{request.host}"
+        js = (
+            "(function(){"
+            f"var BASE={json.dumps(base)};"
+            "function openModal(code,lang){"
+            "var ov=document.createElement('div');"
+            "ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:999999;"
+            "display:flex;align-items:center;justify-content:center;padding:14px';"
+            "var box=document.createElement('div');"
+            "box.style.cssText='position:relative;width:100%;max-width:460px;height:min(720px,92vh);"
+            "border-radius:20px;overflow:hidden;background:#0b1120;box-shadow:0 24px 60px rgba(0,0,0,.45)';"
+            "var cls=document.createElement('button');"
+            "cls.textContent='×';cls.setAttribute('aria-label','Close');"
+            "cls.style.cssText='position:absolute;top:10px;right:12px;z-index:2;border:0;"
+            "background:rgba(0,0,0,.45);color:#fff;width:32px;height:32px;border-radius:50%;font-size:20px;cursor:pointer';"
+            "cls.onclick=function(){ov.remove()};"
+            "var ifr=document.createElement('iframe');"
+            "ifr.src=BASE+'/p/'+encodeURIComponent(code)+(lang?'?lang='+encodeURIComponent(lang):'');"
+            "ifr.style.cssText='width:100%;height:100%;border:0';"
+            "ov.onclick=function(e){if(e.target===ov)ov.remove()};"
+            "box.appendChild(cls);box.appendChild(ifr);ov.appendChild(box);document.body.appendChild(ov);}"
+            "window.TonGramPay={open:openModal};"
+            "document.addEventListener('click',function(e){"
+            "var el=e.target&&e.target.closest?e.target.closest('[data-tgp-link]'):null;"
+            "if(!el)return;e.preventDefault();openModal(el.getAttribute('data-tgp-link'),el.getAttribute('data-tgp-lang')||'');});"
+            "})();"
+        )
+        return web.Response(text=js, content_type="application/javascript", charset="utf-8",
+                            headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
 
     # ------------------------------------------------------------------ Public Order Status API
     async def public_order_status(request: web.Request) -> web.Response:
@@ -330,6 +449,10 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         if it is None:
             return web.json_response({"error": "not_found"}, status=404)
         lang = _pick_lang(request)
+        ret_url = None
+        if it.status in ("confirmed", "overpaid") and it.link_id is not None:
+            lk = await store.get_link(it.link_id)
+            ret_url = lk.return_url if lk else None
         return web.json_response({
             "tracking_code": it.tracking_code,
             "status": it.status,
@@ -342,6 +465,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             "expires_at": int(it.expires_at),
             "tx_hash": it.matched_tx_hash,
             "explorer_url": T.explorer_url(it, settings),
+            "return_url": ret_url,
         })
 
     # ------------------------------------------------------------------ Merchant REST API (/api/v1/*)
@@ -371,6 +495,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             "fixed_amount_units": x.fixed_amount_nano,
             "usd_price_cents": x.usd_price_cents,
             "webhook_url": x.webhook_url,
+            "return_url": x.return_url,
+            "max_uses": x.max_uses,
             "telegram_url": f"https://t.me/{settings.bot_username}?start={x.code}" if settings.bot_username else None,
             "web_url": f"{base}/p/{x.code}" if base else None,
         } for x in ls]})
@@ -391,7 +517,11 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         ws = await store.list_wallets(user.telegram_id)
         wid = body.get("wallet_id")
         if wid is not None:
-            w = next((x for x in ws if x.id == int(wid)), None)
+            try:
+                wid_int = int(wid)
+            except (ValueError, TypeError):
+                return web.json_response({"error": "invalid_wallet_id"}, status=400)
+            w = next((x for x in ws if x.id == wid_int), None)
         else:
             w = next((x for x in ws if x.status == "verified" and asset_code in NETWORK_ASSETS[x.chain] and x.is_default), None)
             if w is None:
@@ -403,7 +533,10 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         amount: int | None = None
         usd_cents: int | None = None
         if body.get("usd_cents") is not None:
-            usd_cents = int(body["usd_cents"])
+            try:
+                usd_cents = int(body["usd_cents"])
+            except (ValueError, TypeError):
+                return web.json_response({"error": "invalid_usd_cents"}, status=400)
             if not 100 <= usd_cents <= 100_000_000:
                 return web.json_response({"error": "usd_cents_out_of_range"}, status=400)
         elif body.get("amount") is not None:
@@ -414,6 +547,20 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             lo, hi = engine.amount_limits(asset_code)
             if not lo <= amount <= hi:
                 return web.json_response({"error": "amount_out_of_range"}, status=400)
+        ret_url: str | None = None
+        if body.get("return_url"):
+            try:
+                ret_url = validate_webhook_url(str(body["return_url"]))
+            except WebhookUrlError as exc:
+                return web.json_response({"error": "invalid_return_url", "detail": str(exc)}, status=400)
+        max_uses: int | None = None
+        if body.get("max_uses") is not None:
+            try:
+                max_uses = int(body["max_uses"])
+            except (ValueError, TypeError):
+                return web.json_response({"error": "invalid_max_uses"}, status=400)
+            if not 1 <= max_uses <= 1_000_000:
+                return web.json_response({"error": "max_uses_out_of_range"}, status=400)
         wh_url: str | None = None
         wh_secret: str | None = None
         wh_secret_enc: bytes | None = None
@@ -431,7 +578,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
                 link = await store.create_link(PaymentLink(
                     0, code, user.telegram_id, w.id, w.address_raw,
                     str(body.get("title") or "")[:64] or None, amount, asset=asset_code,
-                    usd_price_cents=usd_cents, webhook_url=wh_url, webhook_secret_enc=wh_secret_enc))
+                    usd_price_cents=usd_cents, webhook_url=wh_url, webhook_secret_enc=wh_secret_enc,
+                    return_url=ret_url, max_uses=max_uses))
                 break
             except DuplicateError:
                 code = new_link_code()
@@ -452,6 +600,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             "telegram_url": f"https://t.me/{settings.bot_username}?start={link.code}" if settings.bot_username else None,
             "web_url": f"{base}/p/{link.code}" if base else None,
             "webhook_url": link.webhook_url,
+            "return_url": link.return_url,
+            "max_uses": link.max_uses,
         }
         if wh_secret is not None:
             resp["webhook_secret"] = wh_secret
@@ -530,6 +680,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
     app.router.add_get("/p/{code}", link_page)
     app.router.add_post("/p/{code}/order", create_web_order)
     app.router.add_get("/o/{tracking}", order_page)
+    app.router.add_get("/checkout.js", checkout_js)
     app.router.add_get("/api/v1/public/orders/{tracking}", public_order_status)
     app.router.add_get("/api/v1/me", api_me)
     app.router.add_get("/api/v1/links", api_list_links)

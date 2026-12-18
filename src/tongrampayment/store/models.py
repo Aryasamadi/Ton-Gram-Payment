@@ -83,6 +83,22 @@ class PaymentLink:
     webhook_secret_enc: bytes | None = None  # v2.1.0: AES-256-GCM encrypted HMAC signing secret
     vip_chat_id: int | None = None  # v2.1.0: private channel/group ID for auto-invite after payment
     vip_chat_title: str | None = None  # v2.1.0: display title of the attached VIP channel/group
+    return_url: str | None = None  # v2.1.0: optional HTTPS redirect URL after web/Mini App checkout
+    max_uses: int | None = None  # v2.1.0: optional cap on confirmed payments (limited seats)
+    vip_duration_days: int | None = None  # v2.1.0: optional VIP subscription duration in days (auto-kick)
+
+
+@dataclass
+class VipMembership:
+    id: int
+    intent_id: str
+    link_id: int
+    chat_id: int
+    user_id: int
+    expires_at: float
+    reminded_at: float | None = None
+    removed_at: float | None = None
+    created_at: float = 0.0
 
 
 @dataclass

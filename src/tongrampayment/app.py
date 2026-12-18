@@ -81,6 +81,7 @@ async def run_bot(settings: Settings) -> None:
 
     admin = AdminPanel(api, store, engine, settings, box, backup_runner=backup_runner)
     webhooks = WebhookDispatcher(store, box)
+    engine.webhooks = webhooks
     handlers = BotHandlers(api, store, engine, verifier, settings, admin, box=box, webhooks=webhooks)
     handlers.balances = await make_balance_service_from_store(settings, store, box)
     for aid in settings.admin_ids:

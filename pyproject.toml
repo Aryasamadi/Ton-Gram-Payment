@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ton-gram-payment"
-version = "2.0.0"
+version = "2.1.0"
 description = "Ton Gram Payment: Telegram bot for identity-verified crypto payments (TON, TRON)"
 readme = "README.md"
 license = {text = "MIT"}

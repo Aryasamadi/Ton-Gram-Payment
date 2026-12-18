@@ -11,6 +11,7 @@ The API key (optional but strongly recommended) is sent in the ``TRON-PRO-API-KE
 from __future__ import annotations
 
 import base64
+import logging
 from typing import Any
 
 import httpx
@@ -22,6 +23,7 @@ from ..ton.providers.base import AsyncTokenBucket, ProviderError
 from ..ton.providers.http import request_json
 from .address import canonical_or_none, hex_to_base58
 
+log = logging.getLogger(__name__)
 PAGE = 200
 
 
@@ -29,7 +31,8 @@ class TronGrid:
     name = "trongrid"
 
     def __init__(self, base_url: str, api_key: str | None, *, rps: float = 3.0, transport: Any = None,
-                 timeout: float = 15.0) -> None:
+                 timeout: float = 15.0, fallback_api_key: str | None = None,
+                 enable_public_fallback: bool = True) -> None:
         headers = {"Accept": "application/json"}
         if api_key:
             register_secret(api_key)
@@ -39,14 +42,39 @@ class TronGrid:
         self.client = httpx.AsyncClient(base_url=self.base_url, headers=headers, timeout=timeout,
                                         transport=transport)
         self.bucket = AsyncTokenBucket(rps)
+        # Fallback client: when the user's primary API key fails/rate-limits/401s, transparently fail over
+        # to the system fallback key (if distinct) or the keyless public TronGrid endpoint.
+        self.fallback_client: httpx.AsyncClient | None = None
+        self.fallback_bucket: AsyncTokenBucket | None = None
+        if self.has_key and (fallback_api_key or enable_public_fallback):
+            fb_headers = {"Accept": "application/json"}
+            if fallback_api_key and fallback_api_key != api_key:
+                register_secret(fallback_api_key)
+                fb_headers["TRON-PRO-API-KEY"] = fallback_api_key
+                fb_rps = min(rps, 3.0)
+            else:
+                fb_rps = 1.0
+            self.fallback_client = httpx.AsyncClient(base_url=self.base_url, headers=fb_headers,
+                                                     timeout=timeout, transport=transport)
+            self.fallback_bucket = AsyncTokenBucket(fb_rps)
+
+    async def _call(self, method: str, path: str, *, params: dict[str, Any] | None = None,
+                    json_body: dict[str, Any] | None = None) -> Any:
+        await self.bucket.acquire()
+        try:
+            return await request_json(self.client, method, path, params=params, json_body=json_body)
+        except ProviderError as primary_exc:
+            if self.fallback_client is None or self.fallback_bucket is None:
+                raise
+            log.warning("TronGrid primary failed (%s); falling back to system endpoint", primary_exc)
+            await self.fallback_bucket.acquire()
+            return await request_json(self.fallback_client, method, path, params=params, json_body=json_body)
 
     async def _get(self, path: str, params: dict[str, Any]) -> Any:
-        await self.bucket.acquire()
-        return await request_json(self.client, "GET", path, params=params)
+        return await self._call("GET", path, params=params)
 
     async def _post(self, path: str, body: dict[str, Any]) -> Any:
-        await self.bucket.acquire()
-        return await request_json(self.client, "POST", path, json_body=body)
+        return await self._call("POST", path, json_body=body)
 
     async def solid_head(self) -> tuple[int, int]:
         """(number, timestamp seconds) of the latest solidified block."""
@@ -126,6 +154,8 @@ class TronGrid:
 
     async def aclose(self) -> None:
         await self.client.aclose()
+        if self.fallback_client is not None:
+            await self.fallback_client.aclose()
 
 
 TRONGRID_KEY_SETTING = "trongrid_api_key_enc"  # v1.3.2: key set from the admin panel (AES-GCM, never plaintext)
@@ -155,12 +185,15 @@ async def save_trongrid_key(store: Any, box: Any, key: str | None, actor: int | 
 
 
 async def make_tron_from_store(settings: Any, store: Any, box: Any, transport: Any = None) -> TronGrid | None:
-    """Like ``make_tron``, but a key saved from the admin panel wins over TRONGRID_API_KEY."""
+    """Like ``make_tron``, but a key saved from the admin panel wins over TRONGRID_API_KEY,
+    with automatic fallback to the system/env key or keyless public TronGrid."""
     if not ({"TRX", "USDT_TRON"} & set(settings.enabled_assets)):
         return None
     key, _ = await stored_trongrid_key(store, box)
-    return TronGrid(settings.trongrid_base_url, key or settings.trongrid_api_key, rps=settings.trongrid_rps,
-                    transport=transport)
+    primary = key or settings.trongrid_api_key
+    fallback = settings.trongrid_api_key if (key and settings.trongrid_api_key and key != settings.trongrid_api_key) else None
+    return TronGrid(settings.trongrid_base_url, primary, rps=settings.trongrid_rps,
+                    transport=transport, fallback_api_key=fallback, enable_public_fallback=True)
 
 
 def make_tron(settings: Any, transport: Any = None) -> TronGrid | None:
@@ -168,4 +201,4 @@ def make_tron(settings: Any, transport: Any = None) -> TronGrid | None:
     if not ({"TRX", "USDT_TRON"} & set(settings.enabled_assets)):
         return None
     return TronGrid(settings.trongrid_base_url, settings.trongrid_api_key, rps=settings.trongrid_rps,
-                    transport=transport)
+                    transport=transport, enable_public_fallback=True)

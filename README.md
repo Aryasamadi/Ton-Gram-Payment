@@ -40,14 +40,14 @@ The bot then checks the **finalized transaction on the blockchain** before telli
 
 | | |
 |---|---|
-| 💳 **Payment links** | Fixed or open amount, priced in the asset or in USD (converted at the current rate when the order is created). |
-| 🌐 **Web Checkout & QR** | Every link also works in any browser (`/p/<code>`, `/o/<tracking>`) with inline QR codes, wallet deep links and live on-chain status — no Telegram account required. |
-| 🔌 **Merchant API & Webhooks** | Generate Bearer API keys (`/api/v1/*`) and configure SSRF-safe, HMAC-SHA256 signed webhooks directly inside Telegram to connect any store or website. |
-| 🎟 **VIP Channel Paywall** | Attach a private Telegram channel or group to any link; the bot automatically sends a single-use invite link once payment confirms on-chain. |
+| 💳 **Payment links** | Fixed or open amount, priced in the asset or in USD, with optional limited seats (`max_uses`) and HTTPS `return_url`. |
+| 💎 **Telegram Mini App & Web Checkout** | Every link opens natively as a Telegram Mini App or in any browser (`/p/<code>`, `/o/<tracking>`) with live countdown, QR codes, haptic feedback, and one-line website embed (`/checkout.js`). |
+| 🔌 **Merchant API & Webhooks** | Generate Bearer API keys (`/api/v1/*`) and configure SSRF-safe, HMAC-SHA256 signed webhooks inside Telegram ([Merchant API guide](docs/MERCHANT_API.md)). |
+| 🎟 **VIP Channel Paywall & Subscriptions** | Attach a private Telegram channel or group (lifetime or timed 30/90-day plans); auto-sends one-time invite links, 3-day renewal reminders, and auto-removes expired members. |
 | 🪪 **Proven identity** | Wallet ownership verified with `signData` or a unique micro-payment; payments linked to a Telegram ID only with on-chain evidence. |
-| ⛓️ **On-chain verification** | Finality, destination, asset, execution status, duplicates and bounces are checked; failover between Toncenter and TonAPI; TRON from solidified data only. |
+| ⛓️ **On-chain verification** | Finality, destination, asset, execution status, duplicates and bounces are checked; failover between Toncenter & TonAPI, plus automatic TronGrid system fallback. |
 | 📥 **Direct transfers** | Money sent to a user's address without a payment link is reported clearly, naming the sender when they are a bot user with a verified wallet. |
-| 🧾 **Receipts & history** | One short message per outcome with a «Details» view, USD value at payment time, searchable history, Excel reports and a daily income summary. |
+| 🧾 **Receipts, analytics & history** | Crisp receipts with «Details» view, USD value at payment time, 7/30-day sales analytics, searchable history, Excel reports and daily summaries. |
 | 🛠️ **Admin panel in Telegram** | Users, payments, providers and API keys (encrypted), support tickets, system events, broadcasts — in the admin's language. |
 | 🔒 **Hardened by default** | Secrets encrypted with AES-256-GCM, append-only audit log, read-only non-root containers, encrypted backups, internal `/healthz` and Prometheus `/metrics`. |
 | 🔁 **Reliable worker** | PostgreSQL job queue with leases, retries with backoff, scan cursors and reconciliation, so a restart never loses a payment. |

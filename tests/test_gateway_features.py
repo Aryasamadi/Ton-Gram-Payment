@@ -183,17 +183,26 @@ class GatewayAndPaywallFlowTests(Base):
             ts_hdr = int(received[0][1]["x-tgp-timestamp"])
             self.assertEqual(received[0][1]["x-tgp-signature"], sign_payload(secret, ts_hdr, received[0][2]))
 
-            # 3. Connect VIP channel from Telegram
+            # 3. Connect VIP channel from Telegram: non-admin caller must be rejected!
             self.api.chats[-1001234567890] = {"id": -1001234567890, "title": "Alpha VIP"}
             self.api.members[(-1001234567890, 123456789)] = "administrator"
             await self.cb(2, f"l:vip:{link.id}")
             await self.cb(2, f"l:vips:{link.id}")
             await self.text(2, "-1001234567890")
+            self.assertIsNone((await self.store.get_link(link.id)).vip_chat_id)
+
+            # Now make caller (user 2) admin of the channel -> succeeds
+            self.api.members[(-1001234567890, 2)] = "administrator"
+            await self.text(2, "-1001234567890")
             updated_link = await self.store.get_link(link.id)
             self.assertEqual(updated_link.vip_chat_id, -1001234567890)
             self.assertEqual(updated_link.vip_chat_title, "Alpha VIP")
 
-            # 4. Payer pays -> confirms on-chain -> receives VIP single-use invite + merchant gets signed webhook!
+            # Set 30-day VIP duration
+            await self.cb(2, f"l:vipdur:{link.id}:30")
+            self.assertEqual((await self.store.get_link(link.id)).vip_duration_days, 30)
+
+            # 4. Payer pays -> confirms on-chain -> receives VIP single-use invite + timed membership + signed webhook!
             await self.text(1, f"/start {link.code}")
             await self.cb(1, f"pay:go:{link.id}")
             it = [x for x in self.store.intents.values() if x.payer_user_id == 1][-1]
@@ -214,6 +223,7 @@ class GatewayAndPaywallFlowTests(Base):
             self.assertTrue(any("https://t.me/+vip_" in json.dumps(mk) for _, mk in payer_msgs))
             self.assertEqual(len(self.api.invite_links), 1)
             self.assertEqual(self.api.invite_links[0][1], 1)  # member_limit=1
+            self.assertEqual(len(self.store.vip_memberships), 1)
 
             # Worker dispatches the signed payment.confirmed webhook
             sent = await dispatcher.run_once()
@@ -223,13 +233,80 @@ class GatewayAndPaywallFlowTests(Base):
             self.assertEqual(ev_body["tracking_code"], it.tracking_code)
             self.assertEqual(ev_body["status"], "confirmed")
 
-            # 5. Merchant API key create & revoke from Telegram
+            # 5. Merchant Analytics screen in Telegram
+            await self.cb(2, "u:stats:30")
+            self.assertIn("100.0%", self.api.last_text())
+
+            # 6. Merchant API key create & revoke (2-step confirm) from Telegram
             await self.cb(2, "api:menu")
             await self.cb(2, "api:new")
             self.assertIn("tgp_live_", self.api.last_text())
             keys = await self.store.list_api_keys(2)
             self.assertEqual(len(keys), 1)
+            await self.cb(2, f"api:revc:{keys[0].id}")
+            self.assertEqual(len(await self.store.list_api_keys(2)), 1)  # not revoked before confirmation
             await self.cb(2, f"api:rev:{keys[0].id}")
             self.assertEqual(await self.store.list_api_keys(2), [])
         finally:
             await dispatcher.aclose()
+
+    async def test_checkout_js_limited_seats_and_api_validation(self):
+        _, link = await self.make_receiver()
+        raw_key, key_hash, hint = generate_api_key()
+        await self.store.create_api_key(2, "shop", key_hash, hint)
+        hdr = {"Authorization": f"Bearer {raw_key}"}
+
+        app = web.Application()
+        attach_web_gateway(app, store=self.store, engine=self.engine, settings=self.s, box=self.box)
+        async with TestClient(TestServer(app)) as client:
+            # /checkout.js serves embeddable widget script
+            r_js = await client.get("/checkout.js")
+            self.assertEqual(r_js.status, 200)
+            self.assertIn("TonGramPay", await r_js.text())
+
+            # Invalid integer inputs return 400 (never 500)
+            r_bad_w = await client.post("/api/v1/links", headers=hdr, json={"asset": "TON", "wallet_id": "abc"})
+            self.assertEqual(r_bad_w.status, 400)
+            r_bad_u = await client.post("/api/v1/links", headers=hdr, json={"asset": "TON", "usd_cents": "xyz"})
+            self.assertEqual(r_bad_u.status, 400)
+
+            # Create link with max_uses=1 and return_url
+            r_lk = await client.post("/api/v1/links", headers=hdr, json={
+                "asset": "TON", "amount": "1", "max_uses": 1, "return_url": "https://shop.example.com/done",
+            })
+            self.assertEqual(r_lk.status, 201)
+            lk_data = await r_lk.json()
+            self.assertEqual(lk_data["max_uses"], 1)
+            self.assertEqual(lk_data["return_url"], "https://shop.example.com/done")
+
+            # Order page includes Telegram Mini App SDK, countdown, and ?lang= in polling
+            r_ord = await client.post("/api/v1/orders", headers=hdr, json={"link_code": lk_data["code"]})
+            self.assertEqual(r_ord.status, 201)
+            trk = (await r_ord.json())["tracking_code"]
+            r_pg = await client.get(f"/o/{trk}?lang=fa")
+            html_pg = await r_pg.text()
+            self.assertEqual(r_pg.status, 200)
+            self.assertIn("telegram-web-app.js", html_pg)
+            self.assertIn("?lang=", html_pg)
+            self.assertIn("https://shop.example.com/done", html_pg)
+
+    async def test_trongrid_automatic_system_fallback(self):
+        from tongrampayment.tron.trongrid import TronGrid
+
+        calls: list[str | None] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            key_hdr = req.headers.get("tron-pro-api-key")
+            calls.append(key_hdr)
+            if key_hdr == "user-bad-key":
+                return httpx.Response(429, json={"error": "rate limited"})
+            return httpx.Response(200, json={"block_header": {"raw_data": {"number": 777777, "timestamp": 1_800_000_000_000}}})
+
+        tg = TronGrid("https://api.trongrid.io", "user-bad-key", transport=httpx.MockTransport(handler))
+        try:
+            num, ts = await tg.solid_head()
+            self.assertEqual(num, 777777)
+            self.assertEqual(ts, 1_800_000_000)
+            self.assertEqual(calls, ["user-bad-key", None])  # primary keyed -> fallback public
+        finally:
+            await tg.aclose()

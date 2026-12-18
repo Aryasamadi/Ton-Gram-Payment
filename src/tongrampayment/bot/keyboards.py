@@ -8,7 +8,9 @@ from ..i18n import tr
 PAGE_SIZE = 6
 
 
-def btn(text: str, data: str | None = None, url: str | None = None) -> dict[str, Any]:
+def btn(text: str, data: str | None = None, url: str | None = None, web_app: str | None = None) -> dict[str, Any]:
+    if web_app:
+        return {"text": text, "web_app": {"url": web_app}}
     if url:
         return {"text": text, "url": url}
     if data is None or not 1 <= len(data.encode()) <= 64:
