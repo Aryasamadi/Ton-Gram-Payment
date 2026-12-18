@@ -1052,20 +1052,34 @@ class BotHandlers:
         ]
         await self.show(cid, mid, "\n".join(lines), kb(*rows))
 
-    async def api_keys_menu(self, user: User, cid: int, mid: int | None) -> None:
+    async def api_keys_menu(self, user: User, cid: int, mid: int | None, *, reveal_id: int | None = None) -> None:
         keys = await self.store.list_api_keys(user.telegram_id)
         base = f"{self.s.webhook_public_url.rstrip('/')}/api/v1" if self.s.webhook_public_url else "/api/v1"
-        lines = [tr("🔑 <b>کلیدهای API فروشگاه (Merchant API)</b>"),
+        lines = [tr("🔑 <b>کلیدهای API فروشگاه</b>"),
                  tr("<b>نشانی پایه:</b> <code>{p0}</code>", p0=T.e(base)), ""]
         rows = []
         if keys:
             for k in keys:
-                lines.append(f"• <code>{T.e(k.key_hint)}</code> · {T.day(k.created_at)}")
-                rows.append([btn(tr("🗑 لغو {p0}", p0=k.key_hint), f"api:revc:{k.id}")])
+                shown = None
+                if reveal_id == k.id and k.key_enc and self.box is not None:
+                    try:
+                        shown = self.box.decrypt(k.key_enc, f"merchant-api-key:{user.telegram_id}")
+                    except Exception:  # noqa: BLE001
+                        shown = None
+                if shown:
+                    lines.append(f"• <code>{T.e(shown)}</code> · {T.day(k.created_at)}")
+                    eye_btn = btn(tr("🙈 مخفی"), "api:menu")
+                else:
+                    lines.append(f"• <code>{T.e(k.key_hint)}</code> · {T.day(k.created_at)}")
+                    eye_btn = btn(tr("👁 نمایش"), f"api:show:{k.id}")
+                if k.key_enc:
+                    row = [eye_btn, btn(tr("🗑 لغو"), f"api:revc:{k.id}")]
+                else:
+                    row = [btn(tr("🗑 لغو {p0}", p0=k.key_hint), f"api:revc:{k.id}")]
+                rows.append(row)
         else:
             lines.append(tr("هنوز کلید API نساخته‌اید."))
-        lines.append("\n" + tr("<blockquote>با این کلید می‌توانید از سایت، وردپرس یا ربات دیگر لینک و سفارش پرداخت بسازید "
-                               "(هدر <code>Authorization: Bearer &lt;key&gt;</code>).</blockquote>"))
+        lines.append("\n" + tr("<blockquote>هدر احراز هویت: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>"))
         if len(keys) < 5:
             rows.append([btn(tr("➕ ساخت کلید API جدید"), "api:new")])
         rows.append(back("u:me", tr("‹ پروفایل من")))
@@ -1076,14 +1090,11 @@ class BotHandlers:
             await self.notice(cid, tr("حداکثر ۵ کلید API فعال می‌توانید داشته باشید."))
             return
         raw, key_hash, hint = generate_api_key()
-        k = await self.store.create_api_key(user.telegram_id, "default", key_hash, hint)
+        key_enc = self.box.encrypt(raw, f"merchant-api-key:{user.telegram_id}") if self.box is not None else None
+        k = await self.store.create_api_key(user.telegram_id, "default", key_hash, hint, key_enc=key_enc)
         await self.store.audit(user.telegram_id, "api_key.create", "api_key", str(k.id))
-        await self.send(cid, tr("✅ <b>کلید API جدید ساخته شد</b>\n\n"
-                                "<b>کلید (فقط همین یک بار نمایش داده می‌شود):</b>\n<code>{p0}</code>\n\n"
-                                "<blockquote>این کلید را در جای امن نگه دارید و در کد فرانت‌اند قرار ندهید.</blockquote>",
-                                p0=T.e(raw)),
-                        kb([btn(tr("🔑 مدیریت کلیدهای API"), "api:menu")], back("u:me", tr("‹ پروفایل من"))))
         await self.notice(cid, tr("✅ کلید API ساخته شد."), alert=False)
+        await self.api_keys_menu(user, cid, mid, reveal_id=k.id)
 
     async def api_key_revoke(self, user: User, cid: int, mid: int | None, key_id: int) -> None:
         ok = await self.store.revoke_api_key(user.telegram_id, key_id)
@@ -1914,6 +1925,8 @@ class BotHandlers:
             await self.link_options_menu(user, cid, mid, int(parts[2]))
         elif data == "api:menu":
             await self.api_keys_menu(user, cid, mid)
+        elif parts[:2] == ["api", "show"]:
+            await self.api_keys_menu(user, cid, mid, reveal_id=int(parts[2]))
         elif data == "api:new":
             await self.api_key_create(user, cid, mid)
         elif parts[:2] == ["api", "revc"]:

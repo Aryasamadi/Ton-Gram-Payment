@@ -116,97 +116,171 @@ _ICO_SEAT = (
 )
 
 
-def _brand_header(path: str, current: str) -> str:
+_ICO_CHEV_BACK = (
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>'
+)
+
+
+def _brand_header(path: str, current: str, *, from_app: bool = False) -> str:
+    cls = "back-btn show" if from_app else "back-btn"
     return (
-        f'<div class="brand"><div class="b-left">{LOGO_SVG}<b>Ton Gram Payment</b></div>'
-        f'{_lang_bar(path, current)}</div>'
+        f'<div class="brand"><div class="b-left">'
+        f'<button type="button" id="back-btn" class="{cls}" onclick="goBack()" aria-label="Back">'
+        f'{_ICO_CHEV_BACK}</button>'
+        f'{LOGO_SVG}<b>Ton Gram Payment</b></div>'
+        f'{_lang_bar(path, current, from_app=from_app)}</div>'
     )
 
 
-def _page_shell(title: str, body: str, lang: str) -> str:
+def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> str:
     direction = "rtl" if lang in RTL else "ltr"
+    from_flag = "true" if from_app else "false"
     return (
         f'<!DOCTYPE html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
         f'<title>{html.escape(title)} — Ton Gram Payment</title>'
         '<script src="https://telegram.org/js/telegram-web-app.js"></script>'
         '<style>'
-        ':root{--bga:#eef6ff;--bgb:#ffffff;--bgc:#dbeefe;--card:rgba(255,255,255,.78);'
-        '--card2:rgba(255,255,255,.92);--bd:rgba(0,152,234,.18);--bdw:rgba(255,255,255,.92);'
-        '--tx:#0b1f3a;--mu:#526b8a;--ac:#0088e8;--ac2:#00a8ff;--actx:#ffffff;'
-        '--ok:#0ea572;--wn:#d97706;--er:#e11d48;--sh:0 16px 40px rgba(0,98,204,.12)}'
-        '@media(prefers-color-scheme:dark){:root{--bga:#061224;--bgb:#0a1d38;--bgc:#0d294d;'
-        '--card:rgba(14,34,64,.68);--card2:rgba(16,40,74,.88);--bd:rgba(56,189,248,.24);'
-        '--bdw:rgba(148,210,255,.22);--tx:#f0f7ff;--mu:#94b2d4;--ac:#29a8ff;--ac2:#0098ea;'
-        '--sh:0 18px 44px rgba(0,0,0,.38)}}'
-        '*{box-sizing:border-box}body{margin:0;padding:18px 14px 36px;'
-        'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
-        'background:linear-gradient(150deg,var(--bga) 0%,var(--bgb) 48%,var(--bgc) 100%);'
-        'background-attachment:fixed;color:var(--tx);display:flex;justify-content:center;min-height:100vh}'
-        '.wrap{width:100%;max-width:440px}.card{background:var(--card);backdrop-filter:blur(22px) saturate(165%);'
-        '-webkit-backdrop-filter:blur(22px) saturate(165%);border:1px solid var(--bdw);border-radius:24px;'
-        'padding:22px;box-shadow:var(--sh)}.brand{display:flex;justify-content:space-between;align-items:center;'
-        'gap:10px;margin-bottom:16px}.b-left{display:flex;align-items:center;gap:9px;font-size:.92rem}'
-        '.tgp-logo{width:32px;height:32px;flex-shrink:0;filter:drop-shadow(0 4px 10px rgba(0,136,232,.28))}'
+        ':root{'
+        '--bg-mesh:radial-gradient(120% 80% at 10% -10%,rgba(0,152,234,.42) 0%,rgba(56,189,248,.16) 38%,transparent 66%),'
+        'radial-gradient(100% 90% at 95% 18%,rgba(37,99,235,.28) 0%,rgba(125,211,252,.22) 40%,transparent 70%),'
+        'radial-gradient(110% 80% at 50% 105%,rgba(0,168,255,.32) 0%,rgba(224,242,254,.55) 45%,transparent 78%),'
+        'linear-gradient(160deg,#ffffff 0%,#e8f4ff 48%,#d2eaff 100%);'
+        '--grid:rgba(0,120,220,.055);--o1:rgba(0,152,234,.40);--o2:rgba(56,189,248,.44);--o3:rgba(37,99,235,.28);'
+        '--card:rgba(255,255,255,.58);--card2:rgba(255,255,255,.78);--bd:rgba(0,140,235,.20);'
+        '--bdw:rgba(255,255,255,.94);--st:rgba(255,255,255,.96);--sb:rgba(0,120,225,.12);'
+        '--tx:#081c38;--mu:#446182;--ac:#0084e6;--ac2:#00b0ff;--actx:#ffffff;'
+        '--ok:#059669;--wn:#d97706;--er:#e11d48;'
+        '--sh:0 18px 46px rgba(0,104,214,.15),inset 0 1.5px 0 var(--st),inset 0 -1px 0 var(--sb);'
+        '--sh-sm:0 8px 20px rgba(0,104,214,.11),inset 0 1.5px 0 var(--st)}'
+        'html[data-theme="dark"]{'
+        '--bg-mesh:radial-gradient(110% 80% at 10% -10%,rgba(0,168,255,.42) 0%,rgba(0,120,230,.18) 42%,transparent 70%),'
+        'radial-gradient(95% 85% at 95% 22%,rgba(56,189,248,.30) 0%,rgba(30,64,175,.24) 45%,transparent 74%),'
+        'radial-gradient(120% 80% at 40% 108%,rgba(14,165,233,.34) 0%,transparent 72%),'
+        'linear-gradient(160deg,#041022 0%,#081c3a 48%,#0c2a56 100%);'
+        '--grid:rgba(125,211,252,.055);--o1:rgba(0,168,255,.32);--o2:rgba(56,189,248,.26);--o3:rgba(37,99,235,.30);'
+        '--card:rgba(12,32,64,.54);--card2:rgba(16,42,82,.76);--bd:rgba(56,189,248,.28);'
+        '--bdw:rgba(165,220,255,.28);--st:rgba(210,240,255,.24);--sb:rgba(0,0,0,.32);'
+        '--tx:#f2f8ff;--mu:#9dc0e6;--ac:#29b6ff;--ac2:#0098ea;'
+        '--sh:0 20px 48px rgba(0,0,0,.44),inset 0 1.5px 0 var(--st),inset 0 -1px 0 var(--sb);'
+        '--sh-sm:0 10px 24px rgba(0,0,0,.32),inset 0 1.5px 0 var(--st)}'
+        '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;padding:18px 14px 36px;'
+        'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg-mesh);'
+        'background-attachment:fixed;color:var(--tx);display:flex;justify-content:center;min-height:100vh;overflow-x:hidden}'
+        '.bg-scene{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}'
+        '.bg-grid{position:absolute;inset:0;background-image:linear-gradient(var(--grid) 1px,transparent 1px),'
+        'linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:34px 34px;'
+        'mask-image:radial-gradient(ellipse 90% 80% at 50% 35%,#000 40%,transparent 100%);'
+        '-webkit-mask-image:radial-gradient(ellipse 90% 80% at 50% 35%,#000 40%,transparent 100%)}'
+        '.orb{position:absolute;border-radius:50%;filter:blur(54px);animation:drift 13s ease-in-out infinite alternate}'
+        '.orb.o1{width:290px;height:290px;top:-90px;left:-80px;background:var(--o1)}'
+        '.orb.o2{width:260px;height:260px;top:32%;right:-85px;background:var(--o2);animation-delay:-4s}'
+        '.orb.o3{width:250px;height:250px;bottom:-75px;left:12%;background:var(--o3);animation-delay:-8s}'
+        '@keyframes drift{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(16px,-18px,0) scale(1.08)}}'
+        '@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}'
+        '.wrap{position:relative;z-index:1;width:100%;max-width:440px}'
+        '.card{background:var(--card);backdrop-filter:blur(28px) saturate(195%);'
+        '-webkit-backdrop-filter:blur(28px) saturate(195%);border:1px solid var(--bdw);border-radius:26px;'
+        'padding:20px;box-shadow:var(--sh);animation:rise .38s cubic-bezier(.22,1,.36,1)}'
+        '.brand{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}'
+        '.b-left{display:flex;align-items:center;gap:8px;font-size:.92rem;min-width:0}'
+        '.back-btn{display:none;align-items:center;justify-content:center;width:36px;height:36px;border-radius:13px;'
+        'border:1px solid var(--bdw);background:var(--card2);color:var(--tx);cursor:pointer;box-shadow:var(--sh-sm);'
+        'flex-shrink:0;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}'
+        '.back-btn.show{display:inline-flex}.back-btn:active{transform:scale(.88)}'
+        'html[dir="rtl"] .back-btn svg{transform:scaleX(-1)}'
+        '.tgp-logo{width:32px;height:32px;flex-shrink:0;filter:drop-shadow(0 4px 12px rgba(0,136,232,.32))}'
         '.lang-dd{position:relative}.lang-t{display:inline-flex;align-items:center;gap:5px;'
-        'border:1px solid var(--bd);background:var(--card2);color:var(--tx);border-radius:11px;'
-        'padding:6px 10px;font-size:.76rem;font-weight:700;cursor:pointer}'
-        '.lang-pop{position:absolute;top:calc(100% + 6px);inset-inline-end:0;min-width:136px;'
-        'background:var(--card2);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);'
-        'border:1px solid var(--bdw);border-radius:14px;padding:5px;display:none;flex-direction:column;'
-        'gap:2px;box-shadow:var(--sh);z-index:40}.lang-pop.open{display:flex}'
-        '.lang-pop a{display:flex;justify-content:space-between;padding:8px 10px;border-radius:9px;'
-        'text-decoration:none;color:var(--tx);font-size:.82rem;font-weight:600}'
-        '.lang-pop a.on,.lang-pop a:hover{background:rgba(0,152,234,.14);color:var(--ac)}'
-        'h1{margin:0 0 8px;font-size:1.28rem;line-height:1.3;font-weight:800}'
+        'border:1px solid var(--bdw);background:var(--card2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);'
+        'color:var(--tx);border-radius:12px;padding:7px 11px;font-size:.76rem;font-weight:800;cursor:pointer;'
+        'box-shadow:var(--sh-sm);transition:transform .18s cubic-bezier(.34,1.56,.64,1)}.lang-t:active{transform:scale(.92)}'
+        '.lang-pop{position:absolute;top:calc(100% + 7px);inset-inline-end:0;min-width:142px;'
+        'background:var(--card2);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);'
+        'border:1px solid var(--bdw);border-radius:16px;padding:6px;display:none;flex-direction:column;'
+        'gap:3px;box-shadow:var(--sh);z-index:40;animation:rise .2s ease}.lang-pop.open{display:flex}'
+        '.lang-pop a{display:flex;justify-content:space-between;padding:8px 11px;border-radius:10px;'
+        'text-decoration:none;color:var(--tx);font-size:.82rem;font-weight:700;transition:background .15s}'
+        '.lang-pop a.on,.lang-pop a:hover{background:rgba(0,152,234,.16);color:var(--ac)}'
+        'h1{margin:0 0 8px;font-size:1.28rem;line-height:1.3;font-weight:900;letter-spacing:-.015em}'
         '.sub{color:var(--mu);font-size:.9rem;margin:0 0 16px;line-height:1.55}'
-        '.amt{font-size:1.9rem;font-weight:800;letter-spacing:-.02em;margin:10px 0 4px}'
-        '.usd{color:var(--mu);font-size:.92rem;margin-bottom:14px}'
+        '.amt{font-size:1.95rem;font-weight:900;letter-spacing:-.025em;margin:10px 0 4px}'
+        '.usd{color:var(--mu);font-size:.92rem;margin-bottom:14px;font-weight:600}'
         '.pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}'
-        '.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;'
-        'font-size:.8rem;font-weight:700;background:rgba(0,152,234,.13);color:var(--ac)}'
-        '.badge.ok{background:rgba(14,165,114,.15);color:var(--ok)}'
-        '.badge.wn{background:rgba(217,119,6,.15);color:var(--wn)}'
-        '.badge.er{background:rgba(225,29,72,.13);color:var(--er)}'
+        '.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;'
+        'font-size:.78rem;font-weight:800;background:rgba(0,152,234,.15);color:var(--ac);'
+        'border:1px solid rgba(0,152,234,.20);backdrop-filter:blur(10px)}'
+        '.badge.ok{background:rgba(5,150,105,.15);color:var(--ok);border-color:rgba(5,150,105,.24)}'
+        '.badge.wn{background:rgba(217,119,6,.15);color:var(--wn);border-color:rgba(217,119,6,.24)}'
+        '.badge.er{background:rgba(225,29,72,.13);color:var(--er);border-color:rgba(225,29,72,.24)}'
         '.dot{width:8px;height:8px;border-radius:50%;background:currentColor;animation:pulse 1.6s infinite}'
         '@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}'
         '.timer{display:flex;justify-content:space-between;align-items:center;font-size:.82rem;color:var(--mu);'
-        'margin:6px 0 8px}.timer span{display:inline-flex;align-items:center;gap:5px}'
-        '.bar{height:5px;border-radius:999px;background:var(--bd);overflow:hidden;margin-bottom:14px}'
+        'margin:6px 0 8px;font-weight:700}.timer span{display:inline-flex;align-items:center;gap:5px}'
+        '.bar{height:6px;border-radius:999px;background:rgba(0,140,235,.14);overflow:hidden;margin-bottom:14px}'
         '.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--ac2),var(--ac));transition:width 1s linear}'
         '.qr{display:flex;justify-content:center;margin:14px 0}'
-        '.qr svg{border-radius:16px;background:#fff;padding:10px;max-width:218px;height:auto;'
-        'box-shadow:0 8px 24px rgba(0,98,204,.14)}'
-        '.row{margin:10px 0}.lbl{font-size:.76rem;color:var(--mu);margin-bottom:4px;font-weight:700}'
-        '.box{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--bd);'
-        'border-radius:13px;padding:9px 11px}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;'
-        'font-size:.85rem;word-break:break-all;flex:1;direction:ltr;text-align:left}'
-        '.cp{border:0;background:linear-gradient(135deg,var(--ac2),var(--ac));color:var(--actx);border-radius:9px;'
-        'padding:6px 12px;font-size:.78rem;cursor:pointer;font-weight:700;transition:transform .1s}'
-        '.cp:active{transform:scale(.95)}'
-        '.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;text-align:center;'
-        'text-decoration:none;border:0;border-radius:14px;padding:13px 16px;font-size:.94rem;font-weight:800;'
-        'cursor:pointer;margin-top:10px;background:linear-gradient(135deg,var(--ac2),var(--ac));'
-        'color:var(--actx);box-shadow:0 10px 22px rgba(0,136,232,.24);transition:transform .14s}'
-        '.btn:active{transform:scale(.98)}.btn.ok{background:var(--ok);color:#fff;box-shadow:none}'
-        '.btn.sec{background:var(--card2);border:1px solid var(--bd);color:var(--tx);box-shadow:none}'
-        'input{width:100%;padding:12px 13px;border-radius:13px;border:1px solid var(--bd);'
-        'background:var(--card2);color:var(--tx);font-size:1rem;margin-top:4px;outline:none}'
-        'input:focus{border-color:var(--ac)}.note{margin-top:14px;font-size:.8rem;color:var(--mu);line-height:1.55}'
-        '.err{color:var(--er);font-size:.88rem;margin:8px 0;padding:10px 12px;border-radius:12px;'
-        'background:rgba(225,29,72,.11)}'
+        '.qr svg{border-radius:20px;background:#fff;padding:11px;max-width:220px;height:auto;'
+        'box-shadow:0 12px 30px rgba(0,98,204,.18);border:1px solid rgba(255,255,255,.9)}'
+        '.row{margin:11px 0}.lbl{font-size:.76rem;color:var(--mu);margin-bottom:5px;font-weight:800}'
+        '.box{display:flex;align-items:center;gap:8px;background:var(--card2);backdrop-filter:blur(16px);'
+        '-webkit-backdrop-filter:blur(16px);border:1px solid var(--bdw);border-radius:15px;padding:10px 12px;'
+        'box-shadow:var(--sh-sm)}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;'
+        'font-size:.84rem;word-break:break-all;flex:1;direction:ltr;text-align:left}'
+        '.cp{border:0;background:linear-gradient(135deg,var(--ac2),var(--ac));color:var(--actx);border-radius:10px;'
+        'padding:7px 13px;font-size:.78rem;cursor:pointer;font-weight:800;'
+        'box-shadow:0 6px 14px rgba(0,136,232,.26),inset 0 1px 0 rgba(255,255,255,.4);'
+        'transition:transform .16s cubic-bezier(.34,1.56,.64,1)}.cp:active{transform:scale(.92)}'
+        '.btn{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;'
+        'width:100%;text-align:center;text-decoration:none;border:0;border-radius:16px;padding:14px 16px;'
+        'font-size:.94rem;font-weight:800;cursor:pointer;margin-top:10px;'
+        'background:linear-gradient(135deg,var(--ac2) 0%,var(--ac) 55%,#0068d6 100%);color:var(--actx);'
+        'box-shadow:0 12px 26px rgba(0,136,232,.30),inset 0 1.5px 0 rgba(255,255,255,.42);'
+        'transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s}'
+        '.btn::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 25%,'
+        'rgba(255,255,255,.32) 50%,transparent 75%);transform:translateX(-120%);transition:transform .6s ease}'
+        '.btn:hover::after{transform:translateX(120%)}.btn:active{transform:scale(.96)}'
+        '.btn.ok{background:linear-gradient(135deg,#10b981,#059669);color:#fff;box-shadow:0 10px 22px rgba(5,150,105,.28)}'
+        '.btn.sec{background:var(--card2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);'
+        'border:1px solid var(--bdw);color:var(--tx);box-shadow:var(--sh-sm)}'
+        'input{width:100%;padding:13px 14px;border-radius:15px;border:1px solid var(--bdw);'
+        'background:var(--card2);backdrop-filter:blur(14px);color:var(--tx);font-size:.98rem;margin-top:4px;'
+        'outline:none;box-shadow:inset 0 2px 5px rgba(8,28,56,.05);transition:border-color .18s,box-shadow .18s}'
+        'input:focus{border-color:var(--ac);box-shadow:0 0 0 4px rgba(0,152,234,.18)}'
+        '.note{margin-top:14px;font-size:.8rem;color:var(--mu);line-height:1.58}'
+        '.err{color:var(--er);font-size:.86rem;font-weight:700;margin:8px 0;padding:11px 13px;border-radius:14px;'
+        'background:rgba(225,29,72,.12);border:1px solid rgba(225,29,72,.22)}'
         '.done-box{display:none;align-items:center;justify-content:center;gap:8px;padding:14px;'
-        'border-radius:14px;background:rgba(14,165,114,.13);margin:12px 0;color:var(--ok);font-weight:800}'
+        'border-radius:16px;background:rgba(5,150,105,.14);border:1px solid rgba(5,150,105,.24);'
+        'margin:12px 0;color:var(--ok);font-weight:800}'
         '.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(80px);'
-        'background:rgba(11,31,58,.92);color:#fff;padding:9px 18px;border-radius:999px;font-size:.82rem;'
-        'font-weight:700;opacity:0;transition:all .22s;pointer-events:none;z-index:99}'
+        'background:rgba(8,28,56,.88);backdrop-filter:blur(16px);color:#fff;padding:10px 20px;border-radius:999px;'
+        'font-size:.82rem;font-weight:700;opacity:0;transition:all .24s cubic-bezier(.34,1.56,.64,1);'
+        'pointer-events:none;z-index:99;box-shadow:0 12px 28px rgba(0,0,0,.28)}'
         '.toast.show{transform:translateX(-50%) translateY(0);opacity:1}'
-        '.ft{text-align:center;color:var(--mu);font-size:.75rem;margin-top:14px}'
-        '</style></head><body><div class="wrap"><div class="card">'
-        f'{body}</div><div class="ft">Non-custodial on-chain verification · Ton Gram Payment</div></div>'
+        '.ft{text-align:center;color:var(--mu);font-size:.74rem;font-weight:600;margin-top:14px}'
+        '</style></head><body>'
+        '<div class="bg-scene"><div class="bg-grid"></div>'
+        '<div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div></div>'
+        f'<div class="wrap"><div class="card">{body}</div>'
+        '<div class="ft">Non-custodial on-chain verification · Ton Gram Payment</div></div>'
         '<div id="toast" class="toast"></div>'
         '<script>'
-        '(function(){var tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();}'
+        f'var PAGE_LANG={json.dumps(lang)},FROM_APP={from_flag};'
+        'function goBack(){haptic("tap");var tg=window.Telegram&&window.Telegram.WebApp;'
+        'try{if(document.referrer&&new URL(document.referrer).origin===location.origin&&history.length>1){'
+        'history.back();return;}}catch(e){}'
+        'if(FROM_APP||(tg&&tg.initData)){location.href="/app?lang="+encodeURIComponent(PAGE_LANG);return;}'
+        'if(history.length>1){history.back();return;}'
+        'if(tg&&tg.close){tg.close();return;}'
+        'location.href="/app?lang="+encodeURIComponent(PAGE_LANG);}'
+        '(function(){var tg=window.Telegram&&window.Telegram.WebApp;'
+        'var dark=(tg&&tg.colorScheme==="dark")||(!tg&&matchMedia("(prefers-color-scheme:dark)").matches);'
+        'if(dark)document.documentElement.setAttribute("data-theme","dark");'
+        'if(tg){tg.ready();tg.expand();'
+        'if(tg.BackButton){tg.BackButton.onClick(goBack);tg.BackButton.show();}}'
+        'var bb=document.getElementById("back-btn");'
+        'if(bb&&(FROM_APP||(tg&&tg.initData)||history.length>1))bb.classList.add("show");'
         'document.addEventListener("click",function(e){var pop=document.getElementById("lpop");'
         'if(pop&&!e.target.closest(".lang-dd"))pop.classList.remove("open");});})();'
         'function toggleLang(e){e.stopPropagation();var p=document.getElementById("lpop");if(p)p.classList.toggle("open");}'
@@ -218,10 +292,11 @@ def _page_shell(title: str, body: str, lang: str) -> str:
     )
 
 
-def _lang_bar(path: str, current: str) -> str:
+def _lang_bar(path: str, current: str, *, from_app: bool = False) -> str:
     labels = (("fa", "فارسی"), ("en", "English"), ("ru", "Русский"), ("ar", "العربية"))
+    extra = "&from=app" if from_app else ""
     items = [
-        f'<a href="{html.escape(path)}?lang={c}" class="{"on" if c == current else ""}">'
+        f'<a href="{html.escape(path)}?lang={c}{extra}" class="{"on" if c == current else ""}">'
         f'<span>{lbl}</span><span>{c.upper()}</span></a>'
         for c, lbl in labels
     ]
@@ -289,12 +364,15 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             return web.Response(status=429, text="Too many requests")
         code = request.match_info.get("code", "")
         lang = _pick_lang(request)
+        from_app = request.query.get("from") == "app"
         not_found = html.escape(tr_in(lang, "این لینک پرداخت معتبر نیست یا حذف شده است."))
         if not LINK_RE.match(code):
-            return _html(_page_shell("Not found", f"<h1>{not_found}</h1>", lang), 404)
+            nf = f'{_brand_header(f"/p/{code}", lang, from_app=from_app)}<h1>{not_found}</h1>'
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
         link = await store.get_link_by_code(code)
         if link is None or link.status != "active":
-            return _html(_page_shell("Not found", f"<h1>{not_found}</h1>", lang), 404)
+            nf = f'{_brand_header(f"/p/{code}", lang, from_app=from_app)}<h1>{not_found}</h1>'
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
         owner = await store.get_user(link.owner_user_id)
         lang = _pick_lang(request, fallback=(owner.language if owner and owner.language else "en"))
         w = await store.get_wallet(link.wallet_id)
@@ -316,11 +394,11 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         if sold_out:
             sold_txt = html.escape(tr_in(lang, "ظرفیت این لینک پرداخت تکمیل شده است."))
             body = (
-                f'{_brand_header(f"/p/{link.code}", lang)}'
+                f'{_brand_header(f"/p/{link.code}", lang, from_app=from_app)}'
                 f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div>'
                 f'<p class="sub">{sold_txt}</p>'
             )
-            return _html(_page_shell(f"Pay {name}", body, lang))
+            return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app))
 
         if link.asset == "USDT_TRON":
             tg_url = f"https://t.me/{settings.bot_username}?start={link.code}" if settings.bot_username else ""
@@ -328,10 +406,10 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
                       if tg_url else "")
             tron_note = html.escape(tr_in(lang, "پرداخت USDT روی ترون فقط از طریق ربات تلگرام (با کیف پول تأییدشده) ممکن است."))
             body = (
-                f'{_brand_header(f"/p/{link.code}", lang)}'
+                f'{_brand_header(f"/p/{link.code}", lang, from_app=from_app)}'
                 f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div><p class="sub">{tron_note}</p>{tg_btn}'
             )
-            return _html(_page_shell(f"Pay {name}", body, lang))
+            return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app))
 
         price_block = ""
         amount_input = ""
@@ -354,22 +432,24 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             tg_url = f"https://t.me/{settings.bot_username}?start={link.code}"
             tg_btn = f'<a class="btn sec" href="{html.escape(tg_url)}">{html.escape(tr_in(lang, "پرداخت داخل تلگرام"))}</a>'
 
+        q_extra = "&from=app" if from_app else ""
         body = (
-            f'{_brand_header(f"/p/{link.code}", lang)}'
+            f'{_brand_header(f"/p/{link.code}", lang, from_app=from_app)}'
             f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div>'
             f'{price_block}{err_html}'
-            f'<form method="post" action="/p/{html.escape(link.code)}/order?lang={lang}">'
+            f'<form method="post" action="/p/{html.escape(link.code)}/order?lang={lang}{q_extra}">'
             f'{amount_input}{payer_input}'
             f'<button class="btn" type="submit">{html.escape(tr_in(lang, "ادامه و دریافت آدرس پرداخت"))}</button>'
             f'</form>{tg_btn}'
         )
-        return _html(_page_shell(f"Pay {name}", body, lang))
+        return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app))
 
     async def create_web_order(request: web.Request) -> web.Response:
         if not order_limiter.allow(_client_ip(request)):
             return web.Response(status=429, text="Too many requests")
         code = request.match_info.get("code", "")
         lang = _pick_lang(request)
+        q_extra = "&from=app" if request.query.get("from") == "app" else ""
         if not LINK_RE.match(code):
             return web.Response(status=404, text="Not found")
         link = await store.get_link_by_code(code)
@@ -385,12 +465,12 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             try:
                 amount = parse_amount(raw_amt, get_asset(link.asset))
             except AmountError:
-                raise web.HTTPFound(f"/p/{code}?lang={lang}&err={quote_plus('Invalid amount')}") from None
+                raise web.HTTPFound(f"/p/{code}?lang={lang}{q_extra}&err={quote_plus('Invalid amount')}") from None
         try:
             it = await engine.create_guest_intent(link, amount, payer_label=payer_label)
         except PaymentError as exc:
-            raise web.HTTPFound(f"/p/{code}?lang={lang}&err={quote_plus(str(exc)[:120])}") from None
-        raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}")
+            raise web.HTTPFound(f"/p/{code}?lang={lang}{q_extra}&err={quote_plus(str(exc)[:120])}") from None
+        raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}{q_extra}")
 
     # ------------------------------------------------------------------ Web Checkout & Mini App: live order page
     async def order_page(request: web.Request) -> web.Response:
@@ -398,11 +478,14 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             return web.Response(status=429, text="Too many requests")
         tracking = request.match_info.get("tracking", "")
         lang = _pick_lang(request)
+        from_app = request.query.get("from") == "app"
         if not TRACKING_RE.match(tracking):
-            return _html(_page_shell("Not found", "<h1>Order not found</h1>", lang), 404)
+            nf = f'{_brand_header(f"/o/{tracking}", lang, from_app=from_app)}<h1>Order not found</h1>'
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
         it = await store.get_intent_by_tracking(tracking)
         if it is None:
-            return _html(_page_shell("Not found", "<h1>Order not found</h1>", lang), 404)
+            nf = f'{_brand_header(f"/o/{tracking}", lang, from_app=from_app)}<h1>Order not found</h1>'
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
         link = await store.get_link(it.link_id) if it.link_id is not None else None
         ret_url = link.return_url if link and link.return_url else ""
         addr = T.friendly(it.recipient_address_raw, bounceable=False)
@@ -440,7 +523,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         ttl_total = max(60, int(it.expires_at - it.created_at) if it.created_at else settings.intent_ttl_seconds)
         dot_html = "" if st_cls in ("ok", "er") else '<span class="dot"></span>'
         body = (
-            f'{_brand_header(f"/o/{it.tracking_code}", lang)}'
+            f'{_brand_header(f"/o/{it.tracking_code}", lang, from_app=from_app)}'
             f'<div class="pills"><span id="st" class="badge {st_cls}">{dot_html}<span id="stxt">{html.escape(st_lbl)}</span></span></div>'
             f'<div class="amt">{html.escape(amt_str)}</div>'
             f'<div id="trow" class="timer"><span>{_ICO_CLOCK} {html.escape(tr_in(lang, "زمان باقی‌مانده"))}</span><b id="cd">--:--</b></div>'
@@ -476,10 +559,10 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             '.then(function(r){return r.json()}).then(function(d){'
             'if(!d||!d.status)return;var el=document.getElementById("st"),tx=document.getElementById("stxt");'
             'var c=cls(d.status);el.className="badge "+c;if(tx)tx.textContent=d.status_label||d.status;'
-            'if(d.explorer_url){var x=document.getElementById("exp");if(x){x.href=d.explorer_url;x.style.display="block";}}'
+            'if(d.explorer_url){var x=document.getElementById("exp");if(x){x.href=d.explorer_url;x.style.display="flex";}}'
             'if(d.status=="confirmed"||d.status=="overpaid"){window._done=1;haptic("ok");'
-            'var db=document.getElementById("done");if(db)db.style.display="block";'
-            'var rb=document.getElementById("ret");if(rb)rb.style.display="block";'
+            'var db=document.getElementById("done");if(db)db.style.display="flex";'
+            'var rb=document.getElementById("ret");if(rb)rb.style.display="flex";'
             'var tr=document.getElementById("trow"),tb=document.getElementById("tbar");'
             'if(tr)tr.style.display="none";if(tb)tb.style.display="none";}'
             'if(!fin[d.status])setTimeout(poll,4000);else window._done=1;}).catch(function(){setTimeout(poll,6000);})}'
@@ -489,7 +572,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             'if(tr)tr.style.display="none";if(tb)tb.style.display="none";}'
             '</script>'
         )
-        return _html(_page_shell(f"Order {it.tracking_code}", body, lang))
+        return _html(_page_shell(f"Order {it.tracking_code}", body, lang, from_app=from_app))
 
     # ------------------------------------------------------------------ Embeddable 1-line Checkout Script
     async def checkout_js(request: web.Request) -> web.Response:
@@ -774,4 +857,4 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
     app.router.add_post("/api/v1/links", api_create_link)
     app.router.add_post("/api/v1/orders", api_create_order)
     app.router.add_get("/api/v1/orders/{tracking}", api_get_order)
-    attach_miniapp(app, store=store, engine=engine, settings=settings, generate_api_key_fn=generate_api_key)
+    attach_miniapp(app, store=store, engine=engine, settings=settings, generate_api_key_fn=generate_api_key, box=box)

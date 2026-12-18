@@ -998,13 +998,21 @@ class MemoryStore(Store):
         top = sorted(by_link.items(), key=lambda kv: -kv[1])[:5]
         return {"total_orders": len(mine), "paid_orders": len(paid), "by_asset": by_asset, "top_links": top}
 
-    async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str) -> MerchantApiKey:
+    async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str,
+                             key_enc: bytes | None = None) -> MerchantApiKey:
         async with self.lock:
             if any(k.key_hash == key_hash for k in self.api_keys.values()):
                 raise DuplicateError("api key")
-            k = MerchantApiKey(next(self.ids), user_id, label, key_hash, key_hint, "active", self.clock())
+            k = MerchantApiKey(next(self.ids), user_id, label, key_hash, key_hint, "active", self.clock(),
+                               key_enc=key_enc)
             self.api_keys[k.id] = k
             return _c(k)
+
+    async def get_api_key(self, user_id: int, key_id: int) -> MerchantApiKey | None:
+        k = self.api_keys.get(key_id)
+        if k is None or k.user_id != user_id or k.status != "active":
+            return None
+        return _c(k)
 
     async def list_api_keys(self, user_id: int) -> list[MerchantApiKey]:
         return [_c(k) for k in sorted(self.api_keys.values(), key=lambda x: -x.id)

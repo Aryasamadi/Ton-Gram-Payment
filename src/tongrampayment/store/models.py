@@ -272,6 +272,7 @@ class MerchantApiKey:
     status: str = "active"  # active | revoked
     created_at: float = 0.0
     last_used_at: float | None = None
+    key_enc: bytes | None = None  # v2.1.1: AES-256-GCM encrypted plaintext for owner eye-icon reveal
 
 
 @dataclass

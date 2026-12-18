@@ -479,7 +479,11 @@ class Store(ABC):
     async def user_analytics(self, user_id: int, since: float) -> dict[str, Any]:
         raise NotImplementedError
 
-    async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str) -> MerchantApiKey:
+    async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str,
+                             key_enc: bytes | None = None) -> MerchantApiKey:
+        raise NotImplementedError
+
+    async def get_api_key(self, user_id: int, key_id: int) -> MerchantApiKey | None:
         raise NotImplementedError
 
     async def list_api_keys(self, user_id: int) -> list[MerchantApiKey]:

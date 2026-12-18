@@ -1722,4 +1722,14 @@ T: dict[str, str] = {
          "<blockquote>Нажмите на значение, чтобы скопировать.</blockquote>"),
     "📋 پرداخت دستی":
         "📋 Ручная оплата",
+    "🔑 <b>کلیدهای API فروشگاه</b>":
+        "🔑 <b>API-ключи магазина</b>",
+    "🙈 مخفی":
+        "🙈 Скрыть",
+    "👁 نمایش":
+        "👁 Показать",
+    "🗑 لغو":
+        "🗑 Отозвать",
+    "<blockquote>هدر احراز هویت: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>":
+        "<blockquote>Заголовок авторизации: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>",
 }

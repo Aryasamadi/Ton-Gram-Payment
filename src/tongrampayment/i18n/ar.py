@@ -1692,4 +1692,14 @@ T: dict[str, str] = {
          "<blockquote>اضغط على أي قيمة لنسخها.</blockquote>"),
     "📋 پرداخت دستی":
         "📋 الدفع اليدوي",
+    "🔑 <b>کلیدهای API فروشگاه</b>":
+        "🔑 <b>مفاتيح API للمتجر</b>",
+    "🙈 مخفی":
+        "🙈 إخفاء",
+    "👁 نمایش":
+        "👁 عرض",
+    "🗑 لغو":
+        "🗑 إلغاء",
+    "<blockquote>هدر احراز هویت: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>":
+        "<blockquote>ترويسة المصادقة: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>",
 }

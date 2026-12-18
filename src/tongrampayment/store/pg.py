@@ -79,8 +79,9 @@ def _vip(r: Any) -> VipMembership:
 
 
 def _api_key(r: Any) -> MerchantApiKey:
+    enc = r["key_enc"] if "key_enc" in r else None
     return MerchantApiKey(r["id"], r["user_id"], r["label"], r["key_hash"], r["key_hint"], r["status"],
-                          ep(r["created_at"]) or 0, ep(r["last_used_at"]))
+                          ep(r["created_at"]) or 0, ep(r["last_used_at"]), bytes(enc) if enc else None)
 
 
 def _webhook(r: Any) -> WebhookDelivery:
@@ -1263,14 +1264,21 @@ class PgStore(Store):
             "top_links": [(int(r["link_id"]), int(r["cnt"])) for r in top],
         }
 
-    async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str) -> MerchantApiKey:
+    async def create_api_key(self, user_id: int, label: str, key_hash: str, key_hint: str,
+                             key_enc: bytes | None = None) -> MerchantApiKey:
         try:
             r = await self.pool.fetchrow(
-                """INSERT INTO merchant_api_keys(user_id, label, key_hash, key_hint)
-                   VALUES ($1,$2,$3,$4) RETURNING *""", user_id, label[:40], key_hash, key_hint)
+                """INSERT INTO merchant_api_keys(user_id, label, key_hash, key_hint, key_enc)
+                   VALUES ($1,$2,$3,$4,$5) RETURNING *""", user_id, label[:40], key_hash, key_hint, key_enc)
         except asyncpg.UniqueViolationError as exc:
             raise DuplicateError("api key") from exc
         return _api_key(r)
+
+    async def get_api_key(self, user_id: int, key_id: int) -> MerchantApiKey | None:
+        r = await self.pool.fetchrow(
+            "SELECT * FROM merchant_api_keys WHERE id=$1 AND user_id=$2 AND status='active'",
+            key_id, user_id)
+        return _api_key(r) if r else None
 
     async def list_api_keys(self, user_id: int) -> list[MerchantApiKey]:
         rows = await self.pool.fetch(

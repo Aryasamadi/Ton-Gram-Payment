@@ -85,7 +85,9 @@ class MenuButtonStartupTests(Base):
         mb = calls[0][1]["menu_button"]
         self.assertEqual(mb["type"], "web_app")
         self.assertEqual(mb["web_app"]["url"], "https://pay.example.com/app")
+        self.assertEqual(mb["text"], "💎")
         self.assertNotIn("مینی", mb["text"])
+        self.assertNotIn("داشبورد", mb["text"])
 
     async def test_configure_menu_button_skips_when_no_https_url(self):
         called = False
@@ -124,7 +126,7 @@ class MiniAppRoutesAndBotUxTests(Base):
         init_u1 = _sign_init_data(self.s.bot_token, {"id": 1, "first_name": "Payer1"})
 
         async with TestClient(TestServer(app)) as client:
-            # 1. GET /app renders glassmorphism dashboard HTML with Telegram WebApp SDK & SVG logo
+            # 1. GET /app renders liquid-glass dashboard HTML with Telegram WebApp SDK, aurora bg & BackButton
             r = await client.get("/app?lang=fa")
             self.assertEqual(r.status, 200)
             body = await r.text()
@@ -132,6 +134,26 @@ class MiniAppRoutesAndBotUxTests(Base):
             self.assertIn("tgp-logo", body)
             self.assertIn("dock-pill", body)
             self.assertIn("lang-menu", body)
+            self.assertIn("back-btn", body)
+            self.assertIn("BackButton", body)
+            self.assertIn("bg-grid", body)
+
+            # 1b. /p/{code} and /o/{tracking} carry Back button & preserve from=app on order submit
+            rp = await client.get(f"/p/{link.code}?lang=fa&from=app")
+            self.assertEqual(rp.status, 200)
+            p_html = await rp.text()
+            self.assertIn("back-btn show", p_html)
+            self.assertIn("BackButton", p_html)
+            self.assertIn("goBack()", p_html)
+            r_sub = await client.post(f"/p/{link.code}/order?lang=fa&from=app",
+                                      data={"payer": "MiniAppUser"}, allow_redirects=False)
+            self.assertEqual(r_sub.status, 302)
+            self.assertIn("from=app", r_sub.headers["Location"])
+            ro = await client.get(r_sub.headers["Location"])
+            self.assertEqual(ro.status, 200)
+            o_html = await ro.text()
+            self.assertIn("back-btn show", o_html)
+            self.assertIn("BackButton", o_html)
 
             # 2. Unauthenticated or tampered /api/app/bootstrap rejected with 401
             r_unauth = await client.get("/api/app/bootstrap")
@@ -146,6 +168,7 @@ class MiniAppRoutesAndBotUxTests(Base):
             self.assertEqual(b2["user"]["telegram_id"], 2)
             self.assertEqual(len(b2["links"]), 1)
             self.assertNotIn("key_hash", json.dumps(b2))
+            self.assertNotIn("key_enc", json.dumps(b2))
             self.assertNotIn("webhook_secret", json.dumps(b2))
 
             # 4. User 1 cannot see, toggle, QR, or delete User 2's link
@@ -161,7 +184,7 @@ class MiniAppRoutesAndBotUxTests(Base):
                                       headers={"X-Telegram-Init-Data": init_u1})
             self.assertEqual(r_qr_x.status, 404)
 
-            # 5. User 2 creates a new link, fetches QR, toggles, creates & revokes API key
+            # 5. User 2 creates a new link, fetches QR, toggles, creates, eye-reveals & revokes API key
             r_new = await client.post("/api/app/links", headers={"X-Telegram-Init-Data": init_u2},
                                       json={"asset": "TON", "amount": "2.5", "title": "VIP Pass"})
             self.assertEqual(r_new.status, 201)
@@ -180,6 +203,25 @@ class MiniAppRoutesAndBotUxTests(Base):
             self.assertEqual(r_key.status, 201)
             kdata = await r_key.json()
             self.assertTrue(kdata["api_key"].startswith("tgp_live_"))
+
+            # Bootstrap lists key as masked with can_reveal=True (plaintext never leaked in bootstrap)
+            b2_after = await (await client.get("/api/app/bootstrap",
+                                               headers={"X-Telegram-Init-Data": init_u2})).json()
+            self.assertEqual(len(b2_after["api_keys"]), 1)
+            self.assertTrue(b2_after["api_keys"][0]["can_reveal"])
+            self.assertNotIn(kdata["api_key"], json.dumps(b2_after))
+
+            # Owner can reveal plaintext via eye endpoint; other user gets 404; unauth gets 401
+            r_rev_unauth = await client.get(f"/api/app/api-keys/{kdata['id']}/reveal")
+            self.assertEqual(r_rev_unauth.status, 401)
+            r_rev_other = await client.get(f"/api/app/api-keys/{kdata['id']}/reveal",
+                                           headers={"X-Telegram-Init-Data": init_u1})
+            self.assertEqual(r_rev_other.status, 404)
+            r_rev_own = await client.get(f"/api/app/api-keys/{kdata['id']}/reveal",
+                                         headers={"X-Telegram-Init-Data": init_u2})
+            self.assertEqual(r_rev_own.status, 200)
+            self.assertEqual((await r_rev_own.json())["api_key"], kdata["api_key"])
+
             r_rev = await client.delete(f"/api/app/api-keys/{kdata['id']}",
                                         headers={"X-Telegram-Init-Data": init_u2})
             self.assertEqual(r_rev.status, 200)
@@ -230,3 +272,32 @@ class MiniAppRoutesAndBotUxTests(Base):
         self.assertEqual((await self.store.get_intent(it.id)).status, "created")
         await self.cb(1, f"pay:canok:{it.tracking_code}")
         self.assertEqual((await self.store.get_intent(it.id)).status, "expired")
+
+    async def test_bot_link_view_hides_redundant_web_url_and_api_key_eye_toggle(self):
+        _, link = await self.make_receiver()
+        self.bot.s = replace(self.bot.s, webhook_public_url="https://pay.example.com")
+
+        # Link detail screen omits redundant "لینک وب" text line (button already opens it)
+        await self.cb(2, f"l:v:{link.id}")
+        self.assertNotIn("لینک وب", self.api.last_text())
+        self.assertIn("https://pay.example.com/p/", json.dumps(self.api.sent[-1][2], ensure_ascii=False))
+
+        # Merchant API key eye reveal & hide toggle in bot
+        await self.cb(2, "api:menu")
+        await self.cb(2, "api:new")
+        created_txt = self.api.last_text()
+        self.assertIn("tgp_live_", created_txt)
+        self.assertIn("🙈", json.dumps(self.api.sent[-1][2], ensure_ascii=False))
+        keys = await self.store.list_api_keys(2)
+        self.assertEqual(len(keys), 1)
+        self.assertIsNotNone(keys[0].key_enc)
+
+        # Returning to api:menu hides plaintext and shows eye reveal button
+        await self.cb(2, "api:menu")
+        hidden_txt = self.api.last_text()
+        self.assertIn("••••", hidden_txt)
+        self.assertIn(f"api:show:{keys[0].id}", json.dumps(self.api.sent[-1][2], ensure_ascii=False))
+
+        # Clicking eye button reveals exact plaintext key again
+        await self.cb(2, f"api:show:{keys[0].id}")
+        self.assertEqual(self.api.last_text(), created_txt)

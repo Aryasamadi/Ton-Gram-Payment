@@ -68,7 +68,7 @@ async def configure_menu_button(api: BotApi, settings: Settings) -> bool:
     try:
         await api.call(
             "setChatMenuButton",
-            menu_button={"type": "web_app", "text": "داشبورد", "web_app": {"url": f"{base}/app"}},
+            menu_button={"type": "web_app", "text": "💎", "web_app": {"url": f"{base}/app"}},
         )
         log.info("Telegram menu button configured: %s/app", base)
         return True

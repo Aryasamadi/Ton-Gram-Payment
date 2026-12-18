@@ -1713,4 +1713,14 @@ T: dict[str, str] = {
          "<blockquote>Tap any value to copy it.</blockquote>"),
     "📋 پرداخت دستی":
         "📋 Manual Pay",
+    "🔑 <b>کلیدهای API فروشگاه</b>":
+        "🔑 <b>Merchant API Keys</b>",
+    "🙈 مخفی":
+        "🙈 Hide",
+    "👁 نمایش":
+        "👁 Show",
+    "🗑 لغو":
+        "🗑 Revoke",
+    "<blockquote>هدر احراز هویت: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>":
+        "<blockquote>Auth header: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>",
 }
