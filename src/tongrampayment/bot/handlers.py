@@ -23,7 +23,7 @@ from ..config import Settings
 from ..i18n import LANGS, NAMES, norm, set_lang, tr
 from ..payments.codes import LINK_RE, TRACKING_RE, new_link_code
 from ..payments.engine import PaymentEngine, PaymentError
-from ..payments.states import PAID, label
+from ..payments.states import OPEN, PAID, label
 from ..security.crypto import SecretBox
 from ..security.ratelimit import RateLimiter
 from ..services.micropay import MicroPayVerifier
@@ -822,7 +822,7 @@ class BotHandlers:
             [toggle, btn(tr("🗑 حذف لینک"), f"l:del:{x.id}")],
         ]
         if web_url and web_url.startswith("https://"):
-            rows.insert(1, [btn(tr("💎 پیش‌نمایش صفحهٔ پرداخت (مینی‌اپ)"), web_app=web_url)])
+            rows.insert(1, [btn(tr("💎 صفحهٔ پرداخت"), web_app=web_url)])
         rows.append(back("l:list"))
         await self.show(cid, mid, T.link_view(x, url, paid, web_url=web_url), kb(*rows))
 
@@ -1341,34 +1341,40 @@ class BotHandlers:
 
     def _web_pay_btn(self, web_u: str) -> dict[str, Any]:
         if web_u.startswith("https://"):
-            return btn(tr("💎 صفحهٔ پرداخت (مینی‌اپ)"), web_app=web_u)
-        return btn(tr("🌐 صفحهٔ پرداخت وب"), url=web_u)
+            return btn(tr("💎 صفحهٔ پرداخت"), web_app=web_u)
+        return btn(tr("🌐 صفحهٔ پرداخت"), url=web_u)
 
-    def checkout_markup(self, it: Intent) -> dict[str, Any]:
+    def _pay_action_rows(self, it: Intent) -> list[list[dict[str, Any]]]:
+        """Reusable payment continuation buttons for an open order (used in checkout AND status view)."""
         web_u = self.web_order_url(it.tracking_code)
         if is_tron_asset(it.asset):
-            rows = [[btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}"), btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")]]
+            rows: list[list[dict[str, Any]]] = [[btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}")]]
             if web_u and it.asset != "USDT_TRON":
                 rows.append([self._web_pay_btn(web_u)])
-            return kb(*rows)
+            return rows
         addr = T.friendly(it.recipient_address_raw)
         if it.asset != "TON":
-            # Telegram Money / Gram links send TON only; USDT goes through a jetton-capable wallet link.
             rows = [
                 [btn(tr("💵 پرداخت USDT با Tonkeeper"), url=self.engine.external_links(it)["tonkeeper"])],
-                [btn(tr("📋 پرداخت دستی (هر کیف پول)"), f"pay:ext:{it.tracking_code}"), btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}")],
-                [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")],
+                [btn(tr("📋 پرداخت دستی"), f"pay:ext:{it.tracking_code}"), btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}")],
             ]
             if web_u:
                 rows.append([self._web_pay_btn(web_u)])
-            return kb(*rows)
+            return rows
         rows = [
             [btn(tr("💎 پرداخت با Money تلگرام"), url=self.money_link(addr, it.amount_nano))],
-            [btn(tr("📋 پرداخت دستی (هر کیف پول)"), f"pay:ext:{it.tracking_code}"), btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}")],
-            [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")],
+            [btn(tr("📋 پرداخت دستی"), f"pay:ext:{it.tracking_code}"), btn(tr("📱 کد QR"), f"pay:qr:{it.tracking_code}")],
         ]
         if web_u:
             rows.append([self._web_pay_btn(web_u)])
+        return rows
+
+    def checkout_markup(self, it: Intent) -> dict[str, Any]:
+        rows = self._pay_action_rows(it)
+        rows.append([
+            btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}"),
+            btn(tr("✖️ لغو پرداخت"), f"pay:can:{it.tracking_code}"),
+        ])
         return kb(*rows)
 
     async def send_order_qr(self, user: User, cid: int, code: str) -> None:
@@ -1393,10 +1399,12 @@ class BotHandlers:
             await self.show(cid, mid, T.tron_checkout_text(it), self.checkout_markup(it))
             return
         links = self.engine.external_links(it)
+        ctrl = [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")]
+        if it.status in ("created", "awaiting_payment"):
+            ctrl.append(btn(tr("✖️ لغو پرداخت"), f"pay:can:{it.tracking_code}"))
         await self.show(cid, mid, T.manual_pay_text(it, links["ton"]),
-                        kb([btn("Tonkeeper", url=links["tonkeeper"])],
-                           [btn(tr("🔄 بررسی وضعیت پرداخت"), f"pay:st:{it.tracking_code}")],
-                           back("pm:list", tr("‹ تاریخچهٔ پرداخت‌ها"))))
+                        kb([btn("Tonkeeper", url=links["tonkeeper"])], ctrl,
+                           back("m:home", tr("🏠 منوی اصلی"))))
 
     async def show_details(self, user: User, cid: int, code: str) -> None:
         """v1.6.0: «Details» under a payment message: a NEW message with the full payment and the transaction on the
@@ -1418,24 +1426,67 @@ class BotHandlers:
         await self.send(cid, body, kb(*rows) if rows else None)
         await self.notice(cid, tr("جزئیات فرستاده شد."), alert=False)
 
-    async def show_status(self, user: User, cid: int, mid: int | None, code: str, back_to: str | None = None) -> None:
+    async def show_status(self, user: User, cid: int, mid: int | None, code: str, back_to: str | None = None,
+                          *, from_history: bool = False) -> None:
         it = await self.store.get_intent_by_tracking(code) if TRACKING_RE.match(code) else None
         if it is None or user.telegram_id not in (it.payer_user_id, it.recipient_user_id):
             await self.show(cid, mid, tr("پرداختی با این کد برای شما یافت نشد."), kb(back("pm:list")))
             return
         payer = await self.store.get_user(it.payer_user_id) if it.payer_user_id else None
-        rows = []
+        rows: list[list[dict[str, Any]]] = []
         url = T.explorer_url(it, self.s)
         if url:
             rows.append([btn(tr("🔍 مشاهدهٔ تراکنش در اکسپلورر"), url=url)])
+        is_open = it.status in {s.value for s in OPEN}
+        is_payer = user.telegram_id == it.payer_user_id
+        # When the order is still open for the payer, keep payment options & manual cancel accessible right here.
+        if is_open and is_payer:
+            rows.extend(self._pay_action_rows(it))
+        st_cb = f"pay:st:{it.tracking_code}:h" if from_history else f"pay:st:{it.tracking_code}"
         if it.status not in {s.value for s in PAID}:
-            rows.append([btn(tr("🔄 بررسی دوباره"), f"pay:st:{it.tracking_code}")])
-        rows.append([btn(tr("🗑 حذف از تاریخچهٔ من"), f"hc:one:{it.tracking_code}")])
-        rows.append(back(back_to or "pm:list", tr("‹ تاریخچهٔ پرداخت‌ها")))
+            ctrl_row = [btn(tr("🔄 بررسی دوباره"), st_cb)]
+            if is_payer and it.status in ("created", "awaiting_payment"):
+                ctrl_row.append(btn(tr("✖️ لغو پرداخت"), f"pay:can:{it.tracking_code}"))
+            rows.append(ctrl_row)
+        # Delete-from-history belongs ONLY in the Payment History flow, never during active checkout status checks.
+        if from_history:
+            rows.append([btn(tr("🗑 حذف از تاریخچهٔ من"), f"hc:one:{it.tracking_code}")])
+            rows.append(back(back_to or "pm:list", tr("‹ تاریخچهٔ پرداخت‌ها")))
+        else:
+            rows.append(back(back_to or "m:home", tr("🏠 منوی اصلی")))
         await self.show(cid, mid, T.receipt(it, for_recipient=user.telegram_id == it.recipient_user_id,
                                             explorer_tx_url=T.explorer_for(it, self.s), payer=payer),
                         kb(*rows))
         await self.notice(cid, tr("🔄 وضعیت: {p0}", p0=status_text(it.status)), alert=False)
+
+    async def cancel_payment_prompt(self, user: User, cid: int, mid: int | None, code: str) -> None:
+        it = await self.store.get_intent_by_tracking(code) if TRACKING_RE.match(code) else None
+        if it is None or it.payer_user_id != user.telegram_id:
+            await self.notice(cid, tr("پرداخت یافت نشد."))
+            return
+        if it.status not in ("created", "awaiting_payment"):
+            await self.notice(cid, tr("این پرداخت دیگر قابل لغو نیست."), alert=True)
+            await self.show_status(user, cid, mid, code)
+            return
+        await self.show(
+            cid, mid,
+            tr("⚠️ <b>لغو پرداخت</b>\n\nآیا از لغو سفارش <code>{p0}</code> مطمئن هستید؟\n"
+               "<blockquote>اگر قبلاً وجهی واریز کرده‌اید، این سفارش را لغو نکنید و منتظر تأیید بمانید.</blockquote>",
+               p0=T.e(it.tracking_code)),
+            kb([btn(tr("✖️ بله، لغو شود"), f"pay:canok:{it.tracking_code}")],
+               back(f"pay:st:{it.tracking_code}", tr("‹ بازگشت"))))
+
+    async def cancel_payment_confirm(self, user: User, cid: int, mid: int | None, code: str) -> None:
+        try:
+            it = await self.engine.cancel_intent(user.telegram_id, code)
+        except PaymentError as exc:
+            await self.notice(cid, str(exc), alert=True)
+            return
+        await self.notice(cid, tr("✖️ پرداخت لغو شد."), alert=False)
+        await self.show(
+            cid, mid,
+            tr("✖️ <b>پرداخت لغو شد</b>\n\nسفارش <code>{p0}</code> با موفقیت لغو شد.", p0=T.e(it.tracking_code)),
+            kb(back("m:home", tr("🏠 منوی اصلی"))))
 
     async def payments(self, user: User, cid: int, mid: int | None, page: int = 0, query: str | None = None) -> None:
         """History (6 per page). With ``query``: only the user's payments matching it (tracking code, the other
@@ -1466,7 +1517,7 @@ class BotHandlers:
             lines.append(T.payment_line(it, outgoing=outgoing, other=other))
             if TRACKING_RE.match(it.tracking_code):
                 rows.append([btn(f"{'⬆️' if outgoing else '⬇️'} {format_amount(it.amount_nano, it.asset, symbol=True)} · {other[:16]}",
-                                 f"pay:st:{it.tracking_code}")])
+                                 f"pay:st:{it.tracking_code}:h")])
         prefix = "pm:q" if query else "pm:list"
         if query:
             await self.store.set_user_state(user.telegram_id, "pm_query", {"q": query}, ttl=1800)
@@ -1491,7 +1542,7 @@ class BotHandlers:
                 return
             await self.show(cid, mid, T.CLEANUP_ONE_CONFIRM(it.tracking_code),
                             kb([btn(tr("🗑 بله، حذف شود"), f"hc:oneok:{it.tracking_code}")],
-                               back(f"pay:st:{it.tracking_code}", tr("✖️ انصراف"))))
+                               back(f"pay:st:{it.tracking_code}:h", tr("✖️ انصراف"))))
         elif a == "oneok" and len(parts) > 2 and TRACKING_RE.match(parts[2]):
             it = await self.store.get_intent_by_tracking(parts[2])
             n = await self.store.hide_payments(uid, [it.id]) if it else 0
@@ -1881,7 +1932,11 @@ class BotHandlers:
         elif parts[:2] == ["pay", "qr"]:
             await self.send_order_qr(user, cid, parts[2])
         elif parts[:2] == ["pay", "st"]:
-            await self.show_status(user, cid, mid, parts[2])
+            await self.show_status(user, cid, mid, parts[2], from_history=(len(parts) > 3 and parts[3] == "h"))
+        elif parts[:2] == ["pay", "can"]:
+            await self.cancel_payment_prompt(user, cid, mid, parts[2])
+        elif parts[:2] == ["pay", "canok"]:
+            await self.cancel_payment_confirm(user, cid, mid, parts[2])
         elif parts[:2] == ["pay", "dt"]:
             await self.show_details(user, cid, parts[2])
         elif parts[:2] == ["pm", "list"]:

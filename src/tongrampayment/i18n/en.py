@@ -1673,4 +1673,44 @@ T: dict[str, str] = {
         "🗓 30 days",
     "🗓 ۹۰ روز":
         "🗓 90 days",
+    "این پرداخت دیگر قابل لغو نیست.":
+        "This payment can no longer be cancelled.",
+    "تراکنش این سفارش در حال بررسی روی بلاکچین است و قابل لغو نیست.":
+        "A transaction for this order is being verified on-chain and cannot be cancelled.",
+    "دقیقاً همین مبلغ USDT (شبکهٔ TON) را ارسال کنید و کد <code>{p0}</code> را در Comment بگذارید.":
+        "Send this exact USDT amount (TON network) and put <code>{p0}</code> in the Comment field.",
+    ("کد <code>{p0}</code> را در فیلد Comment قرار دهید (در «پرداخت دستی» خودکار پر می‌شود). "
+     "پس از ارسال، «بررسی وضعیت» را بزنید."):
+        ("Put <code>{p0}</code> in the Comment field (auto-filled in Manual Pay). "
+         "After sending, tap Check Status."),
+    "کیف پول شما تأییدشده است؛ بدون Comment هم می‌توانید واریز کنید. پس از ارسال، «بررسی وضعیت» را بزنید.":
+        "Your wallet is verified; you may also pay without a Comment. After sending, tap Check Status.",
+    ("⚠️ <b>لغو پرداخت</b>\n\nآیا از لغو سفارش <code>{p0}</code> مطمئن هستید؟\n"
+     "<blockquote>اگر قبلاً وجهی واریز کرده‌اید، این سفارش را لغو نکنید و منتظر تأیید بمانید.</blockquote>"):
+        ("⚠️ <b>Cancel payment</b>\n\nCancel order <code>{p0}</code>?\n"
+         "<blockquote>If you already sent funds, do not cancel — wait for on-chain confirmation.</blockquote>"),
+    "✖️ <b>پرداخت لغو شد</b>\n\nسفارش <code>{p0}</code> با موفقیت لغو شد.":
+        "✖️ <b>Payment cancelled</b>\n\nOrder <code>{p0}</code> has been cancelled.",
+    "✖️ بله، لغو شود":
+        "✖️ Yes, cancel",
+    "✖️ لغو پرداخت":
+        "✖️ Cancel payment",
+    "✖️ پرداخت لغو شد.":
+        "✖️ Payment cancelled.",
+    "🌐 صفحهٔ پرداخت":
+        "🌐 Payment Page",
+    "💎 صفحهٔ پرداخت":
+        "💎 Payment Page",
+    ("💎 <b>آمادهٔ پرداخت</b>\n\n<b>مبلغ:</b> <code>{p0}</code> {p1}\n<b>آدرس مقصد:</b>\n<code>{p2}</code>\n"
+     "<b>کد پیگیری (Comment):</b> <code>{p3}</code>\n<b>مهلت پرداخت:</b> {p4}\n\n<blockquote>{p5}</blockquote>"):
+        ("💎 <b>Ready to pay</b>\n\n<b>Amount:</b> <code>{p0}</code> {p1}\n<b>Destination:</b>\n<code>{p2}</code>\n"
+         "<b>Tracking code (Comment):</b> <code>{p3}</code>\n<b>Expires:</b> {p4}\n\n<blockquote>{p5}</blockquote>"),
+    ("📋 <b>پرداخت دستی</b>\n\n<b>آدرس:</b>\n<code>{p0}</code>\n<b>مبلغ دقیق:</b> <code>{p1}</code> {p4}\n"
+     "<b>کد پیگیری (Comment):</b> <code>{p2}</code>\n\n<b>لینک انتقال:</b>\n<code>{p3}</code>\n\n"
+     "<blockquote>روی هر مقدار بزنید تا کپی شود.</blockquote>"):
+        ("📋 <b>Manual payment</b>\n\n<b>Address:</b>\n<code>{p0}</code>\n<b>Exact amount:</b> <code>{p1}</code> {p4}\n"
+         "<b>Tracking code (Comment):</b> <code>{p2}</code>\n\n<b>Transfer link:</b>\n<code>{p3}</code>\n\n"
+         "<blockquote>Tap any value to copy it.</blockquote>"),
+    "📋 پرداخت دستی":
+        "📋 Manual Pay",
 }

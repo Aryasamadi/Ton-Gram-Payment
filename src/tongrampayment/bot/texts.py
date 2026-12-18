@@ -417,25 +417,23 @@ def ask_pay_amount(asset: str = "TON") -> str:
 
 
 def checkout_text(it: Intent, payer_has_verified: bool, usd: str = "") -> str:
-    comment_note = (tr("اگر از <b>کیف پول تأییدشدهٔ خودتان</b> پرداخت کنید، Comment لازم نیست.")
-                    if payer_has_verified else
-                    tr("⚠️ در خانهٔ «Comment» کیف پول <b>دقیقاً همین کد</b> را بنویسید: <code>{p0}</code> (روی آن بزنید تا کپی "
-                       "شود). نام، پیام یا هر متن دیگری <b>نیست</b>؛ بدون این کد پرداخت به نام شما شناخته نمی‌شود. برای "
-                       "پرداخت بدون Comment، اول کیف پول خود را در ربات تأیید کنید.", p0=e(it.comment)))
     if it.asset == "TON":
-        how = tr("<b>پرداخت با Money تلگرام:</b> دکمهٔ «💎 پرداخت با Money تلگرام» فرم ارسال را با آدرس و مبلغ آماده باز "
-                  "میکند؛ این فرم Comment را خودش پر نمیکند، پس کد <code>{p0}</code> را در آن بچسبانید. با «📋 پرداخت "
-                  "دستی» لینک Tonkeeper کد را خودکار میگذارد.", p0=e(it.comment))
+        tip = (tr("کیف پول شما تأییدشده است؛ بدون Comment هم می‌توانید واریز کنید. پس از ارسال، «بررسی وضعیت» را بزنید.")
+               if payer_has_verified else
+               tr("کد <code>{p0}</code> را در فیلد Comment قرار دهید (در «پرداخت دستی» خودکار پر می‌شود). "
+                  "پس از ارسال، «بررسی وضعیت» را بزنید.", p0=e(it.comment)))
     else:
-        how = tr("<b>پرداخت USDT:</b> با دکمهٔ «💵 پرداخت USDT با Tonkeeper» یا هر کیف پولی که USDT روی شبکهٔ TON دارد، دقیقاً "
-                  "همین مبلغ USDT را به همین آدرس بفرستید و Comment را بنویسید. برای کارمزد شبکه کمی TON هم در کیف پول لازم "
-                  "است.")
-    return (tr("🧾 <b>آمادهٔ پرداخت</b>\n\n<b>مبلغ:</b> <code>{p0}</code> {p6}\n<b>به "
-               "آدرس:</b>\n<code>{p1}</code>\n<b>متن پیام (Comment):</b> "
-               "<code>{p2}</code>\n<b>کد پیگیری:</b> <code>{p3}</code>\n<b>مهلت:</b> تا {p4}\n\n{p7}\n\n<blockquote>{p5}\nکارمزد را "
-               "شبکهٔ TON میگیرد، نه ربات. پس از پرداخت، «بررسی وضعیت» را بزنید.</blockquote>",
-               p0=amt(it.amount_nano, it.asset), p1=e(friendly(it.recipient_address_raw)), p2=e(it.comment),
-               p3=e(it.tracking_code), p4=ts(it.expires_at), p5=comment_note, p6=unit(it.asset) + usd, p7=how))
+        tip = tr("دقیقاً همین مبلغ USDT (شبکهٔ TON) را ارسال کنید و کد <code>{p0}</code> را در Comment بگذارید.",
+                 p0=e(it.comment))
+    return (tr("💎 <b>آمادهٔ پرداخت</b>\n\n"
+               "<b>مبلغ:</b> <code>{p0}</code> {p1}\n"
+               "<b>آدرس مقصد:</b>\n<code>{p2}</code>\n"
+               "<b>کد پیگیری (Comment):</b> <code>{p3}</code>\n"
+               "<b>مهلت پرداخت:</b> {p4}\n\n"
+               "<blockquote>{p5}</blockquote>",
+               p0=amt(it.amount_nano, it.asset), p1=unit(it.asset) + usd,
+               p2=e(friendly(it.recipient_address_raw)), p3=e(it.comment),
+               p4=ts(it.expires_at), p5=tip))
 
 
 def intent_caption(it: Intent, usd: str = "") -> str:
@@ -446,10 +444,9 @@ def intent_caption(it: Intent, usd: str = "") -> str:
 
 
 def manual_pay_text(it: Intent, ton_link: str) -> str:
-    return tr("📋 <b>پرداخت دستی با هر کیف پول TON</b>\n\n<b>آدرس:</b>\n<code>{p0}</code>\n<b>مبلغ دقیق:</b> <code>{p1}</code> {p4}\n"
-              "<b>متن پیام (Comment):</b> <code>{p2}</code>\n\n<b>لینک "
-              "انتقال:</b>\n<code>{p3}</code>\n\n<blockquote>روی هر مقدار بزنید تا کپی "
-              "شود. بدون Comment، پرداخت فقط وقتی به نام شما ثبت میشود که از کیف پول تأییدشدهٔ خودتان باشد.</blockquote>",
+    return tr("📋 <b>پرداخت دستی</b>\n\n<b>آدرس:</b>\n<code>{p0}</code>\n<b>مبلغ دقیق:</b> <code>{p1}</code> {p4}\n"
+              "<b>کد پیگیری (Comment):</b> <code>{p2}</code>\n\n<b>لینک "
+              "انتقال:</b>\n<code>{p3}</code>\n\n<blockquote>روی هر مقدار بزنید تا کپی شود.</blockquote>",
               p0=e(friendly(it.recipient_address_raw)), p1=amt(it.amount_nano, it.asset), p2=e(it.comment),
               p3=e(ton_link), p4=unit(it.asset))
 

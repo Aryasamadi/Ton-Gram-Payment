@@ -24,7 +24,11 @@ class CleanupTests(Base):
 
     async def test_delete_one_needs_confirmation_and_hides_only_for_me(self):
         it = await self._paid()
+        # From active status check (not history), delete-from-history must NOT appear
         await self.cb(2, f"pay:st:{it.tracking_code}")
+        self.assertNotIn(f"hc:one:{it.tracking_code}", json.dumps(self.api.sent[-1][2]))
+        # From Payment History (:h), delete-from-history appears and requires confirmation
+        await self.cb(2, f"pay:st:{it.tracking_code}:h")
         self.assertIn(f"hc:one:{it.tracking_code}", json.dumps(self.api.sent[-1][2]))
         await self.cb(2, f"hc:one:{it.tracking_code}")
         self.assertEqual((await self.store.page_user_payments(2, 0, 6))[1], 1, "nothing hidden before confirming")

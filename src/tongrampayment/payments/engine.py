@@ -200,6 +200,33 @@ class PaymentEngine:
                 continue
         raise PaymentError(tr("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید."))
 
+    async def cancel_intent(self, user_id: int, tracking_code: str) -> Intent:
+        """Manually cancel an unpaid open order belonging to ``user_id`` (only created / awaiting_payment).
+        Uses EXPIRED with a clear reason so if a transfer still arrives later on-chain, the scanner can still match it."""
+        it = await self.store.get_intent_by_tracking(tracking_code)
+        if it is None or it.payer_user_id != user_id:
+            raise PaymentError(tr("پرداخت یافت نشد."))
+        if it.status not in (S.CREATED.value, S.AWAITING_PAYMENT.value):
+            raise PaymentError(tr("این پرداخت دیگر قابل لغو نیست."))
+        reports = await self.store.list_sent_reports(it.id)
+        if any(r.status == "pending" for r in reports):
+            raise PaymentError(tr("تراکنش این سفارش در حال بررسی روی بلاکچین است و قابل لغو نیست."))
+        done = await self.store.transition(
+            it.id, S.EXPIRED.value, "cancelled by payer", f"user:{user_id}",
+            expected={S.CREATED.value, S.AWAITING_PAYMENT.value},
+            notify=[("widget_update", user_id, "")] if it.widget_message_id else None,
+        )
+        if not done:
+            raise PaymentError(tr("این پرداخت دیگر قابل لغو نیست."))
+        await self.store.audit(user_id, "payment.cancel", "payment", it.id)
+        updated = await self.store.get_intent(it.id) or it
+        if self.webhooks is not None:
+            try:
+                await self.webhooks.enqueue_for_intent(updated)
+            except Exception:  # noqa: BLE001
+                log.exception("webhook enqueue failed on cancel for %s", it.tracking_code)
+        return updated
+
     def amount_limits(self, asset_code: str) -> tuple[int, int]:
         """Allowed order size in the asset's smallest units (TON limits stay configurable as before)."""
         if asset_code == "TON":

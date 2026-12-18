@@ -21,6 +21,7 @@ from .assets import AmountError, NETWORK_ASSETS, format_amount, get_asset, label
 from .bot import texts as T
 from .config import Settings
 from .i18n import RTL, norm, tr_in
+from .miniapp import LOGO_SVG, attach_miniapp
 from .payments.codes import LINK_RE, TRACKING_RE, new_link_code
 from .payments.engine import PaymentEngine, PaymentError
 from .payments.states import label as status_label
@@ -79,6 +80,49 @@ def _pick_lang(request: web.Request, fallback: str = "en") -> str:
     return norm(fallback) or "en"
 
 
+_ICO_CHECK = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>'
+)
+_ICO_CLOCK = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>'
+)
+_ICO_WALLET = (
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/></svg>'
+)
+_ICO_EXT = (
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'
+    '<polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>'
+)
+_ICO_TON = (
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linejoin="round">'
+    '<path d="M5.5 5h13a1.5 1.5 0 0 1 1.3 2.25L12 20.5 4.2 7.25A1.5 1.5 0 0 1 5.5 5z"/><path d="M12 5v15.5"/></svg>'
+)
+_ICO_BACK = (
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/>'
+    '<path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>'
+)
+_ICO_SEAT = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>'
+    '<circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>'
+)
+
+
+def _brand_header(path: str, current: str) -> str:
+    return (
+        f'<div class="brand"><div class="b-left">{LOGO_SVG}<b>Ton Gram Payment</b></div>'
+        f'{_lang_bar(path, current)}</div>'
+    )
+
+
 def _page_shell(title: str, body: str, lang: str) -> str:
     direction = "rtl" if lang in RTL else "ltr"
     return (
@@ -87,63 +131,85 @@ def _page_shell(title: str, body: str, lang: str) -> str:
         f'<title>{html.escape(title)} — Ton Gram Payment</title>'
         '<script src="https://telegram.org/js/telegram-web-app.js"></script>'
         '<style>'
-        ':root{--bg:var(--tg-theme-bg-color,#0b1120);--card:var(--tg-theme-secondary-bg-color,#111827);'
-        '--bd:rgba(148,163,184,.2);--tx:var(--tg-theme-text-color,#f3f4f6);--mu:var(--tg-theme-hint-color,#9ca3af);'
-        '--ac:var(--tg-theme-button-color,#0098ea);--actx:var(--tg-theme-button-text-color,#ffffff);'
-        '--ok:#10b981;--wn:#f59e0b;--er:#ef4444}'
-        '@media(prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#f3f4f6);'
-        '--card:var(--tg-theme-secondary-bg-color,#ffffff);--bd:rgba(15,23,42,.12);'
-        '--tx:var(--tg-theme-text-color,#111827);--mu:var(--tg-theme-hint-color,#6b7280)}}'
-        '*{box-sizing:border-box}body{margin:0;padding:18px 14px 32px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
-        'background:var(--bg);color:var(--tx);display:flex;justify-content:center;min-height:100vh}'
-        '.wrap{width:100%;max-width:440px}.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;'
-        'padding:22px;box-shadow:0 14px 36px rgba(0,0,0,.16)}.brand{display:flex;justify-content:space-between;align-items:center;'
-        'margin-bottom:14px;font-size:.88rem;color:var(--mu)}.brand b{color:var(--tx)}.langs a{color:var(--mu);text-decoration:none;'
-        'margin:0 4px;font-size:.8rem;padding:2px 5px;border-radius:6px}'
-        '.langs a.on{color:var(--ac);font-weight:700;background:rgba(0,152,234,.12)}'
-        'h1{margin:0 0 8px;font-size:1.25rem;line-height:1.3}.sub{color:var(--mu);font-size:.9rem;margin:0 0 16px;line-height:1.5}'
-        '.amt{font-size:1.85rem;font-weight:800;letter-spacing:-.02em;margin:10px 0 4px}'
+        ':root{--bga:#eef6ff;--bgb:#ffffff;--bgc:#dbeefe;--card:rgba(255,255,255,.78);'
+        '--card2:rgba(255,255,255,.92);--bd:rgba(0,152,234,.18);--bdw:rgba(255,255,255,.92);'
+        '--tx:#0b1f3a;--mu:#526b8a;--ac:#0088e8;--ac2:#00a8ff;--actx:#ffffff;'
+        '--ok:#0ea572;--wn:#d97706;--er:#e11d48;--sh:0 16px 40px rgba(0,98,204,.12)}'
+        '@media(prefers-color-scheme:dark){:root{--bga:#061224;--bgb:#0a1d38;--bgc:#0d294d;'
+        '--card:rgba(14,34,64,.68);--card2:rgba(16,40,74,.88);--bd:rgba(56,189,248,.24);'
+        '--bdw:rgba(148,210,255,.22);--tx:#f0f7ff;--mu:#94b2d4;--ac:#29a8ff;--ac2:#0098ea;'
+        '--sh:0 18px 44px rgba(0,0,0,.38)}}'
+        '*{box-sizing:border-box}body{margin:0;padding:18px 14px 36px;'
+        'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
+        'background:linear-gradient(150deg,var(--bga) 0%,var(--bgb) 48%,var(--bgc) 100%);'
+        'background-attachment:fixed;color:var(--tx);display:flex;justify-content:center;min-height:100vh}'
+        '.wrap{width:100%;max-width:440px}.card{background:var(--card);backdrop-filter:blur(22px) saturate(165%);'
+        '-webkit-backdrop-filter:blur(22px) saturate(165%);border:1px solid var(--bdw);border-radius:24px;'
+        'padding:22px;box-shadow:var(--sh)}.brand{display:flex;justify-content:space-between;align-items:center;'
+        'gap:10px;margin-bottom:16px}.b-left{display:flex;align-items:center;gap:9px;font-size:.92rem}'
+        '.tgp-logo{width:32px;height:32px;flex-shrink:0;filter:drop-shadow(0 4px 10px rgba(0,136,232,.28))}'
+        '.lang-dd{position:relative}.lang-t{display:inline-flex;align-items:center;gap:5px;'
+        'border:1px solid var(--bd);background:var(--card2);color:var(--tx);border-radius:11px;'
+        'padding:6px 10px;font-size:.76rem;font-weight:700;cursor:pointer}'
+        '.lang-pop{position:absolute;top:calc(100% + 6px);inset-inline-end:0;min-width:136px;'
+        'background:var(--card2);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);'
+        'border:1px solid var(--bdw);border-radius:14px;padding:5px;display:none;flex-direction:column;'
+        'gap:2px;box-shadow:var(--sh);z-index:40}.lang-pop.open{display:flex}'
+        '.lang-pop a{display:flex;justify-content:space-between;padding:8px 10px;border-radius:9px;'
+        'text-decoration:none;color:var(--tx);font-size:.82rem;font-weight:600}'
+        '.lang-pop a.on,.lang-pop a:hover{background:rgba(0,152,234,.14);color:var(--ac)}'
+        'h1{margin:0 0 8px;font-size:1.28rem;line-height:1.3;font-weight:800}'
+        '.sub{color:var(--mu);font-size:.9rem;margin:0 0 16px;line-height:1.55}'
+        '.amt{font-size:1.9rem;font-weight:800;letter-spacing:-.02em;margin:10px 0 4px}'
         '.usd{color:var(--mu);font-size:.92rem;margin-bottom:14px}'
         '.pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}'
-        '.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:.82rem;font-weight:600;'
-        'background:rgba(0,152,234,.14);color:var(--ac)}'
-        '.badge.ok{background:rgba(16,185,129,.16);color:var(--ok)}'
-        '.badge.wn{background:rgba(245,158,11,.16);color:var(--wn)}'
-        '.badge.er{background:rgba(239,68,68,.16);color:var(--er)}'
+        '.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;'
+        'font-size:.8rem;font-weight:700;background:rgba(0,152,234,.13);color:var(--ac)}'
+        '.badge.ok{background:rgba(14,165,114,.15);color:var(--ok)}'
+        '.badge.wn{background:rgba(217,119,6,.15);color:var(--wn)}'
+        '.badge.er{background:rgba(225,29,72,.13);color:var(--er)}'
         '.dot{width:8px;height:8px;border-radius:50%;background:currentColor;animation:pulse 1.6s infinite}'
         '@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}'
-        '.timer{display:flex;justify-content:space-between;align-items:center;font-size:.82rem;color:var(--mu);margin:6px 0 8px}'
+        '.timer{display:flex;justify-content:space-between;align-items:center;font-size:.82rem;color:var(--mu);'
+        'margin:6px 0 8px}.timer span{display:inline-flex;align-items:center;gap:5px}'
         '.bar{height:5px;border-radius:999px;background:var(--bd);overflow:hidden;margin-bottom:14px}'
-        '.bar>i{display:block;height:100%;background:var(--ac);transition:width 1s linear}'
+        '.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--ac2),var(--ac));transition:width 1s linear}'
         '.qr{display:flex;justify-content:center;margin:14px 0}'
-        '.qr svg{border-radius:14px;background:#fff;padding:8px;max-width:216px;height:auto;box-shadow:0 6px 18px rgba(0,0,0,.12)}'
-        '.row{margin:10px 0}.lbl{font-size:.78rem;color:var(--mu);margin-bottom:4px;font-weight:600}'
-        '.box{display:flex;align-items:center;gap:8px;background:rgba(127,127,127,.08);border:1px solid var(--bd);'
-        'border-radius:12px;padding:9px 11px}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;'
-        'word-break:break-all;flex:1;direction:ltr;text-align:left}'
-        '.cp{border:0;background:var(--ac);color:var(--actx);border-radius:8px;padding:6px 11px;'
-        'font-size:.78rem;cursor:pointer;font-weight:600;transition:transform .1s}'
+        '.qr svg{border-radius:16px;background:#fff;padding:10px;max-width:218px;height:auto;'
+        'box-shadow:0 8px 24px rgba(0,98,204,.14)}'
+        '.row{margin:10px 0}.lbl{font-size:.76rem;color:var(--mu);margin-bottom:4px;font-weight:700}'
+        '.box{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--bd);'
+        'border-radius:13px;padding:9px 11px}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;'
+        'font-size:.85rem;word-break:break-all;flex:1;direction:ltr;text-align:left}'
+        '.cp{border:0;background:linear-gradient(135deg,var(--ac2),var(--ac));color:var(--actx);border-radius:9px;'
+        'padding:6px 12px;font-size:.78rem;cursor:pointer;font-weight:700;transition:transform .1s}'
         '.cp:active{transform:scale(.95)}'
-        '.btn{display:block;width:100%;text-align:center;text-decoration:none;border:0;border-radius:12px;padding:13px 16px;'
-        'font-size:.95rem;font-weight:700;cursor:pointer;margin-top:10px;background:var(--ac);color:var(--actx);transition:opacity .15s}'
-        '.btn:active{opacity:.88}.btn.ok{background:var(--ok);color:#fff}'
-        '.btn.sec{background:transparent;border:1px solid var(--bd);color:var(--tx)}'
-        'input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:transparent;color:var(--tx);'
-        'font-size:1rem;margin-top:4px;outline:none}input:focus{border-color:var(--ac)}'
-        '.note{margin-top:14px;font-size:.8rem;color:var(--mu);line-height:1.55}'
-        '.err{color:var(--er);font-size:.88rem;margin:8px 0;padding:9px 11px;border-radius:10px;background:rgba(239,68,68,.12)}'
-        '.done-box{display:none;text-align:center;padding:14px;border-radius:14px;'
-        'background:rgba(16,185,129,.12);margin:12px 0;color:var(--ok);font-weight:700}'
-        '.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(80px);background:#111827;color:#fff;'
-        'padding:9px 16px;border-radius:999px;font-size:.84rem;font-weight:600;'
-        'opacity:0;transition:all .22s;pointer-events:none;z-index:99}'
+        '.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;text-align:center;'
+        'text-decoration:none;border:0;border-radius:14px;padding:13px 16px;font-size:.94rem;font-weight:800;'
+        'cursor:pointer;margin-top:10px;background:linear-gradient(135deg,var(--ac2),var(--ac));'
+        'color:var(--actx);box-shadow:0 10px 22px rgba(0,136,232,.24);transition:transform .14s}'
+        '.btn:active{transform:scale(.98)}.btn.ok{background:var(--ok);color:#fff;box-shadow:none}'
+        '.btn.sec{background:var(--card2);border:1px solid var(--bd);color:var(--tx);box-shadow:none}'
+        'input{width:100%;padding:12px 13px;border-radius:13px;border:1px solid var(--bd);'
+        'background:var(--card2);color:var(--tx);font-size:1rem;margin-top:4px;outline:none}'
+        'input:focus{border-color:var(--ac)}.note{margin-top:14px;font-size:.8rem;color:var(--mu);line-height:1.55}'
+        '.err{color:var(--er);font-size:.88rem;margin:8px 0;padding:10px 12px;border-radius:12px;'
+        'background:rgba(225,29,72,.11)}'
+        '.done-box{display:none;align-items:center;justify-content:center;gap:8px;padding:14px;'
+        'border-radius:14px;background:rgba(14,165,114,.13);margin:12px 0;color:var(--ok);font-weight:800}'
+        '.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(80px);'
+        'background:rgba(11,31,58,.92);color:#fff;padding:9px 18px;border-radius:999px;font-size:.82rem;'
+        'font-weight:700;opacity:0;transition:all .22s;pointer-events:none;z-index:99}'
         '.toast.show{transform:translateX(-50%) translateY(0);opacity:1}'
-        '.ft{text-align:center;color:var(--mu);font-size:.76rem;margin-top:14px}'
+        '.ft{text-align:center;color:var(--mu);font-size:.75rem;margin-top:14px}'
         '</style></head><body><div class="wrap"><div class="card">'
         f'{body}</div><div class="ft">Non-custodial on-chain verification · Ton Gram Payment</div></div>'
         '<div id="toast" class="toast"></div>'
         '<script>'
-        '(function(){var tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();}})();'
+        '(function(){var tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();}'
+        'document.addEventListener("click",function(e){var pop=document.getElementById("lpop");'
+        'if(pop&&!e.target.closest(".lang-dd"))pop.classList.remove("open");});})();'
+        'function toggleLang(e){e.stopPropagation();var p=document.getElementById("lpop");if(p)p.classList.toggle("open");}'
         'function haptic(k){var tg=window.Telegram&&window.Telegram.WebApp;if(!tg||!tg.HapticFeedback)return;'
         'if(k=="ok")tg.HapticFeedback.notificationOccurred("success");else tg.HapticFeedback.impactOccurred("light");}'
         'function showToast(m){var t=document.getElementById("toast");if(!t)return;t.textContent=m;t.classList.add("show");'
@@ -153,9 +219,26 @@ def _page_shell(title: str, body: str, lang: str) -> str:
 
 
 def _lang_bar(path: str, current: str) -> str:
-    items = [f'<a href="{html.escape(path)}?lang={c}" class="{"on" if c == current else ""}">{c.upper()}</a>'
-             for c in ("fa", "en", "ru", "ar")]
-    return '<span class="langs">' + "".join(items) + "</span>"
+    labels = (("fa", "فارسی"), ("en", "English"), ("ru", "Русский"), ("ar", "العربية"))
+    items = [
+        f'<a href="{html.escape(path)}?lang={c}" class="{"on" if c == current else ""}">'
+        f'<span>{lbl}</span><span>{c.upper()}</span></a>'
+        for c, lbl in labels
+    ]
+    globe = (
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">'
+        '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 '
+        '15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>'
+    )
+    chev = (
+        '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">'
+        '<path d="M6 9l6 6 6-6"/></svg>'
+    )
+    return (
+        f'<div class="lang-dd"><button type="button" class="lang-t" onclick="toggleLang(event)">'
+        f'{globe}<span>{html.escape(current.upper())}</span>{chev}</button>'
+        f'<div id="lpop" class="lang-pop">{"".join(items)}</div></div>'
+    )
 
 
 def _status_class(st: str) -> str:
@@ -217,7 +300,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         w = await store.get_wallet(link.wallet_id)
         verified = bool(w and w.status == "verified" and w.address_raw == link.recipient_address_raw)
         name = html.escape((owner.display_name or owner.tg_name) if owner else "Merchant")
-        ver_badge = f'<span class="badge ok">✓ {html.escape(tr_in(lang, "✅ تأییدشده"))}</span>' if verified else ""
+        ver_badge = (f'<span class="badge ok">{_ICO_CHECK} {html.escape(tr_in(lang, "✅ تأییدشده").lstrip("✅ "))}</span>'
+                     if verified else "")
         seats_badge = ""
         sold_out = False
         if link.max_uses is not None:
@@ -225,14 +309,14 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             rem = max(0, link.max_uses - paid_cnt)
             sold_out = rem == 0
             seats_cls = "er" if sold_out else ""
-            seats_badge = f'<span class="badge {seats_cls}">🎫 {paid_cnt} / {link.max_uses}</span>'
+            seats_badge = f'<span class="badge {seats_cls}">{_ICO_SEAT} {paid_cnt} / {link.max_uses}</span>'
         err_msg = html.escape(request.query.get("err", ""))
         err_html = f'<div class="err">{err_msg}</div>' if err_msg else ""
 
         if sold_out:
             sold_txt = html.escape(tr_in(lang, "ظرفیت این لینک پرداخت تکمیل شده است."))
             body = (
-                f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/p/{link.code}", lang)}</div>'
+                f'{_brand_header(f"/p/{link.code}", lang)}'
                 f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div>'
                 f'<p class="sub">{sold_txt}</p>'
             )
@@ -244,7 +328,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
                       if tg_url else "")
             tron_note = html.escape(tr_in(lang, "پرداخت USDT روی ترون فقط از طریق ربات تلگرام (با کیف پول تأییدشده) ممکن است."))
             body = (
-                f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/p/{link.code}", lang)}</div>'
+                f'{_brand_header(f"/p/{link.code}", lang)}'
                 f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div><p class="sub">{tron_note}</p>{tg_btn}'
             )
             return _html(_page_shell(f"Pay {name}", body, lang))
@@ -271,7 +355,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             tg_btn = f'<a class="btn sec" href="{html.escape(tg_url)}">{html.escape(tr_in(lang, "پرداخت داخل تلگرام"))}</a>'
 
         body = (
-            f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/p/{link.code}", lang)}</div>'
+            f'{_brand_header(f"/p/{link.code}", lang)}'
             f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div>'
             f'{price_block}{err_html}'
             f'<form method="post" action="/p/{html.escape(link.code)}/order?lang={lang}">'
@@ -332,19 +416,22 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         is_paid = it.status in ("confirmed", "overpaid")
         wallet_btns = ""
         if "tonkeeper" in links:
-            wallet_btns += f'<a class="btn" href="{html.escape(links["tonkeeper"])}" target="_blank" rel="noopener">💎 Tonkeeper</a>'
+            wallet_btns += (f'<a class="btn" href="{html.escape(links["tonkeeper"])}" '
+                            f'target="_blank" rel="noopener">{_ICO_TON} Tonkeeper</a>')
         if "ton" in links:
-            wallet_btns += f'<a class="btn sec" href="{html.escape(links["ton"])}">🔗 {html.escape(tr_in(lang, "باز کردن در کیف پول"))}</a>'
+            wallet_btns += (f'<a class="btn sec" href="{html.escape(links["ton"])}">'
+                            f'{_ICO_WALLET} {html.escape(tr_in(lang, "باز کردن در کیف پول"))}</a>')
         exp_url = T.explorer_url(it, settings)
         exp_html = (f'<a id="exp" class="btn sec" href="{html.escape(exp_url)}" target="_blank" rel="noopener">'
-                    f'🔍 {html.escape(tr_in(lang, "مشاهده در اکسپلورر"))}</a>'
-                    if exp_url else '<a id="exp" class="btn sec" style="display:none" target="_blank" rel="noopener">🔍 Explorer</a>')
-        ret_html = (f'<a id="ret" class="btn ok" style="display:{"block" if is_paid else "none"}" '
-                    f'href="{html.escape(ret_url)}">↩️ {html.escape(tr_in(lang, "بازگشت به فروشگاه"))}</a>'
+                    f'{_ICO_EXT} {html.escape(tr_in(lang, "مشاهده در اکسپلورر"))}</a>'
+                    if exp_url else f'<a id="exp" class="btn sec" style="display:none" target="_blank" rel="noopener">'
+                    f'{_ICO_EXT} Explorer</a>')
+        ret_html = (f'<a id="ret" class="btn ok" style="display:{"flex" if is_paid else "none"}" '
+                    f'href="{html.escape(ret_url)}">{_ICO_BACK} {html.escape(tr_in(lang, "بازگشت به فروشگاه"))}</a>'
                     if ret_url else "")
         cp_lbl = html.escape(tr_in(lang, "کپی"))
         copied_lbl = tr_in(lang, "کپی شد ✓")
-        paid_msg = html.escape(tr_in(lang, "✅ پرداخت شما روی بلاکچین تأیید شد!"))
+        paid_msg = html.escape(tr_in(lang, "✅ پرداخت شما روی بلاکچین تأیید شد!").lstrip("✅ "))
         note_txt = html.escape(tr_in(
             lang,
             "کد پیگیری را دقیقاً در فیلد Comment / Memo تراکنش وارد کنید. "
@@ -353,12 +440,12 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         ttl_total = max(60, int(it.expires_at - it.created_at) if it.created_at else settings.intent_ttl_seconds)
         dot_html = "" if st_cls in ("ok", "er") else '<span class="dot"></span>'
         body = (
-            f'<div class="brand"><b>💎 Ton Gram Payment</b>{_lang_bar(f"/o/{it.tracking_code}", lang)}</div>'
+            f'{_brand_header(f"/o/{it.tracking_code}", lang)}'
             f'<div class="pills"><span id="st" class="badge {st_cls}">{dot_html}<span id="stxt">{html.escape(st_lbl)}</span></span></div>'
             f'<div class="amt">{html.escape(amt_str)}</div>'
-            f'<div id="trow" class="timer"><span>⏱ {html.escape(tr_in(lang, "زمان باقی‌مانده"))}</span><b id="cd">--:--</b></div>'
+            f'<div id="trow" class="timer"><span>{_ICO_CLOCK} {html.escape(tr_in(lang, "زمان باقی‌مانده"))}</span><b id="cd">--:--</b></div>'
             f'<div id="tbar" class="bar"><i id="barf" style="width:100%"></i></div>'
-            f'<div id="done" class="done-box" style="display:{"block" if is_paid else "none"}">{paid_msg}</div>'
+            f'<div id="done" class="done-box" style="display:{"flex" if is_paid else "none"}">{_ICO_CHECK} {paid_msg}</div>'
             f'<div class="qr">{svg}</div>'
             f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "مبلغ دقیق"))}</div>'
             f'<div class="box"><span class="code" id="amt">{html.escape(amt_plain)}</span>'
@@ -687,3 +774,4 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
     app.router.add_post("/api/v1/links", api_create_link)
     app.router.add_post("/api/v1/orders", api_create_order)
     app.router.add_get("/api/v1/orders/{tracking}", api_get_order)
+    attach_miniapp(app, store=store, engine=engine, settings=settings, generate_api_key_fn=generate_api_key)

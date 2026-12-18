@@ -1,4 +1,7 @@
 <p align="center">
+  <img src="docs/assets/logo.svg" alt="Ton Gram Payment Logo" width="96" height="96">
+</p>
+<p align="center">
   <img src="docs/assets/banner.svg" alt="Ton Gram Payment — identity-verified crypto payments inside Telegram" width="100%">
 </p>
 
@@ -41,7 +44,7 @@ The bot then checks the **finalized transaction on the blockchain** before telli
 | | |
 |---|---|
 | 💳 **Payment links** | Fixed or open amount, priced in the asset or in USD, with optional limited seats (`max_uses`) and HTTPS `return_url`. |
-| 💎 **Telegram Mini App & Web Checkout** | Every link opens natively as a Telegram Mini App or in any browser (`/p/<code>`, `/o/<tracking>`) with live countdown, QR codes, haptic feedback, and one-line website embed (`/checkout.js`). |
+| 💎 **Telegram Dashboard & Web Checkout** | Full glassmorphism Telegram WebApp dashboard (`/app`, wired to Telegram's Menu button via HMAC-verified `initData`) plus browser/in-app checkout (`/p/<code>`, `/o/<tracking>`) with live countdown, QR codes, and one-line website embed (`/checkout.js`). |
 | 🔌 **Merchant API & Webhooks** | Generate Bearer API keys (`/api/v1/*`) and configure SSRF-safe, HMAC-SHA256 signed webhooks inside Telegram ([Merchant API guide](docs/MERCHANT_API.md)). |
 | 🎟 **VIP Channel Paywall & Subscriptions** | Attach a private Telegram channel or group (lifetime or timed 30/90-day plans); auto-sends one-time invite links, 3-day renewal reminders, and auto-removes expired members. |
 | 🪪 **Proven identity** | Wallet ownership verified with `signData` or a unique micro-payment; payments linked to a Telegram ID only with on-chain evidence. |
@@ -92,11 +95,11 @@ Open your bot in Telegram and send `/start`.
 > Copy `MASTER_KEY` and `BACKUP_PASSPHRASE` from `.env` into a password manager **outside the server** right away.
 > Without them, stored API keys and backups cannot be decrypted.
 
-**Webhook, Mini App & Web Checkout with HTTPS (optional):** point a domain's DNS `A` record at the server and open ports `80` and `443`.
-Enter the domain at the prompt. Caddy then obtains a Let's Encrypt certificate automatically and exposes only the Telegram webhook (`/telegram/webhook`), Web Checkout / Mini App (`/p/*`, `/o/*`, `/checkout.js`), and Merchant API (`/api/v1/*`).
+**Webhook, Dashboard & Web Checkout with HTTPS (optional):** point a domain's DNS `A` record at the server and open ports `80` and `443`.
+Enter the domain at the prompt. Caddy then obtains a Let's Encrypt certificate automatically and exposes only `/telegram/webhook`, the Telegram Dashboard (`/app`, `/app/*`, `/api/app/*`), Web Checkout (`/p/*`, `/o/*`, `/checkout.js`), and Merchant API (`/api/v1/*`).
 
 **Other servers:** anything that runs Docker Engine with Compose v2 works the same way: cloud VMs, a home server, or Docker Desktop for local testing.
-Behind your own reverse proxy (e.g. Nginx), proxy `/telegram/webhook`, `/p/*`, `/o/*`, `/checkout.js`, and `/api/v1/*` to `127.0.0.1:8080` and leave Caddy off.
+Behind your own reverse proxy (e.g. Nginx), proxy `/telegram/webhook`, `/app`, `/app/*`, `/api/app/*`, `/p/*`, `/o/*`, `/checkout.js`, and `/api/v1/*` to `127.0.0.1:8080` and leave Caddy off.
 See [docs/INSTALL_VPS.md](docs/INSTALL_VPS.md) for details.
 
 ## ⚙️ Configuration

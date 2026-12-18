@@ -59,6 +59,24 @@ def _stop_event() -> asyncio.Event:
     return ev
 
 
+async def configure_menu_button(api: BotApi, settings: Settings) -> bool:
+    """Register the bottom-left Telegram Menu button pointing to /app when HTTPS public URL is configured.
+    Non-fatal: logs a warning and returns False on Telegram API error so startup is never blocked."""
+    base = (settings.webhook_public_url or "").strip().rstrip("/")
+    if not base.startswith("https://"):
+        return False
+    try:
+        await api.call(
+            "setChatMenuButton",
+            menu_button={"type": "web_app", "text": "داشبورد", "web_app": {"url": f"{base}/app"}},
+        )
+        log.info("Telegram menu button configured: %s/app", base)
+        return True
+    except TelegramError as exc:
+        log.warning("setChatMenuButton failed (continuing startup): %s", exc.description)
+        return False
+
+
 async def run_bot(settings: Settings) -> None:
     store, box, api, dbh = await _common(settings)
     drain = asyncio.create_task(dbh.drain_forever(store))
@@ -94,6 +112,7 @@ async def run_bot(settings: Settings) -> None:
                            commands=[{"command": c, "description": tr_in(code or "fa", d)} for c, d in COMMANDS])
         except TelegramError as exc:
             log.warning("setMyCommands(%s) failed: %s", code, exc.description)
+    await configure_menu_button(api, settings)
     stop = _stop_event()
     started = time.time()
     health = web.Application()

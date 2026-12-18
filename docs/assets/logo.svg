@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="tgp-logo-title tgp-logo-desc">
+  <title id="tgp-logo-title">Ton Gram Payment Logo</title>
+  <desc id="tgp-logo-desc">White and TON-blue faceted crystal emblem representing non-custodial Telegram crypto payments</desc>
+  <defs>
+    <linearGradient id="tgp-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="48%" stop-color="#0098EA"/>
+      <stop offset="100%" stop-color="#0055D4"/>
+    </linearGradient>
+    <radialGradient id="tgp-glow" cx="28%" cy="22%" r="72%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#7DD3FC" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#0055D4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tgp-crystal-l" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E0F2FE"/>
+    </linearGradient>
+    <linearGradient id="tgp-crystal-r" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0F9FF"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </linearGradient>
+    <linearGradient id="tgp-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+    </linearGradient>
+  </defs>
+  <!-- Frosted TON-blue squircle container -->
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#tgp-bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#tgp-glow)"/>
+  <rect x="30" y="30" width="452" height="452" rx="110" fill="none" stroke="url(#tgp-rim)" stroke-width="5"/>
+  <!-- Soft glass halo ring -->
+  <circle cx="256" cy="256" r="168" fill="#FFFFFF" fill-opacity="0.09"/>
+  <!-- Iconic TON Crystal Diamond in crisp white with dual-facet depth -->
+  <path d="M148 158 H256 V382 C249 382 242 378 238 371 L128 190 C120 176 130 158 148 158 Z"
+        fill="url(#tgp-crystal-l)"/>
+  <path d="M364 158 H256 V382 C263 382 270 378 274 371 L384 190 C392 176 382 158 364 158 Z"
+        fill="url(#tgp-crystal-r)"/>
+  <!-- Inner facet crease lines for crystal sharpness -->
+  <path d="M148 158 H364 M256 158 V380" fill="none" stroke="#0082D6" stroke-opacity="0.22" stroke-width="10" stroke-linecap="round"/>
+  <path d="M168 184 H242 V326 L160 194 C157 189 161 184 168 184 Z" fill="#0098EA" fill-opacity="0.14"/>
+  <path d="M344 184 H270 V326 L352 194 C355 189 351 184 344 184 Z" fill="#0077CC" fill-opacity="0.22"/>
+  <!-- Verified payment badge (subtle white pill with TON-blue check) -->
+  <g transform="translate(362 356)">
+    <circle r="56" fill="#FFFFFF" fill-opacity="0.96"/>
+    <circle r="56" fill="none" stroke="#0098EA" stroke-opacity="0.22" stroke-width="6"/>
+    <path d="M-22 2 L-6 18 L24 -16" fill="none" stroke="#0088E8" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
