@@ -371,6 +371,11 @@ class MemoryStore(Store):
         async with self.lock:
             self.users[telegram_id].language = language
 
+    async def set_show_username(self, telegram_id: int, show: bool) -> None:
+        async with self.lock:
+            if telegram_id in self.users:
+                self.users[telegram_id].show_username = bool(show)
+
     async def accept_terms(self, telegram_id: int, now: float) -> None:
         async with self.lock:
             u = self.users[telegram_id]
@@ -378,6 +383,16 @@ class MemoryStore(Store):
 
     async def count_link_paid(self, link_id: int) -> int:
         return sum(1 for x in self.intents.values() if x.link_id == link_id and x.status in ("confirmed", "overpaid"))
+
+    async def count_links_paid(self, link_ids: list[int]) -> dict[int, int]:
+        wanted = set(link_ids)
+        if not wanted:
+            return {}
+        counts: dict[int, int] = {lid: 0 for lid in wanted}
+        for x in self.intents.values():
+            if x.link_id in wanted and x.status in ("confirmed", "overpaid"):
+                counts[x.link_id] += 1
+        return counts
 
     async def verified_wallet_owners(self, address_raw: str) -> list[int]:
         return sorted({w.user_id for w in self.wallets.values() if w.address_raw == address_raw

@@ -143,54 +143,45 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         '<script src="https://telegram.org/js/telegram-web-app.js"></script>'
         '<style>'
         ':root{'
-        '--bg-mesh:radial-gradient(120% 80% at 10% -10%,rgba(0,152,234,.42) 0%,rgba(56,189,248,.16) 38%,transparent 66%),'
-        'radial-gradient(100% 90% at 95% 18%,rgba(37,99,235,.28) 0%,rgba(125,211,252,.22) 40%,transparent 70%),'
-        'radial-gradient(110% 80% at 50% 105%,rgba(0,168,255,.32) 0%,rgba(224,242,254,.55) 45%,transparent 78%),'
-        'linear-gradient(160deg,#ffffff 0%,#e8f4ff 48%,#d2eaff 100%);'
-        '--o1:rgba(0,152,234,.40);--o2:rgba(56,189,248,.44);--o3:rgba(37,99,235,.28);'
-        '--w1:rgba(0,152,234,.11);--w2:rgba(255,255,255,.45);'
-        '--card:rgba(255,255,255,.58);--card2:rgba(255,255,255,.78);--bd:rgba(0,140,235,.20);'
-        '--bdw:rgba(255,255,255,.94);--st:rgba(255,255,255,.96);--sb:rgba(0,120,225,.12);'
+        '--bg-mesh:linear-gradient(160deg,#ffffff 0%,#edf6ff 52%,#dceeff 100%);'
+        '--a1:radial-gradient(circle,rgba(0,152,234,.32) 0%,rgba(56,189,248,.12) 42%,transparent 72%);'
+        '--a2:radial-gradient(circle,rgba(56,189,248,.30) 0%,rgba(186,230,253,.16) 45%,transparent 74%);'
+        '--a3:radial-gradient(circle,rgba(37,99,235,.20) 0%,rgba(0,168,255,.10) 44%,transparent 72%);'
+        '--card:rgba(255,255,255,.78);--card2:rgba(255,255,255,.90);--bd:rgba(0,140,235,.20);'
+        '--bdw:rgba(255,255,255,.96);--st:rgba(255,255,255,.98);--sb:rgba(0,120,225,.10);'
         '--tx:#081c38;--mu:#446182;--ac:#0084e6;--ac2:#00b0ff;--actx:#ffffff;'
         '--ok:#059669;--wn:#d97706;--er:#e11d48;'
-        '--sh:0 18px 46px rgba(0,104,214,.15),inset 0 1.5px 0 var(--st),inset 0 -1px 0 var(--sb);'
-        '--sh-sm:0 8px 20px rgba(0,104,214,.11),inset 0 1.5px 0 var(--st)}'
+        '--sh:0 16px 40px rgba(0,104,214,.12),inset 0 1.5px 0 var(--st),inset 0 -1px 0 var(--sb);'
+        '--sh-sm:0 6px 18px rgba(0,104,214,.09),inset 0 1.5px 0 var(--st)}'
         'html[data-theme="dark"]{'
-        '--bg-mesh:radial-gradient(110% 80% at 10% -10%,rgba(0,168,255,.42) 0%,rgba(0,120,230,.18) 42%,transparent 70%),'
-        'radial-gradient(95% 85% at 95% 22%,rgba(56,189,248,.30) 0%,rgba(30,64,175,.24) 45%,transparent 74%),'
-        'radial-gradient(120% 80% at 40% 108%,rgba(14,165,233,.34) 0%,transparent 72%),'
-        'linear-gradient(160deg,#041022 0%,#081c3a 48%,#0c2a56 100%);'
-        '--o1:rgba(0,168,255,.32);--o2:rgba(56,189,248,.26);--o3:rgba(37,99,235,.30);'
-        '--w1:rgba(56,189,248,.10);--w2:rgba(148,210,255,.07);'
-        '--card:rgba(12,32,64,.54);--card2:rgba(16,42,82,.76);--bd:rgba(56,189,248,.28);'
-        '--bdw:rgba(165,220,255,.28);--st:rgba(210,240,255,.24);--sb:rgba(0,0,0,.32);'
+        '--bg-mesh:linear-gradient(160deg,#041022 0%,#081c3a 52%,#0c2a56 100%);'
+        '--a1:radial-gradient(circle,rgba(0,168,255,.32) 0%,rgba(0,120,230,.12) 44%,transparent 72%);'
+        '--a2:radial-gradient(circle,rgba(56,189,248,.24) 0%,rgba(30,64,175,.12) 45%,transparent 74%);'
+        '--a3:radial-gradient(circle,rgba(37,99,235,.26) 0%,rgba(14,165,233,.10) 44%,transparent 72%);'
+        '--card:rgba(14,35,68,.76);--card2:rgba(18,44,86,.88);--bd:rgba(56,189,248,.28);'
+        '--bdw:rgba(165,220,255,.26);--st:rgba(210,240,255,.22);--sb:rgba(0,0,0,.32);'
         '--tx:#f2f8ff;--mu:#9dc0e6;--ac:#29b6ff;--ac2:#0098ea;'
-        '--sh:0 20px 48px rgba(0,0,0,.44),inset 0 1.5px 0 var(--st),inset 0 -1px 0 var(--sb);'
-        '--sh-sm:0 10px 24px rgba(0,0,0,.32),inset 0 1.5px 0 var(--st)}'
+        '--sh:0 18px 44px rgba(0,0,0,.40),inset 0 1.5px 0 var(--st),inset 0 -1px 0 var(--sb);'
+        '--sh-sm:0 8px 22px rgba(0,0,0,.28),inset 0 1.5px 0 var(--st)}'
         '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;padding:18px 14px 36px;'
         'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg-mesh);'
         'background-attachment:fixed;color:var(--tx);display:flex;justify-content:center;min-height:100vh;overflow-x:hidden}'
         '.bg-scene{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}'
-        '.orb{position:absolute;border-radius:50%;filter:blur(62px);will-change:transform}'
-        '.orb.o1{width:320px;height:320px;top:-100px;left:-85px;background:var(--o1);animation:wa 23s ease-in-out infinite}'
-        '.orb.o2{width:280px;height:280px;top:28%;right:-90px;background:var(--o2);animation:wb 29s ease-in-out infinite}'
-        '.orb.o3{width:270px;height:270px;bottom:-85px;left:10%;background:var(--o3);animation:wc 37s ease-in-out infinite}'
-        '.bg-waves{position:absolute;inset:0;width:100%;height:100%}'
-        '.bg-waves .w1{fill:var(--w1);animation:rb1 22s ease-in-out infinite alternate}'
-        '.bg-waves .w2{fill:var(--w2);animation:rb2 27s ease-in-out infinite alternate}'
-        '@keyframes wa{0%,100%{transform:translate3d(0,0,0) scale(1)}35%{transform:translate3d(38px,26px,0) scale(1.08)}'
-        '70%{transform:translate3d(-18px,46px,0) scale(.95)}}'
-        '@keyframes wb{0%,100%{transform:translate3d(0,0,0) scale(1)}33%{transform:translate3d(-42px,28px,0) scale(1.08)}'
-        '66%{transform:translate3d(-14px,-34px,0) scale(.95)}}'
-        '@keyframes wc{0%,100%{transform:translate3d(0,0,0) scale(1)}40%{transform:translate3d(32px,-30px,0) scale(1.07)}'
-        '75%{transform:translate3d(-24px,-38px,0) scale(.96)}}'
-        '@keyframes rb1{0%{transform:translate3d(-3%,0,0)}50%{transform:translate3d(3%,-12px,0)}100%{transform:translate3d(-2%,10px,0)}}'
-        '@keyframes rb2{0%{transform:translate3d(3%,8px,0)}50%{transform:translate3d(-3%,-10px,0)}100%{transform:translate3d(2%,8px,0)}}'
-        '@keyframes rise{from{opacity:.94;transform:translateY(5px)}to{opacity:1;transform:none}}'
+        '.aur{position:absolute;border-radius:50%;filter:blur(105px);will-change:transform}'
+        '.aur.a1{width:520px;height:520px;top:-190px;left:-170px;background:var(--a1);animation:wa 38s ease-in-out infinite}'
+        '.aur.a2{width:480px;height:480px;top:18%;right:-180px;background:var(--a2);animation:wb 44s ease-in-out infinite}'
+        '.aur.a3{width:500px;height:500px;bottom:-190px;left:4%;background:var(--a3);animation:wc 50s ease-in-out infinite}'
+        '@keyframes wa{0%,100%{transform:translate3d(0,0,0) scale(1)}35%{transform:translate3d(56px,36px,0) scale(1.09)}'
+        '70%{transform:translate3d(-24px,60px,0) scale(.94)}}'
+        '@keyframes wb{0%,100%{transform:translate3d(0,0,0) scale(1)}33%{transform:translate3d(-60px,40px,0) scale(1.08)}'
+        '66%{transform:translate3d(-18px,-44px,0) scale(.94)}}'
+        '@keyframes wc{0%,100%{transform:translate3d(0,0,0) scale(1)}40%{transform:translate3d(48px,-36px,0) scale(1.08)}'
+        '75%{transform:translate3d(-30px,-48px,0) scale(.95)}}'
+        '@keyframes rise{from{opacity:.96;transform:translateY(4px)}to{opacity:1;transform:none}}'
         '.wrap{position:relative;z-index:1;width:100%;max-width:440px}'
-        '.card{background:var(--card);backdrop-filter:blur(28px) saturate(195%);'
-        '-webkit-backdrop-filter:blur(28px) saturate(195%);border:1px solid var(--bdw);border-radius:26px;'
-        'padding:20px;box-shadow:var(--sh);animation:rise .22s cubic-bezier(.22,1,.36,1)}'
+        '.card{background:var(--card);backdrop-filter:blur(20px) saturate(180%);'
+        '-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid var(--bdw);border-radius:26px;'
+        'padding:20px;box-shadow:var(--sh)}'
         '.brand{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}'
         '.b-left{display:flex;align-items:center;gap:8px;font-size:.92rem;min-width:0}'
         '.back-btn{display:none;align-items:center;justify-content:center;width:36px;height:36px;border-radius:13px;'
@@ -200,13 +191,13 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         'html[dir="rtl"] .back-btn svg{transform:scaleX(-1)}'
         '.tgp-logo{width:32px;height:32px;flex-shrink:0;filter:drop-shadow(0 4px 12px rgba(0,136,232,.32))}'
         '.lang-dd{position:relative}.lang-t{display:inline-flex;align-items:center;gap:5px;'
-        'border:1px solid var(--bdw);background:var(--card2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);'
+        'border:1px solid var(--bdw);background:var(--card2);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);'
         'color:var(--tx);border-radius:12px;padding:7px 11px;font-size:.76rem;font-weight:800;cursor:pointer;'
         'box-shadow:var(--sh-sm);transition:transform .18s cubic-bezier(.34,1.56,.64,1)}.lang-t:active{transform:scale(.92)}'
         '.lang-pop{position:absolute;top:calc(100% + 7px);inset-inline-end:0;min-width:142px;'
-        'background:var(--card2);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);'
+        'background:var(--card2);backdrop-filter:blur(24px) saturate(190%);-webkit-backdrop-filter:blur(24px) saturate(190%);'
         'border:1px solid var(--bdw);border-radius:16px;padding:6px;display:none;flex-direction:column;'
-        'gap:3px;box-shadow:var(--sh);z-index:40;animation:rise .18s ease}.lang-pop.open{display:flex}'
+        'gap:3px;box-shadow:var(--sh);z-index:40;animation:rise .16s ease}.lang-pop.open{display:flex}'
         '.lang-pop a{display:flex;justify-content:space-between;padding:8px 11px;border-radius:10px;'
         'text-decoration:none;color:var(--tx);font-size:.82rem;font-weight:700;transition:background .15s}'
         '.lang-pop a.on,.lang-pop a:hover{background:rgba(0,152,234,.16);color:var(--ac)}'
@@ -217,7 +208,7 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         '.pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}'
         '.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;'
         'font-size:.78rem;font-weight:800;background:rgba(0,152,234,.15);color:var(--ac);'
-        'border:1px solid rgba(0,152,234,.20);backdrop-filter:blur(10px)}'
+        'border:1px solid rgba(0,152,234,.20)}'
         '.badge.ok{background:rgba(5,150,105,.15);color:var(--ok);border-color:rgba(5,150,105,.24)}'
         '.badge.wn{background:rgba(217,119,6,.15);color:var(--wn);border-color:rgba(217,119,6,.24)}'
         '.badge.er{background:rgba(225,29,72,.13);color:var(--er);border-color:rgba(225,29,72,.24)}'
@@ -231,8 +222,8 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         '.qr svg{border-radius:20px;background:#fff;padding:11px;max-width:220px;height:auto;'
         'box-shadow:0 12px 30px rgba(0,98,204,.18);border:1px solid rgba(255,255,255,.9)}'
         '.row{margin:11px 0}.lbl{font-size:.76rem;color:var(--mu);margin-bottom:5px;font-weight:800}'
-        '.box{display:flex;align-items:center;gap:8px;background:var(--card2);backdrop-filter:blur(16px);'
-        '-webkit-backdrop-filter:blur(16px);border:1px solid var(--bdw);border-radius:15px;padding:10px 12px;'
+        '.box{display:flex;align-items:center;gap:8px;background:var(--card2);'
+        'border:1px solid var(--bdw);border-radius:15px;padding:10px 12px;'
         'box-shadow:var(--sh-sm)}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;'
         'font-size:.84rem;word-break:break-all;flex:1;direction:ltr;text-align:left}'
         '.cp{border:0;background:linear-gradient(135deg,var(--ac2),var(--ac));color:var(--actx);border-radius:10px;'
@@ -249,10 +240,9 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         'rgba(255,255,255,.32) 50%,transparent 75%);transform:translateX(-120%);transition:transform .6s ease}'
         '.btn:hover::after{transform:translateX(120%)}.btn:active{transform:scale(.96)}'
         '.btn.ok{background:linear-gradient(135deg,#10b981,#059669);color:#fff;box-shadow:0 10px 22px rgba(5,150,105,.28)}'
-        '.btn.sec{background:var(--card2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);'
-        'border:1px solid var(--bdw);color:var(--tx);box-shadow:var(--sh-sm)}'
+        '.btn.sec{background:var(--card2);border:1px solid var(--bdw);color:var(--tx);box-shadow:var(--sh-sm)}'
         'input{width:100%;padding:13px 14px;border-radius:15px;border:1px solid var(--bdw);'
-        'background:var(--card2);backdrop-filter:blur(14px);color:var(--tx);font-size:.98rem;margin-top:4px;'
+        'background:var(--card2);color:var(--tx);font-size:.98rem;margin-top:4px;'
         'outline:none;box-shadow:inset 0 2px 5px rgba(8,28,56,.05);transition:border-color .18s,box-shadow .18s}'
         'input:focus{border-color:var(--ac);box-shadow:0 0 0 4px rgba(0,152,234,.18)}'
         '.note{margin-top:14px;font-size:.8rem;color:var(--mu);line-height:1.58}'
@@ -268,12 +258,8 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         '.toast.show{transform:translateX(-50%) translateY(0);opacity:1}'
         '.ft{text-align:center;color:var(--mu);font-size:.74rem;font-weight:600;margin-top:14px}'
         '</style></head><body>'
-        '<div class="bg-scene">'
-        '<div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>'
-        '<svg class="bg-waves" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
-        '<path class="w1" d="M-120,240 C240,120 480,360 860,220 C1180,100 1340,260 1560,180 L1560,960 L-120,960 Z"/>'
-        '<path class="w2" d="M-120,560 C280,440 580,680 960,520 C1220,410 1380,580 1560,480 L1560,960 L-120,960 Z"/>'
-        '</svg></div>'
+        '<div class="bg-scene" aria-hidden="true">'
+        '<div class="aur a1"></div><div class="aur a2"></div><div class="aur a3"></div></div>'
         f'<div class="wrap"><div class="card">{body}</div>'
         '<div class="ft">Non-custodial on-chain verification · Ton Gram Payment</div></div>'
         '<div id="toast" class="toast"></div>'
@@ -286,6 +272,13 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         'if(history.length>1){history.back();return;}'
         'if(tg&&tg.close){tg.close();return;}'
         'location.href="/app?lang="+encodeURIComponent(PAGE_LANG);}'
+        'function openWallet(el){haptic("tap");var tg=window.Telegram&&window.Telegram.WebApp;'
+        'var httpsUrl=el.getAttribute("data-https")||el.getAttribute("href")||"";'
+        'var tonUrl=el.getAttribute("data-ton")||"";'
+        'if(tg&&typeof tg.openLink==="function"&&httpsUrl.indexOf("https://")===0){'
+        'tg.openLink(httpsUrl);return false;}'
+        'if(tonUrl&&!(tg&&tg.initData)){location.href=tonUrl;return false;}'
+        'return true;}'
         '(function(){var tg=window.Telegram&&window.Telegram.WebApp;'
         'var dark=(tg&&tg.colorScheme==="dark")||(!tg&&matchMedia("(prefers-color-scheme:dark)").matches);'
         'if(dark)document.documentElement.setAttribute("data-theme","dark");'
@@ -343,7 +336,7 @@ def _public_base(settings: Settings) -> str | None:
 
 
 def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEngine, settings: Settings,
-                       box: SecretBox) -> None:
+                       box: SecretBox, balances: Any = None) -> None:
     """Register Web Checkout and Merchant REST API routes on ``app``."""
     ip_limiter = RateLimiter(capacity=30, refill_per_second=1.0)
     order_limiter = RateLimiter(capacity=10, refill_per_second=0.2)
@@ -389,7 +382,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         lang = _pick_lang(request, fallback=(owner.language if owner and owner.language else "en"))
         w = await store.get_wallet(link.wallet_id)
         verified = bool(w and w.status == "verified" and w.address_raw == link.recipient_address_raw)
-        name = html.escape((owner.display_name or owner.tg_name) if owner else "Merchant")
+        name = html.escape(owner.public_label if owner else "Merchant")
         ver_badge = (f'<span class="badge ok">{_ICO_CHECK} {html.escape(tr_in(lang, "✅ تأییدشده").lstrip("✅ "))}</span>'
                      if verified else "")
         seats_badge = ""
@@ -510,12 +503,24 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         st_cls = _status_class(it.status)
         is_paid = it.status in ("confirmed", "overpaid")
         wallet_btns = ""
-        if "tonkeeper" in links:
-            wallet_btns += (f'<a class="btn" href="{html.escape(links["tonkeeper"])}" '
-                            f'target="_blank" rel="noopener">{_ICO_TON} Tonkeeper</a>')
-        if "ton" in links:
-            wallet_btns += (f'<a class="btn sec" href="{html.escape(links["ton"])}">'
-                            f'{_ICO_WALLET} {html.escape(tr_in(lang, "باز کردن در کیف پول"))}</a>')
+        tk_url = links.get("tonkeeper", "")
+        ton_url = links.get("ton", "")
+        if tk_url:
+            eh = html.escape(tk_url)
+            wallet_btns += (
+                f'<a class="btn" href="{eh}" data-https="{eh}" onclick="return openWallet(this)" '
+                f'target="_blank" rel="noopener">{_ICO_TON} Tonkeeper</a>'
+            )
+        if ton_url:
+            # Never put raw ton:// directly into href (crashes Telegram WebView with ERR_UNKNOWN_URL_SCHEME).
+            # Use universal HTTPS Tonhub/Tonkeeper fallback in href, and route ton:// only in standard browsers.
+            safe_https = tk_url or ton_url.replace("ton://", "https://app.tonkeeper.com/", 1)
+            mtw_https = ton_url.replace("ton://", "https://mytonwallet.app/", 1)
+            wallet_btns += (
+                f'<a class="btn sec" href="{html.escape(mtw_https)}" data-https="{html.escape(safe_https)}" '
+                f'data-ton="{html.escape(ton_url)}" onclick="return openWallet(this)" '
+                f'target="_blank" rel="noopener">{_ICO_WALLET} {html.escape(tr_in(lang, "باز کردن در کیف پول"))}</a>'
+            )
         exp_url = T.explorer_url(it, settings)
         exp_html = (f'<a id="exp" class="btn sec" href="{html.escape(exp_url)}" target="_blank" rel="noopener">'
                     f'{_ICO_EXT} {html.escape(tr_in(lang, "مشاهده در اکسپلورر"))}</a>'
@@ -869,4 +874,5 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
     app.router.add_post("/api/v1/links", api_create_link)
     app.router.add_post("/api/v1/orders", api_create_order)
     app.router.add_get("/api/v1/orders/{tracking}", api_get_order)
-    attach_miniapp(app, store=store, engine=engine, settings=settings, generate_api_key_fn=generate_api_key, box=box)
+    attach_miniapp(app, store=store, engine=engine, settings=settings, generate_api_key_fn=generate_api_key,
+                   box=box, balances=balances)

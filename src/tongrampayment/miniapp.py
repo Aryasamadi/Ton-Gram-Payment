@@ -190,6 +190,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "open_bot": "Open in Telegram", "confirm_del_link": "Delete this payment link?",
             "confirm_cancel_ord": "Cancel this open order?", "confirm_rev_key": "Revoke this API key?",
             "yes": "Confirm", "seats": "Seats", "back": "Back", "paid_lbl": "paid",
+            "bal_total": "Wallet Balance", "bal_loading": "Updating balances…", "bal_none": "Verify a wallet in the bot to see live balances",
+            "adv_title": "Advanced (Developers & Websites)",
+            "adv_note": "For developers and website/shop integrations — regular users don't need this section.",
+            "adv_opts": "Advanced website options", "share_bot": "Copy Bot Link",
+            "priv_lbl": "Privacy in Receipts", "priv_alias": "Alias Only (Private)", "priv_user": "Alias + @username",
         },
         "ru": {
             "brand": "Ton Gram", "sub": "Некастодиальный криптошлюз",
@@ -225,6 +230,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "open_bot": "Открыть в Telegram", "confirm_del_link": "Удалить эту ссылку?",
             "confirm_cancel_ord": "Отменить этот заказ?", "confirm_rev_key": "Отозвать API-ключ?",
             "yes": "Подтвердить", "seats": "Лимит", "back": "Назад", "paid_lbl": "опл.",
+            "bal_total": "Баланс кошельков", "bal_loading": "Обновление баланса…", "bal_none": "Подтвердите кошелёк в боте, чтобы видеть баланс",
+            "adv_title": "Дополнительно (разработчикам и сайтам)",
+            "adv_note": "Для разработчиков и интеграции с сайтами — обычным пользователям этот раздел не нужен.",
+            "adv_opts": "Дополнительные настройки сайта", "share_bot": "Ссылка бота",
+            "priv_lbl": "Приватность в чеках", "priv_alias": "Только псевдоним (скрыто)", "priv_user": "Псевдоним + @username",
         },
         "ar": {
             "brand": "Ton Gram", "sub": "بوابة دفع لامركزية",
@@ -260,6 +270,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "open_bot": "فتح في تيليجرام", "confirm_del_link": "حذف رابط الدفع هذا؟",
             "confirm_cancel_ord": "إلغاء هذا الطلب المفتوح؟", "confirm_rev_key": "إلغاء مفتاح API؟",
             "yes": "تأكيد", "seats": "السعة", "back": "رجوع", "paid_lbl": "مؤكد",
+            "bal_total": "رصيد المحافظ", "bal_loading": "جارٍ تحديث الأرصدة…", "bal_none": "وثّق محفظة في البوت لعرض الرصيد المباشر",
+            "adv_title": "متقدم (للمطورين والمواقع)",
+            "adv_note": "مخصص للمطورين وأصحاب المواقع والمتاجر — المستخدم العادي لا يحتاج هذا القسم.",
+            "adv_opts": "إعدادات متقدمة للموقع", "share_bot": "نسخ رابط البوت",
+            "priv_lbl": "الخصوصية في الإيصالات", "priv_alias": "الاسم المستعار فقط (مخفي)", "priv_user": "الاسم المستعار + المعرّف",
         },
         "fa": {
             "brand": "Ton Gram", "sub": "درگاه غیرمتمرکز پرداخت",
@@ -295,6 +310,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "open_bot": "باز کردن در تلگرام", "confirm_del_link": "این لینک حذف شود؟",
             "confirm_cancel_ord": "این سفارش باز لغو شود؟", "confirm_rev_key": "این کلید API لغو شود؟",
             "yes": "بله، انجام شود", "seats": "ظرفیت", "back": "بازگشت", "paid_lbl": "موفق",
+            "bal_total": "موجودی کیف پول‌ها", "bal_loading": "در حال دریافت موجودی…", "bal_none": "برای دیدن موجودی زنده، یک کیف پول در ربات تأیید کنید",
+            "adv_title": "پیشرفته (ویژهٔ برنامه‌نویسان و سایت‌ها)",
+            "adv_note": "مخصوص برنامه‌نویسان، طراحان سایت و صاحبان فروشگاه — کاربران عادی نیازی به این بخش ندارند.",
+            "adv_opts": "تنظیمات پیشرفته (ویژهٔ سایت)", "share_bot": "کپی لینک ربات",
+            "priv_lbl": "حریم خصوصی در رسیدها", "priv_alias": "فقط نام مستعار (مخفی)", "priv_user": "نام مستعار + نام کاربری",
         },
     }
 
@@ -307,36 +327,32 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{{
-  --bg-mesh:
-    radial-gradient(120% 80% at 10% -10%, rgba(0,152,234,.40) 0%, rgba(56,189,248,.16) 40%, transparent 68%),
-    radial-gradient(100% 90% at 95% 18%, rgba(37,99,235,.26) 0%, rgba(125,211,252,.22) 42%, transparent 72%),
-    radial-gradient(110% 80% at 50% 105%, rgba(0,168,255,.30) 0%, rgba(224,242,254,.55) 45%, transparent 78%),
-    linear-gradient(160deg,#ffffff 0%,#eaf5ff 48%,#d2eaff 100%);
-  --orb1:rgba(0,152,234,.40);--orb2:rgba(56,189,248,.44);--orb3:rgba(255,255,255,.92);--orb4:rgba(37,99,235,.28);
-  --wave1:rgba(0,152,234,.11);--wave2:rgba(255,255,255,.45);
-  --glass:rgba(255,255,255,.56);--glass-strong:rgba(255,255,255,.78);--glass-in:rgba(255,255,255,.72);
-  --glass-bd:rgba(255,255,255,.94);--glass-edge:rgba(0,140,235,.22);
-  --spec-top:rgba(255,255,255,.96);--spec-bot:rgba(0,120,225,.12);
+  --bg-mesh:linear-gradient(160deg,#ffffff 0%,#edf6ff 52%,#dceeff 100%);
+  --aur1:radial-gradient(circle,rgba(0,152,234,.32) 0%,rgba(56,189,248,.12) 42%,transparent 72%);
+  --aur2:radial-gradient(circle,rgba(56,189,248,.30) 0%,rgba(186,230,253,.16) 45%,transparent 74%);
+  --aur3:radial-gradient(circle,rgba(255,255,255,.95) 0%,rgba(224,242,254,.45) 48%,transparent 75%);
+  --aur4:radial-gradient(circle,rgba(37,99,235,.20) 0%,rgba(0,168,255,.10) 44%,transparent 72%);
+  --glass:rgba(255,255,255,.78);--glass-strong:rgba(255,255,255,.90);--glass-in:rgba(244,250,255,.86);
+  --glass-bd:rgba(255,255,255,.96);--glass-edge:rgba(0,140,235,.22);
+  --spec-top:rgba(255,255,255,.98);--spec-bot:rgba(0,120,225,.10);
   --tx:#081c38;--mu:#446182;--ac:#0084e6;--ac2:#00b0ff;--actx:#ffffff;
   --ok:#059669;--wn:#d97706;--er:#e11d48;
-  --sh:0 16px 42px rgba(0,104,214,.14),0 2px 10px rgba(8,28,56,.05),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
-  --sh-sm:0 8px 22px rgba(0,104,214,.11),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
+  --sh:0 14px 36px rgba(0,104,214,.11),0 2px 8px rgba(8,28,56,.04),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
+  --sh-sm:0 6px 18px rgba(0,104,214,.09),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
 }}
 html[data-theme="dark"]{{
-  --bg-mesh:
-    radial-gradient(110% 80% at 10% -10%, rgba(0,168,255,.40) 0%, rgba(0,120,230,.18) 42%, transparent 70%),
-    radial-gradient(95% 85% at 95% 22%, rgba(56,189,248,.30) 0%, rgba(30,64,175,.24) 45%, transparent 74%),
-    radial-gradient(120% 80% at 40% 108%, rgba(14,165,233,.32) 0%, transparent 72%),
-    linear-gradient(160deg,#041022 0%,#081c3a 48%,#0c2a56 100%);
-  --orb1:rgba(0,168,255,.32);--orb2:rgba(56,189,248,.26);--orb3:rgba(148,210,255,.15);--orb4:rgba(37,99,235,.30);
-  --wave1:rgba(56,189,248,.10);--wave2:rgba(148,210,255,.07);
-  --glass:rgba(12,32,64,.52);--glass-strong:rgba(16,42,82,.74);--glass-in:rgba(10,28,56,.64);
-  --glass-bd:rgba(165,220,255,.28);--glass-edge:rgba(56,189,248,.30);
-  --spec-top:rgba(210,240,255,.26);--spec-bot:rgba(0,0,0,.34);
+  --bg-mesh:linear-gradient(160deg,#041022 0%,#081c3a 52%,#0c2a56 100%);
+  --aur1:radial-gradient(circle,rgba(0,168,255,.32) 0%,rgba(0,120,230,.12) 44%,transparent 72%);
+  --aur2:radial-gradient(circle,rgba(56,189,248,.24) 0%,rgba(30,64,175,.12) 45%,transparent 74%);
+  --aur3:radial-gradient(circle,rgba(148,210,255,.14) 0%,rgba(56,189,248,.06) 46%,transparent 74%);
+  --aur4:radial-gradient(circle,rgba(37,99,235,.26) 0%,rgba(14,165,233,.10) 44%,transparent 72%);
+  --glass:rgba(14,35,68,.76);--glass-strong:rgba(18,44,86,.88);--glass-in:rgba(10,28,56,.82);
+  --glass-bd:rgba(165,220,255,.26);--glass-edge:rgba(56,189,248,.28);
+  --spec-top:rgba(210,240,255,.22);--spec-bot:rgba(0,0,0,.32);
   --tx:#f2f8ff;--mu:#9dc0e6;--ac:#29b6ff;--ac2:#0098ea;--actx:#ffffff;
   --ok:#10b981;--wn:#fbbf24;--er:#fb7185;
-  --sh:0 18px 46px rgba(0,0,0,.42),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
-  --sh-sm:0 10px 26px rgba(0,0,0,.32),inset 0 1.5px 0 var(--spec-top);
+  --sh:0 16px 40px rgba(0,0,0,.38),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
+  --sh-sm:0 8px 22px rgba(0,0,0,.28),inset 0 1.5px 0 var(--spec-top);
 }}
 *{{box-sizing:border-box;-webkit-tap-highlight-color:transparent}}
 html,body{{margin:0;padding:0;min-height:100vh;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--tx);overflow-x:hidden}}
@@ -345,56 +361,42 @@ body{{
   background-attachment:fixed;
   padding:0 14px calc(98px + env(safe-area-inset-bottom));
 }}
-/* Calm, organic multi-directional fluid aurora waves (no grid/squares) */
+/* Edgeless Gemini-style luminous ambient aurora (zero hard edges, ultra-slow organic drift) */
 .bg-scene{{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}}
-.orb{{position:absolute;border-radius:50%;filter:blur(62px);will-change:transform}}
-.orb.o1{{width:340px;height:340px;top:-110px;left:-90px;background:var(--orb1);animation:waveA 23s ease-in-out infinite}}
-.orb.o2{{width:300px;height:300px;top:24%;right:-100px;background:var(--orb2);animation:waveB 29s ease-in-out infinite}}
-.orb.o3{{width:280px;height:280px;top:50%;left:-70px;background:var(--orb3);animation:waveC 31s ease-in-out infinite}}
-.orb.o4{{width:310px;height:310px;bottom:-100px;right:6%;background:var(--orb4);animation:waveD 37s ease-in-out infinite}}
-.bg-waves{{position:absolute;inset:0;width:100%;height:100%;opacity:.95}}
-.bg-waves .w1{{fill:var(--wave1);transform-origin:center;animation:ribbon1 22s ease-in-out infinite alternate}}
-.bg-waves .w2{{fill:var(--wave2);transform-origin:center;animation:ribbon2 27s ease-in-out infinite alternate}}
-@keyframes waveA{{
+.aur{{position:absolute;border-radius:50%;filter:blur(105px);will-change:transform}}
+.aur.a1{{width:520px;height:520px;top:-190px;left:-170px;background:var(--aur1);animation:aurA 38s ease-in-out infinite}}
+.aur.a2{{width:480px;height:480px;top:14%;right:-180px;background:var(--aur2);animation:aurB 44s ease-in-out infinite}}
+.aur.a3{{width:460px;height:460px;top:46%;left:-160px;background:var(--aur3);animation:aurC 48s ease-in-out infinite}}
+.aur.a4{{width:520px;height:520px;bottom:-200px;right:-110px;background:var(--aur4);animation:aurD 52s ease-in-out infinite}}
+@keyframes aurA{{
   0%{{transform:translate3d(0,0,0) scale(1)}}
-  28%{{transform:translate3d(42px,26px,0) scale(1.08)}}
-  61%{{transform:translate3d(-18px,54px,0) scale(.95)}}
-  83%{{transform:translate3d(24px,-16px,0) scale(1.04)}}
+  33%{{transform:translate3d(58px,36px,0) scale(1.10)}}
+  66%{{transform:translate3d(-24px,64px,0) scale(.94)}}
   100%{{transform:translate3d(0,0,0) scale(1)}}
 }}
-@keyframes waveB{{
+@keyframes aurB{{
   0%{{transform:translate3d(0,0,0) scale(1)}}
-  33%{{transform:translate3d(-46px,32px,0) scale(1.09)}}
-  67%{{transform:translate3d(-16px,-38px,0) scale(.94)}}
+  35%{{transform:translate3d(-62px,42px,0) scale(1.08)}}
+  70%{{transform:translate3d(-18px,-46px,0) scale(.93)}}
   100%{{transform:translate3d(0,0,0) scale(1)}}
 }}
-@keyframes waveC{{
+@keyframes aurC{{
   0%{{transform:translate3d(0,0,0) scale(1)}}
-  35%{{transform:translate3d(38px,-34px,0) scale(1.1)}}
-  72%{{transform:translate3d(52px,24px,0) scale(.96)}}
+  40%{{transform:translate3d(52px,-38px,0) scale(1.12)}}
+  75%{{transform:translate3d(66px,30px,0) scale(.95)}}
   100%{{transform:translate3d(0,0,0) scale(1)}}
 }}
-@keyframes waveD{{
+@keyframes aurD{{
   0%{{transform:translate3d(0,0,0) scale(1)}}
-  40%{{transform:translate3d(-38px,-28px,0) scale(1.07)}}
-  75%{{transform:translate3d(26px,-42px,0) scale(.95)}}
+  38%{{transform:translate3d(-50px,-34px,0) scale(1.08)}}
+  72%{{transform:translate3d(34px,-54px,0) scale(.94)}}
   100%{{transform:translate3d(0,0,0) scale(1)}}
-}}
-@keyframes ribbon1{{
-  0%{{transform:translate3d(-3%,0,0) scaleY(1)}}
-  50%{{transform:translate3d(3%,-14px,0) scaleY(1.06)}}
-  100%{{transform:translate3d(-2%,12px,0) scaleY(.96)}}
-}}
-@keyframes ribbon2{{
-  0%{{transform:translate3d(3%,8px,0) scaleY(1)}}
-  50%{{transform:translate3d(-3%,-12px,0) scaleY(1.05)}}
-  100%{{transform:translate3d(2%,10px,0) scaleY(.97)}}
 }}
 .shell{{position:relative;z-index:1;max-width:480px;margin:0 auto;padding-top:12px}}
 .glass{{
   background:var(--glass);
-  backdrop-filter:blur(28px) saturate(195%);
-  -webkit-backdrop-filter:blur(28px) saturate(195%);
+  backdrop-filter:blur(20px) saturate(180%);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);
   border:1px solid var(--glass-bd);
   box-shadow:var(--sh);
 }}
@@ -419,7 +421,7 @@ html[dir="rtl"] .back-btn svg{{transform:rotate(180deg)}}
 .top-actions{{display:flex;align-items:center;gap:7px;position:relative;flex-shrink:0}}
 .icon-btn,.lang-btn{{
   display:inline-flex;align-items:center;gap:5px;border:1px solid var(--glass-bd);
-  background:var(--glass-strong);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  background:var(--glass-strong);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   color:var(--tx);border-radius:13px;padding:7px 10px;font-size:.77rem;font-weight:700;cursor:pointer;
   box-shadow:var(--sh-sm);transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .18s;
 }}
@@ -427,8 +429,8 @@ html[dir="rtl"] .back-btn svg{{transform:rotate(180deg)}}
 .lang-menu{{
   position:absolute;top:calc(100% + 9px);inset-inline-end:0;min-width:152px;
   border-radius:18px;padding:6px;display:none;flex-direction:column;gap:3px;z-index:65;
-  background:var(--glass-strong);backdrop-filter:blur(30px) saturate(210%);
-  -webkit-backdrop-filter:blur(30px) saturate(210%);
+  background:var(--glass-strong);backdrop-filter:blur(24px) saturate(190%);
+  -webkit-backdrop-filter:blur(24px) saturate(190%);
   border:1px solid var(--glass-bd);box-shadow:var(--sh);
   transform-origin:top right;
   animation:pop .18s cubic-bezier(.22,1,.36,1);
@@ -443,16 +445,19 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .lang-opt:active{{transform:scale(.96)}}
 .lang-opt:hover,.lang-opt.on{{background:rgba(0,152,234,.16);color:var(--ac)}}
 @keyframes pop{{0%{{opacity:0;transform:translateY(-6px) scale(.95)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
-/* Instant crisp tab switching — no dim/dark flash */
+/* Zero-flash instant tab views: no opacity/transform animation that could drop backdrop-filter on WebViews */
 .view{{display:none}}
-.view.on{{display:block;animation:tabGlide .16s cubic-bezier(.22,1,.36,1)}}
-@keyframes tabGlide{{0%{{opacity:.94;transform:translateY(4px)}}100%{{opacity:1;transform:translateY(0)}}}}
+.view.on{{display:block}}
+/* Shimmer skeleton while initial bootstrap loads */
+.sk{{border-radius:22px;padding:18px;margin-bottom:13px;overflow:hidden;position:relative}}
+.sk-line{{height:14px;border-radius:999px;background:rgba(0,132,230,.12);margin-bottom:10px;position:relative;overflow:hidden}}
+.sk-line::after{{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-100%);animation:skm 1.3s infinite}}
+@keyframes skm{{100%{{transform:translateX(100%)}}}}
 .card{{border-radius:24px;padding:18px;margin-bottom:13px}}
 .hero{{
-  background:linear-gradient(135deg,rgba(0,168,255,.88) 0%,rgba(0,118,230,.92) 55%,rgba(0,82,204,.94) 100%);
-  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  background:linear-gradient(135deg,rgba(0,168,255,.92) 0%,rgba(0,118,230,.95) 55%,rgba(0,82,204,.97) 100%);
   color:#fff;border:1px solid rgba(255,255,255,.46);
-  box-shadow:0 18px 42px rgba(0,118,230,.32),inset 0 1.5px 0 rgba(255,255,255,.55);
+  box-shadow:0 18px 42px rgba(0,118,230,.30),inset 0 1.5px 0 rgba(255,255,255,.55);
   position:relative;overflow:hidden;
 }}
 .hero::before{{
@@ -463,9 +468,14 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   content:"";position:absolute;inset:auto auto -65px -45px;width:190px;height:190px;border-radius:50%;
   background:radial-gradient(circle,rgba(125,211,252,.28),transparent 72%);pointer-events:none;
 }}
-.hero-top{{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;position:relative;z-index:1}}
+.hero-top{{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;position:relative;z-index:1}}
+.hero-bal-pill{{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;margin-bottom:8px;
+  background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.32);font-size:.76rem;font-weight:800;
+  cursor:pointer;position:relative;z-index:1;
+}}
 .pill-sw{{
-  display:inline-flex;background:rgba(255,255,255,.20);backdrop-filter:blur(12px);
+  display:inline-flex;background:rgba(255,255,255,.20);
   border:1px solid rgba(255,255,255,.30);border-radius:999px;padding:3px;gap:2px;
 }}
 .pill-sw button{{
@@ -477,11 +487,40 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .hero-amt{{font-size:1.68rem;font-weight:800;letter-spacing:-.02em;margin:4px 0 12px;direction:ltr;text-align:start;position:relative;z-index:1}}
 .stats-grid{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:relative;z-index:1}}
 .stat-box{{
-  background:rgba(255,255,255,.18);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.30);
+  background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.30);
   border-radius:16px;padding:10px 10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);
 }}
 .stat-box small{{display:block;font-size:.7rem;opacity:.88;margin-bottom:2px}}
 .stat-box b{{font-size:1.08rem;font-weight:800}}
+/* Balance Card & Badges */
+.bal-card{{padding:16px 18px;margin-bottom:13px}}
+.bal-hd{{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}}
+.bal-hd small{{font-size:.78rem;font-weight:800;color:var(--mu)}}
+.bal-total{{font-size:1.62rem;font-weight:900;letter-spacing:-.02em;color:var(--tx);direction:ltr;text-align:start}}
+.bal-chips{{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}}
+.bal-chip{{
+  display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:11px;
+  background:var(--glass-in);border:1px solid var(--glass-edge);font-size:.76rem;font-weight:800;direction:ltr;
+}}
+/* Advanced Collapsible Section */
+.adv-toggle{{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:14px 16px;border-radius:20px;border:1px solid var(--glass-bd);background:var(--glass);
+  color:var(--tx);cursor:pointer;text-align:start;box-shadow:var(--sh-sm);margin-top:12px;
+  transition:transform .16s;
+}}
+.adv-toggle:active{{transform:scale(.98)}}
+.adv-toggle .at-l{{display:flex;align-items:center;gap:10px;min-width:0}}
+.adv-toggle b{{display:block;font-size:.88rem;font-weight:800}}
+.adv-toggle small{{display:block;font-size:.72rem;color:var(--mu);margin-top:2px;line-height:1.45}}
+.adv-chev{{transition:transform .2s;flex-shrink:0;color:var(--mu)}}
+.adv-toggle.open .adv-chev{{transform:rotate(180deg)}}
+.adv-body{{display:none;margin-top:10px}}
+.adv-body.open{{display:block}}
+.adv-note{{
+  font-size:.76rem;color:var(--mu);line-height:1.55;padding:10px 12px;border-radius:14px;
+  background:var(--glass-in);border:1px solid var(--glass-edge);margin-bottom:10px;
+}}
 /* Revenue Chart Card */
 .chart-card{{padding:15px 16px 13px}}
 .chart-hd{{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}}
@@ -532,7 +571,6 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .item{{
   border-radius:20px;padding:13px 14px;margin-bottom:10px;
   display:flex;flex-direction:column;gap:10px;
-  transition:transform .18s cubic-bezier(.34,1.56,.64,1),box-shadow .18s;
 }}
 .item-top{{display:flex;align-items:center;justify-content:space-between;gap:10px}}
 .item-l{{display:flex;align-items:center;gap:10px;min-width:0;flex:1}}
@@ -560,7 +598,6 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .chip{{
   display:inline-flex;align-items:center;gap:5px;padding:7px 11px;border-radius:12px;
   border:1px solid var(--glass-bd);background:var(--glass-strong);
-  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   color:var(--tx);font-size:.76rem;font-weight:700;cursor:pointer;text-decoration:none;
   box-shadow:var(--sh-sm);transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .16s;
 }}
@@ -572,8 +609,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .chip.er{{color:var(--er);border-color:rgba(225,29,72,.24)}}
 .filters{{
   display:flex;gap:6px;margin-bottom:12px;padding:5px;border-radius:18px;
-  background:var(--glass);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
-  border:1px solid var(--glass-bd);box-shadow:var(--sh-sm);
+  background:var(--glass);border:1px solid var(--glass-bd);box-shadow:var(--sh-sm);
 }}
 .fbtn{{
   flex:1;padding:8px 10px;border-radius:13px;border:0;background:transparent;
@@ -604,7 +640,6 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   display:inline-flex;align-items:center;justify-content:center;gap:7px;width:100%;
   border:1px solid var(--glass-bd);border-radius:15px;padding:11px 14px;font-size:.86rem;
   font-weight:700;cursor:pointer;background:var(--glass-strong);
-  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
   color:var(--tx);text-decoration:none;box-shadow:var(--sh-sm);
   transition:transform .18s cubic-bezier(.34,1.56,.64,1);
 }}
@@ -634,17 +669,17 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 }}
 .dock{{
   position:relative;display:grid;grid-template-columns:repeat(4,1fr);padding:6px;border-radius:26px;
-  background:var(--glass-strong);backdrop-filter:blur(32px) saturate(215%);
-  -webkit-backdrop-filter:blur(32px) saturate(215%);
+  background:var(--glass-strong);backdrop-filter:blur(26px) saturate(200%);
+  -webkit-backdrop-filter:blur(26px) saturate(200%);
   border:1px solid var(--glass-bd);
-  box-shadow:0 18px 44px rgba(0,82,184,.22),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
+  box-shadow:0 16px 40px rgba(0,82,184,.20),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
 }}
 .dock-pill{{
   position:absolute;top:6px;bottom:6px;width:calc(25% - 3px);border-radius:20px;
   background:linear-gradient(135deg,rgba(0,176,255,.26),rgba(0,124,232,.16));
   border:1px solid rgba(0,152,234,.36);
   box-shadow:0 6px 16px rgba(0,136,232,.16),inset 0 1.5px 0 rgba(255,255,255,.72);
-  transition:transform .36s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:0;
+  transition:transform .32s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:0;
 }}
 .dock button{{
   position:relative;z-index:1;border:0;background:transparent;color:var(--mu);
@@ -654,28 +689,28 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 }}
 .dock button:active{{transform:scale(.92)}}
 .dock button.on{{color:var(--ac)}}
-.dock button svg{{width:20px;height:20px;transition:transform .28s cubic-bezier(.34,1.56,.64,1)}}
-.dock button.on svg{{transform:translateY(-2px) scale(1.1)}}
+.dock button svg{{width:20px;height:20px;transition:transform .26s cubic-bezier(.34,1.56,.64,1)}}
+.dock button.on svg{{transform:translateY(-2px) scale(1.08)}}
 /* Frosted Glass Modal / Sheet */
 .modal-bg{{
-  position:fixed;inset:0;background:rgba(4,16,34,.42);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  position:fixed;inset:0;background:rgba(4,16,34,.42);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
   display:none;align-items:flex-end;justify-content:center;z-index:85;padding:12px;
 }}
-.modal-bg.open{{display:flex;animation:bgFade .18s ease}}
+.modal-bg.open{{display:flex;animation:bgFade .16s ease}}
 @keyframes bgFade{{0%{{opacity:0}}100%{{opacity:1}}}}
 .sheet{{
   width:100%;max-width:460px;max-height:88vh;overflow-y:auto;border-radius:28px;padding:22px 20px;
-  background:var(--glass-strong);backdrop-filter:blur(34px) saturate(210%);
-  -webkit-backdrop-filter:blur(34px) saturate(210%);border:1px solid var(--glass-bd);box-shadow:var(--sh);
-  animation:sheetUp .26s cubic-bezier(.22,1,.36,1);
+  background:var(--glass-strong);backdrop-filter:blur(28px) saturate(200%);
+  -webkit-backdrop-filter:blur(28px) saturate(200%);border:1px solid var(--glass-bd);box-shadow:var(--sh);
+  animation:sheetUp .24s cubic-bezier(.22,1,.36,1);
 }}
-@keyframes sheetUp{{0%{{opacity:0;transform:translateY(28px) scale(.97)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
+@keyframes sheetUp{{0%{{opacity:0;transform:translateY(24px) scale(.98)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
 .sheet h3{{margin:0 0 14px;font-size:1.05rem;font-weight:800}}
 .fld{{margin-bottom:12px}}
 .fld label{{display:block;font-size:.76rem;font-weight:800;color:var(--mu);margin-bottom:5px}}
 .fld input,.fld select{{
   width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--glass-bd);
-  background:var(--glass-in);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  background:var(--glass-in);
   color:var(--tx);font-size:.94rem;outline:none;
   box-shadow:inset 0 1.5px 4px rgba(0,80,160,.06),0 2px 8px rgba(0,104,214,.05);
   transition:border-color .18s,box-shadow .18s;
@@ -700,10 +735,10 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .qr-wrap svg{{background:#fff;border-radius:18px;padding:12px;max-width:222px;height:auto;box-shadow:0 10px 28px rgba(0,82,184,.18)}}
 .toast{{
   position:fixed;top:18px;left:50%;transform:translateX(-50%) translateY(-80px);
-  background:rgba(8,28,56,.88);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  background:rgba(8,28,56,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   border:1px solid rgba(255,255,255,.22);color:#fff;padding:10px 18px;border-radius:999px;
   font-size:.82rem;font-weight:700;z-index:120;opacity:0;
-  transition:all .26s cubic-bezier(.34,1.56,.64,1);pointer-events:none;
+  transition:all .24s cubic-bezier(.34,1.56,.64,1);pointer-events:none;
   box-shadow:0 12px 28px rgba(0,0,0,.24);
 }}
 .toast.show{{transform:translateX(-50%) translateY(0);opacity:1}}
@@ -714,12 +749,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 </style>
 </head>
 <body>
-<div class="bg-scene">
-  <span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span><span class="orb o4"></span>
-  <svg class="bg-waves" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
-    <path class="w1" d="M-120,240 C240,120 480,360 860,220 C1180,100 1340,260 1560,180 L1560,960 L-120,960 Z"/>
-    <path class="w2" d="M-120,560 C280,440 580,680 960,520 C1220,410 1380,580 1560,480 L1560,960 L-120,960 Z"/>
-  </svg>
+<div class="bg-scene" aria-hidden="true">
+  <span class="aur a1"></span><span class="aur a2"></span><span class="aur a3"></span><span class="aur a4"></span>
 </div>
 <div class="shell">
   <header class="topbar glass">
@@ -753,7 +784,15 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   </header>
 
   <main id="app-root">
-    <div class="card glass empty" id="loading-box">…</div>
+    <div class="glass sk" id="loading-box">
+      <div class="sk-line" style="width:45%;height:16px"></div>
+      <div class="sk-line" style="width:72%;height:28px;margin-bottom:16px"></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+        <div class="sk-line" style="height:46px;border-radius:14px;margin:0"></div>
+        <div class="sk-line" style="height:46px;border-radius:14px;margin:0"></div>
+        <div class="sk-line" style="height:46px;border-radius:14px;margin:0"></div>
+      </div>
+    </div>
   </main>
 </div>
 
@@ -802,6 +841,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     days:30,
     orderFilter:"all",
     data:null,
+    balances:null,
+    balLoading:false,
+    advOpen:false,
     markets:[],
     revealed:{{}},
     modalOpen:false,
@@ -915,7 +957,10 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       eyeOff:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
       wallet:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/></svg>',
       link:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
-      refresh:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>'
+      refresh:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+      gear:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+      chev:'<svg class="adv-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>',
+      shield:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
     }};
     return m[name]||"";
   }}
@@ -1008,6 +1053,20 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(dir?"ok":"")+'">'+(dir?svgIcon("arrIn"):svgIcon("arrOut"))+'</div><div class="meta"><b>'+esc(o.formatted_amount)+'</b><small>'+esc(o.counterparty||"—")+' · '+esc(o.tracking_code)+'</small></div></div><span class="badge '+sc+'">'+esc(o.status_label)+'</span></div>'+(acts.length?'<div class="acts">'+acts.join("")+'</div>':'')+'</div>';
   }}
 
+  function buildBalanceCard(d){{
+    var hasVer=d.wallets.some(function(w){{return w.status==="verified";}});
+    if(!hasVer){{
+      return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small></div><div style="font-size:.82rem;color:var(--mu)">'+esc(t("bal_none"))+'</div></div>';
+    }}
+    var b=S.balances;
+    var totTxt=b?(b.total_usd!=null?fmtUsd(b.total_usd):"—"):(S.balLoading?t("bal_loading"):"—");
+    var chips="";
+    if(b&&b.totals&&b.totals.length){{
+      chips='<div class="bal-chips">'+b.totals.map(function(x){{return '<span class="bal-chip">'+esc(x.formatted)+(x.usd!=null?' · '+esc(fmtUsd(x.usd)):'')+'</span>';}}).join("")+'</div>';
+    }}
+    return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small><button type="button" class="icon-btn" id="bal-ref" style="padding:5px 8px" aria-label="Refresh">'+svgIcon("refresh")+'</button></div><div class="bal-total" id="bal-total-val">'+esc(totTxt)+'</div>'+chips+'</div>';
+  }}
+
   function renderGuest(){{
     document.getElementById("dock-wrap").style.display="none";
     document.getElementById("app-root").innerHTML='<div class="card glass guest-card">{LOGO_SVG}<h1>Ton Gram Payment</h1><p>'+esc(t("need_tg"))+'</p><a class="btn-main" href="'+esc(BOT_URL)+'">'+esc(t("open_bot"))+'</a></div>'+buildMarketStrip();
@@ -1021,10 +1080,14 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     var d=S.data,st=S.days===7?d.stats_7d:d.stats_30d,pts=S.days===7?(d.chart_7d||[]):(d.chart_30d||[]);
     var rev=st.by_asset.length?st.by_asset.map(function(x){{return x.formatted;}}).join(" · "):"0 TON";
     var recentHtml=d.orders.slice(0,4).map(orderCard).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>';
+    var balPill=(S.balances&&S.balances.total_usd!=null)
+      ?'<div class="hero-bal-pill" id="go-bal">'+svgIcon("wallet")+'<span>'+esc(t("bal_total"))+': '+esc(fmtUsd(S.balances.total_usd))+'</span></div>'
+      :"";
 
     var v0='<section class="view '+(S.tab===0?"on":"")+'">'
       +'<div class="card hero"><div class="hero-top"><div><small style="opacity:.9">'+esc(t("welcome"))+', '+esc(d.user.display_name||"User")+'</small><div style="font-size:.82rem;font-weight:800;margin-top:2px">'+esc(S.days===7?t("rev_7"):t("rev_30"))+'</div></div>'
       +'<div class="pill-sw"><button type="button" data-days="7" class="'+(S.days===7?"on":"")+'">'+esc(t("d7"))+'</button><button type="button" data-days="30" class="'+(S.days===30?"on":"")+'">'+esc(t("d30"))+'</button></div></div>'
+      +balPill
       +'<div class="hero-amt">'+esc(rev)+'</div>'
       +'<div class="stats-grid"><div class="stat-box"><small>'+esc(t("orders"))+'</small><b>'+st.total_orders+'</b></div><div class="stat-box"><small>'+esc(t("paid"))+'</small><b>'+st.paid_orders+'</b></div><div class="stat-box"><small>'+esc(t("conv"))+'</small><b>'+st.conversion_rate+'%</b></div></div></div>'
       +buildChartCard(pts)
@@ -1034,7 +1097,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +recentHtml+'</section>';
 
     var linksHtml=d.links.map(function(l){{
-      var on=l.status==="active",shareUrl=l.web_url||l.telegram_url||"";
+      // Prioritize Telegram Bot link for organic growth so payers enter the bot first.
+      var on=l.status==="active",shareUrl=l.telegram_url||l.web_url||"";
       var cap=l.max_uses?(" · "+t("seats")+" "+l.paid_count+"/"+l.max_uses):"";
       return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(on?"":"wn")+'">'+svgIcon("link")+'</div><div class="meta"><b>'+esc(l.title||l.amount_display)+'</b><small>'+esc(l.amount_display)+' · '+esc(l.code)+esc(cap)+'</small></div></div><span class="badge '+(on?"ok":"wn")+'">'+esc(on?t("active"):t("disabled"))+'</span></div>'
         +'<div class="acts">'
@@ -1064,10 +1128,19 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +(filtered.map(orderCard).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>')
       +'</section>';
 
+    var balMap={{}};
+    if(S.balances&&Array.isArray(S.balances.wallets)){{
+      S.balances.wallets.forEach(function(wb){{balMap[wb.id]=wb;}});
+    }}
     var wHtml=d.wallets.map(function(w){{
-      var ver=w.status==="verified";
-      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(ver?"ok":"wn")+'">'+svgIcon("wallet")+'</div><div class="meta"><b>'+esc(w.chain.toUpperCase())+(w.is_default?' · '+esc(t("default")):'')+'</b><small style="direction:ltr;text-align:left">'+esc(w.address.slice(0,10)+'…'+w.address.slice(-8))+'</small></div></div><span class="badge '+(ver?"ok":"wn")+'">'+esc(ver?t("verified"):t("unverified"))+'</span></div><div class="acts"><button class="chip" data-copy="'+esc(w.address)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button></div></div>';
+      var ver=w.status==="verified",wb=balMap[w.id];
+      var wbChips=(wb&&wb.assets&&wb.assets.length)
+        ?'<div class="bal-chips">'+wb.assets.map(function(a){{return '<span class="bal-chip">'+esc(a.formatted)+(a.usd!=null?' · '+esc(fmtUsd(a.usd)):'')+'</span>';}}).join("")+'</div>'
+        :"";
+      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(ver?"ok":"wn")+'">'+svgIcon("wallet")+'</div><div class="meta"><b>'+esc(w.chain.toUpperCase())+(w.is_default?' · '+esc(t("default")):'')+'</b><small style="direction:ltr;text-align:left">'+esc(w.address.slice(0,10)+'…'+w.address.slice(-8))+'</small></div></div><span class="badge '+(ver?"ok":"wn")+'">'+esc(ver?t("verified"):t("unverified"))+'</span></div>'+wbChips+'<div class="acts"><button class="chip" data-copy="'+esc(w.address)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button></div></div>';
     }}).join("")||'<div class="card glass empty">'+esc(t("no_wallets"))+'</div>';
+
+    var privCard='<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(d.user.show_username?"wn":"ok")+'">'+svgIcon("shield")+'</div><div class="meta"><b>'+esc(t("priv_lbl"))+'</b><small>'+esc(d.user.show_username?t("priv_user"):t("priv_alias"))+'</small></div></div><button class="chip" id="btn-priv" type="button">'+(d.user.show_username?"🔓":"🔒")+'</button></div></div>';
 
     var kHtml=d.api_keys.map(function(k){{
       var rev=S.revealed[k.id]||null;
@@ -1082,9 +1155,16 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     var snippet='<script src="'+base+'/checkout.js" defer></'+'script>\\n<button data-tgp-link="'+firstCode+'">Pay with TON</button>';
 
     var v3='<section class="view '+(S.tab===3?"on":"")+'">'
+      +buildBalanceCard(d)
       +'<div class="sec-hd"><h2>'+esc(t("wallets_sec"))+'</h2></div>'+wHtml
+      +privCard
+      +'<button type="button" class="adv-toggle '+(S.advOpen?"open":"")+'" id="adv-toggle">'
+      +'<div class="at-l"><div class="av">'+svgIcon("gear")+'</div><div><b>'+esc(t("adv_title"))+'</b><small>'+esc(t("adv_note"))+'</small></div></div>'
+      +svgIcon("chev")+'</button>'
+      +'<div class="adv-body '+(S.advOpen?"open":"")+'" id="adv-body">'
       +'<div class="sec-hd"><h2>'+esc(t("api_sec"))+'</h2>'+(d.api_keys.length<5?'<button type="button" id="btn-new-key">+ '+esc(t("new_key"))+'</button>':'')+'</div>'+kHtml
       +'<div class="card glass"><b style="font-size:.88rem">'+esc(t("embed_sec"))+'</b><div class="codebox">'+esc(snippet)+'</div><button class="btn-sec" data-copy="'+esc(snippet)+'" type="button">'+svgIcon("copy")+esc(t("copy_code"))+'</button></div>'
+      +'</div>'
       +'</section>';
 
     document.getElementById("app-root").innerHTML=v0+v1+v2+v3;
@@ -1116,6 +1196,20 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     var qn=document.getElementById("q-new"),bn=document.getElementById("btn-new-link");
     if(qn)qn.onclick=openCreateLink;if(bn)bn.onclick=openCreateLink;
     var ga=document.getElementById("go-all-ord");if(ga)ga.onclick=function(){{setTab(2);}};
+    var gb=document.getElementById("go-bal");if(gb)gb.onclick=function(){{setTab(3);}};
+    var br=document.getElementById("bal-ref");if(br)br.onclick=function(){{haptic("tap");loadBalances(true);}};
+    var at=document.getElementById("adv-toggle");
+    if(at)at.onclick=function(){{S.advOpen=!S.advOpen;haptic("tap");at.classList.toggle("open",S.advOpen);var ab=document.getElementById("adv-body");if(ab)ab.classList.toggle("open",S.advOpen);}};
+    var bp=document.getElementById("btn-priv");
+    if(bp)bp.onclick=function(){{
+      var nextVal=!(S.data&&S.data.user&&S.data.user.show_username);
+      haptic("sel");
+      api("POST","/api/app/privacy",{{show_username:nextVal}}).then(function(res){{
+        if(S.data&&S.data.user)S.data.user.show_username=!!res.show_username;
+        toast(res.show_username?t("priv_user"):t("priv_alias"));
+        render();
+      }}).catch(function(e){{toast(e.message);}});
+    }};
 
     r.querySelectorAll("[data-qr]").forEach(function(b){{
       b.onclick=function(){{
@@ -1205,10 +1299,19 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'<div class="fld"><label>'+esc(t("mode"))+'</label><div class="seg" id="cl-md"><button type="button" data-m="fixed" class="on">'+esc(t("m_fixed"))+'</button><button type="button" data-m="usd">'+esc(t("m_usd"))+'</button><button type="button" data-m="open">'+esc(t("m_open"))+'</button></div></div>'
       +'<div class="fld" id="cl-amt-box"><label id="cl-amt-lbl">'+esc(t("amount"))+'</label><input id="cl-amt" inputmode="decimal" placeholder="2.5"></div>'
       +'<div class="fld"><label>'+esc(t("title"))+'</label><input id="cl-title" maxlength="64"></div>'
+      +'<button type="button" class="btn-sec" id="cl-adv-btn" style="margin-bottom:10px;justify-content:space-between"><span>⚙️ '+esc(t("adv_opts"))+'</span><span>▾</span></button>'
+      +'<div id="cl-adv-box" style="display:none">'
+      +'<div class="adv-note">'+esc(t("adv_note"))+'</div>'
       +'<div class="fld"><label>'+esc(t("max_uses"))+'</label><input id="cl-cap" inputmode="numeric" placeholder="50"></div>'
       +'<div class="fld"><label>'+esc(t("return_url"))+'</label><input id="cl-ret" type="url" placeholder="https://shop.example.com/thanks"></div>'
+      +'</div>'
       +'<div style="display:flex;gap:9px;margin-top:14px"><button class="btn-main" id="cl-go" type="button">'+esc(t("save_create"))+'</button><button class="btn-sec" id="cl-no" type="button">'+esc(t("cancel"))+'</button></div>');
     document.getElementById("cl-no").onclick=closeModal;
+    document.getElementById("cl-adv-btn").onclick=function(){{
+      var b=document.getElementById("cl-adv-box");
+      if(b)b.style.display=b.style.display==="none"?"block":"none";
+      haptic("tap");
+    }};
     document.querySelectorAll("#cl-as button").forEach(function(b){{b.onclick=function(){{curAsset=b.getAttribute("data-a");haptic("sel");document.querySelectorAll("#cl-as button").forEach(function(x){{x.classList.toggle("on",x===b);}});}};}});
     document.querySelectorAll("#cl-md button").forEach(function(b){{
       b.onclick=function(){{
@@ -1248,12 +1351,22 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       }}).catch(function(){{}});
   }}
 
+  function loadBalances(force){{
+    if(!S.initData||S.balLoading)return;
+    S.balLoading=true;
+    api("GET","/api/app/balances"+(force?"?force=1":"")).then(function(b){{
+      S.balances=b;S.balLoading=false;
+      if(S.data)render();
+    }}).catch(function(){{S.balLoading=false;}});
+  }}
+
   function loadBootstrap(){{
     if(!S.initData){{renderGuest();return;}}
     api("GET","/api/app/bootstrap").then(function(d){{
       S.data=d;
       if(d.user&&d.user.language&&I18N[d.user.language]){{S.lang=d.user.language;syncLangUI();}}
       render();
+      if(!S.balances)loadBalances(false);
     }}).catch(function(e){{
       toast(e.message);
       renderGuest();
@@ -1271,10 +1384,14 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
 
 def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine, settings: Settings,
-                   generate_api_key_fn: Any, box: SecretBox | None = None) -> None:
+                   generate_api_key_fn: Any, box: SecretBox | None = None,
+                   balances: Any = None) -> None:
     """Register Mini App home (GET /app) and strictly initData-authenticated /api/app/* endpoints."""
     ip_limiter = RateLimiter(capacity=40, refill_per_second=1.5)
     user_limiter = RateLimiter(capacity=60, refill_per_second=2.0)
+
+    def _balance_svc() -> Any:
+        return balances() if callable(balances) else balances
 
     async def _auth_webapp(request: web.Request) -> tuple[User, dict[str, Any]]:
         raw = request.headers.get("X-Telegram-Init-Data", "")
@@ -1317,19 +1434,32 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         user, _ = await _auth_webapp(request)
         lang = norm(request.query.get("lang")) or user.language or "en"
         now = time.time()
-        ws = await store.list_wallets(user.telegram_id)
-        ls = await store.list_links(user.telegram_id)
-        orders_raw, _ = await store.page_user_payments(user.telegram_id, 0, 30)
-        keys = await store.list_api_keys(user.telegram_id)
-        st7 = await store.user_analytics(user.telegram_id, now - 7 * 86400)
-        st30 = await store.user_analytics(user.telegram_id, now - 30 * 86400)
-        base = _public_base(settings)
-
-        # Build daily USD revenue series for 7D and 30D interactive charts
         g_now = time.gmtime(now)
         today_start = calendar.timegm((g_now.tm_year, g_now.tm_mon, g_now.tm_mday, 0, 0, 0))
         start_30 = today_start - 29 * 86400
-        inc_rows = await store.user_income(user.telegram_id, start_30, now + 1)
+
+        # Parallelize all independent reads to minimize tail latency under concurrency.
+        async with asyncio.TaskGroup() as tg:
+            t_ws = tg.create_task(store.list_wallets(user.telegram_id))
+            t_ls = tg.create_task(store.list_links(user.telegram_id))
+            t_ord = tg.create_task(store.page_user_payments(user.telegram_id, 0, 30))
+            t_keys = tg.create_task(store.list_api_keys(user.telegram_id))
+            t_st7 = tg.create_task(store.user_analytics(user.telegram_id, now - 7 * 86400))
+            t_st30 = tg.create_task(store.user_analytics(user.telegram_id, now - 30 * 86400))
+            t_inc = tg.create_task(store.user_income(user.telegram_id, start_30, now + 1))
+        ws = t_ws.result()
+        ls = t_ls.result()
+        orders_raw, _ = t_ord.result()
+        keys = t_keys.result()
+        st7 = t_st7.result()
+        st30 = t_st30.result()
+        inc_rows = t_inc.result()
+        base = _public_base(settings)
+
+        # Single batched query for all link paid counts (zero N+1 queries).
+        paid_map = await store.count_links_paid([lk.id for lk in ls]) if ls else {}
+
+        # Build daily USD revenue series for 7D and 30D interactive charts
         buckets: dict[int, list[Any]] = {
             today_start - i * 86400: [Decimal(0), 0] for i in range(29, -1, -1)
         }
@@ -1371,7 +1501,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
 
         links_out = []
         for lk in ls:
-            paid_cnt = await store.count_link_paid(lk.id)
+            paid_cnt = int(paid_map.get(lk.id, 0))
             links_out.append({
                 "id": lk.id,
                 "code": lk.code,
@@ -1417,6 +1547,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 "telegram_id": user.telegram_id,
                 "display_name": user.display_name or user.tg_name,
                 "username": user.username,
+                "show_username": bool(user.show_username),
                 "language": user.language or lang,
                 "verified_wallets": sum(1 for w in ws if w.status == "verified"),
             },
@@ -1441,6 +1572,73 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 "public_base": base,
                 "require_verified_recipient": settings.require_verified_recipient,
             },
+        })
+
+    async def api_balances(request: web.Request) -> web.Response:
+        user, _ = await _auth_webapp(request)
+        svc = _balance_svc()
+        ws = [w for w in await store.list_wallets(user.telegram_id) if w.status == "verified"][:5]
+        if not ws or svc is None:
+            return web.json_response({"total_usd": 0.0 if ws else None, "totals": [], "wallets": [], "ts": int(time.time())})
+
+        assets = sorted({a for w in ws for a in (("TRX", "USDT_TRON") if w.chain == "tron" else ("TON", "USDT_TON"))})
+
+        async def _safe(coro: Any, fallback: Any) -> Any:
+            try:
+                return await asyncio.wait_for(coro, 3.5)
+            except Exception:  # noqa: BLE001
+                return fallback
+
+        bal_tasks = [
+            _safe(svc.wallet(w.chain, w.address_friendly),
+                  {"TRX": None, "USDT_TRON": None} if w.chain == "tron" else {"TON": None, "USDT_TON": None})
+            for w in ws
+        ]
+        rate_tasks = (
+            [_safe(engine.prices.usd_rate(a), None) for a in assets]
+            if engine.prices is not None else []
+        )
+        results = await asyncio.gather(*(bal_tasks + rate_tasks))
+        bal_rows = results[:len(ws)]
+        rates: dict[str, Any] = dict(zip(assets, results[len(ws):], strict=True)) if rate_tasks else {}
+
+        totals_units: dict[str, int] = {}
+        total_usd = Decimal(0)
+        any_read = False
+        wallets_out = []
+        for w, bal in zip(ws, bal_rows, strict=True):
+            w_assets = []
+            for code, units in (bal or {}).items():
+                if units is None:
+                    continue
+                any_read = True
+                totals_units[code] = totals_units.get(code, 0) + int(units)
+                v = usd_value(int(units), code, rates.get(code)) if rates.get(code) is not None else None
+                if v is not None:
+                    total_usd += v
+                w_assets.append({
+                    "asset": code,
+                    "units": int(units),
+                    "formatted": format_amount(int(units), code, symbol=True),
+                    "usd": round(float(v), 2) if v is not None else None,
+                })
+            wallets_out.append({"id": w.id, "chain": w.chain, "address": w.address_friendly, "assets": w_assets})
+
+        totals_out = []
+        for code, units in sorted(totals_units.items()):
+            v = usd_value(units, code, rates.get(code)) if rates.get(code) is not None else None
+            totals_out.append({
+                "asset": code,
+                "units": units,
+                "formatted": format_amount(units, code, symbol=True),
+                "usd": round(float(v), 2) if v is not None else None,
+            })
+
+        return web.json_response({
+            "total_usd": round(float(total_usd), 2) if any_read else None,
+            "totals": totals_out,
+            "wallets": wallets_out,
+            "ts": int(time.time()),
         })
 
     async def api_create_link(request: web.Request) -> web.Response:
@@ -1566,8 +1764,8 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         if lk is None or lk.owner_user_id != user.telegram_id or lk.status == "deleted":
             return web.json_response({"error": "not_found"}, status=404)
         base = _public_base(settings)
-        url = (f"{base}/p/{lk.code}" if base
-               else (f"https://t.me/{settings.bot_username}?start={lk.code}" if settings.bot_username else f"/p/{lk.code}"))
+        url = (f"https://t.me/{settings.bot_username}?start={lk.code}" if settings.bot_username
+               else (f"{base}/p/{lk.code}" if base else f"/p/{lk.code}"))
         return web.json_response({"url": url, "svg": qr_svg(url, scale=5, border=3)})
 
     async def api_cancel_order(request: web.Request) -> web.Response:
@@ -1637,6 +1835,17 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         await store.set_language(user.telegram_id, code)
         return web.json_response({"language": code})
 
+    async def api_set_privacy(request: web.Request) -> web.Response:
+        user, _ = await _auth_webapp(request)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        show = bool((body or {}).get("show_username", False))
+        await store.set_show_username(user.telegram_id, show)
+        await store.audit(user.telegram_id, "miniapp.user.privacy", "user", str(user.telegram_id), {"show_username": show})
+        return web.json_response({"show_username": show})
+
     async def api_markets(request: web.Request) -> web.Response:
         if not ip_limiter.allow(_client_ip(request)):
             return web.json_response({"error": "rate_limited"}, status=429)
@@ -1652,6 +1861,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     app.router.add_get("/app", app_page)
     app.router.add_get("/app/", app_page)
     app.router.add_get("/api/app/bootstrap", api_bootstrap)
+    app.router.add_get("/api/app/balances", api_balances)
     app.router.add_get("/api/app/markets", api_markets)
     app.router.add_post("/api/app/links", api_create_link)
     app.router.add_post("/api/app/links/{id}/toggle", api_toggle_link)
@@ -1662,3 +1872,4 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     app.router.add_get("/api/app/api-keys/{id}/reveal", api_reveal_key)
     app.router.add_delete("/api/app/api-keys/{id}", api_revoke_key)
     app.router.add_post("/api/app/language", api_set_language)
+    app.router.add_post("/api/app/privacy", api_set_privacy)

@@ -1011,7 +1011,7 @@ class UxRedesignTests(Base):
         msg2 = to_recv[0]
         self.assertNotIn("ناشناس", msg2)
         self.assertTrue(msg2.startswith("✅"))               # v1.6.0: confirmed automatically
-        self.assertIn("<code>1</code>", msg2)            # Telegram ID of the payer
+        self.assertNotIn("Telegram ID", msg2)            # privacy-first: never leak numeric Telegram ID to counterparty
         self.assertIn("Payer1", msg2)                    # name in the bot
         self.assertIn("pay:dt:", json.dumps([m for c, _, m in self.api.sent[n0:] if c == 2]))  # «Details» button
         self.assertTrue(any(c == 1 for c, _, _ in self.api.sent[n0:]))  # payer is told too
@@ -1267,7 +1267,7 @@ class ClearStatusMessageTests(Base):
 
 
 class NameRulesTests(Base):
-    """v1.8.0: one unique name per user, changeable once every 14 days."""
+    """One unique name per user, changeable once every 3 days."""
 
     async def test_duplicate_name_is_refused(self):
         await self.onboard(90, "Aria")
@@ -1277,16 +1277,16 @@ class NameRulesTests(Base):
         await self.text(91, "Aria2")
         self.assertEqual((await self.store.get_user(91)).display_name, "Aria2")
 
-    async def test_change_once_every_14_days(self):
+    async def test_change_once_every_3_days(self):
         await self.onboard(92, "Nika")
         await self.cb(92, "u:name")
         await self.text(92, "Nika2")  # first change after the first name: allowed
         self.assertEqual((await self.store.get_user(92)).display_name, "Nika2")
         await self.cb(92, "u:name")
-        self.assertIn("۱۴ روز", self.api.last_text())
+        self.assertIn("۳ روز", self.api.last_text())
         await self.text(92, "Nika3")
         self.assertEqual((await self.store.get_user(92)).display_name, "Nika2")
-        self.clock.advance(14 * 86400 + 1)
+        self.clock.advance(3 * 86400 + 1)
         await self.cb(92, "u:name")
         await self.text(92, "Nika3")
         self.assertEqual((await self.store.get_user(92)).display_name, "Nika3")

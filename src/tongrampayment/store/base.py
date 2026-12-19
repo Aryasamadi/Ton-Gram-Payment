@@ -217,6 +217,9 @@ class Store(ABC):
     async def set_language(self, telegram_id: int, language: str) -> None: ...
 
     @abstractmethod
+    async def set_show_username(self, telegram_id: int, show: bool) -> None: ...
+
+    @abstractmethod
     async def get_jetton_wallet(self, master_raw: str, owner_raw: str) -> str | None: ...
 
     @abstractmethod
@@ -225,6 +228,10 @@ class Store(ABC):
     @abstractmethod
     async def count_link_paid(self, link_id: int) -> int:
         """Number of successful (confirmed/overpaid) payments made through a link."""
+
+    @abstractmethod
+    async def count_links_paid(self, link_ids: list[int]) -> dict[int, int]:
+        """Batched count of successful (confirmed/overpaid) payments per link_id (avoids N+1 queries)."""
 
     @abstractmethod
     async def verified_wallet_owners(self, address_raw: str) -> list[int]:

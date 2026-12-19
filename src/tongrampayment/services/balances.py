@@ -22,6 +22,8 @@ from ..tron.trongrid import stored_trongrid_key
 
 log = logging.getLogger(__name__)
 CACHE_SECONDS = 60
+FAIL_BACKOFF_SECONDS = 15
+MAX_CACHE_ENTRIES = 2000
 
 
 class BalanceService:
@@ -35,9 +37,10 @@ class BalanceService:
             register_secret(trongrid_key)
         self._tc_h = {"X-API-Key": toncenter_key} if toncenter_key else {}
         self._tg_h = {"TRON-PRO-API-KEY": trongrid_key} if trongrid_key else {}
-        self._client = client or httpx.AsyncClient(timeout=8.0)
+        self._client = client or httpx.AsyncClient(timeout=6.0)
         self._clock = clock
         self._cache: dict[tuple[str, str], tuple[float, dict[str, int | None]]] = {}
+        self._failed_at: dict[tuple[str, str], float] = {}
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -50,16 +53,31 @@ class BalanceService:
             log.warning("balance read failed: %s", type(exc).__name__)
             return None
 
+    def _empty(self, chain: str) -> dict[str, int | None]:
+        return {"TRX": None, "USDT_TRON": None} if chain == "tron" else {"TON": None, "USDT_TON": None}
+
     async def wallet(self, chain: str, address: str) -> dict[str, int | None]:
         """{asset code: balance in smallest units or None}."""
         key = (chain, address)
+        now = self._clock()
         hit = self._cache.get(key)
-        if hit and self._clock() - hit[0] < CACHE_SECONDS:
+        if hit and now - hit[0] < CACHE_SECONDS:
             return hit[1]
+        failed = self._failed_at.get(key)
+        if failed is not None and now - failed < FAIL_BACKOFF_SECONDS:
+            return hit[1] if hit else self._empty(chain)
         out = await (self._tron(address) if chain == "tron" else self._ton(address))
         if any(v is not None for v in out.values()):
+            if len(self._cache) >= MAX_CACHE_ENTRIES and key not in self._cache:
+                oldest = min(self._cache.items(), key=lambda kv: kv[1][0])[0]
+                self._cache.pop(oldest, None)
             self._cache[key] = (self._clock(), out)
-        return out
+            self._failed_at.pop(key, None)
+            return out
+        if len(self._failed_at) >= MAX_CACHE_ENTRIES:
+            self._failed_at.clear()
+        self._failed_at[key] = self._clock()
+        return hit[1] if hit else out
 
     async def _ton(self, address: str) -> dict[str, int | None]:
         ton: int | None = None

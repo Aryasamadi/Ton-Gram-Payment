@@ -25,7 +25,7 @@ from .ton.providers.registry import bootstrap_from_env, build_pool
 from .tron.trongrid import make_tron_from_store
 from .version import VERSION
 from .web_gateway import attach_web_gateway
-from .webhook import make_webhook_app
+from .webhook import gzip_middleware, make_webhook_app
 from .services.balances import make_balance_service_from_store
 from .services.prices import PriceService
 from .services.webhooks import WebhookDispatcher
@@ -69,7 +69,7 @@ async def configure_menu_button(api: BotApi, settings: Settings) -> bool:
     try:
         await api.call(
             "setChatMenuButton",
-            menu_button={"type": "web_app", "text": "💎", "web_app": {"url": f"{base}/app"}},
+            menu_button={"type": "web_app", "text": "TonGram", "web_app": {"url": f"{base}/app"}},
         )
         log.info("Telegram menu button configured: %s/app", base)
         return True
@@ -189,7 +189,8 @@ async def run_bot(settings: Settings) -> None:
     reload_task = asyncio.create_task(reload_pool_loop())
     if settings.mode == "webhook":
         app = make_webhook_app(handlers, settings.webhook_secret or "", settings.webhook_path)
-        attach_web_gateway(app, store=store, engine=engine, settings=settings, box=box)
+        attach_web_gateway(app, store=store, engine=engine, settings=settings, box=box,
+                           balances=lambda: handlers.balances)
         wr = web.AppRunner(app, access_log=None)
         await wr.setup()
         await web.TCPSite(wr, settings.listen_host, settings.listen_port).start()
@@ -200,8 +201,9 @@ async def run_bot(settings: Settings) -> None:
         await stop.wait()
     else:
         if settings.webhook_public_url:
-            web_app = web.Application(client_max_size=1 << 20)
-            attach_web_gateway(web_app, store=store, engine=engine, settings=settings, box=box)
+            web_app = web.Application(client_max_size=1 << 20, middlewares=[gzip_middleware])
+            attach_web_gateway(web_app, store=store, engine=engine, settings=settings, box=box,
+                               balances=lambda: handlers.balances)
             wr = web.AppRunner(web_app, access_log=None)
             await wr.setup()
             await web.TCPSite(wr, settings.listen_host, settings.listen_port).start()

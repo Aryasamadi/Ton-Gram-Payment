@@ -50,7 +50,8 @@ def U(x: str | None) -> uuid.UUID | None:
 def _user(r: Any) -> User:
     return User(r["telegram_id"], r["username"], r["first_name"], r["last_name"], r["display_name"], r["registered"],
                 r["status"], r["bot_blocked"], ep(r["created_at"]) or 0, ep(r["updated_at"]) or 0, ep(r["registered_at"]),
-                ep(r["terms_accepted_at"]), r["language"], ep(r["name_changed_at"]))
+                ep(r["terms_accepted_at"]), r["language"], ep(r["name_changed_at"]),
+                bool(r["show_username"]) if "show_username" in r else False)
 
 
 def _wallet(r: Any) -> Wallet:
@@ -544,6 +545,10 @@ class PgStore(Store):
         await self.pool.execute("UPDATE users SET language=$2, updated_at=now() WHERE telegram_id=$1",
                                 telegram_id, language)
 
+    async def set_show_username(self, telegram_id: int, show: bool) -> None:
+        await self.pool.execute("UPDATE users SET show_username=$2, updated_at=now() WHERE telegram_id=$1",
+                                telegram_id, bool(show))
+
     async def accept_terms(self, telegram_id: int, now: float) -> None:
         await self.pool.execute(
             "UPDATE users SET terms_accepted_at=COALESCE(terms_accepted_at, $2), updated_at=now() WHERE telegram_id=$1",
@@ -552,6 +557,21 @@ class PgStore(Store):
     async def count_link_paid(self, link_id: int) -> int:
         return int(await self.pool.fetchval(
             "SELECT count(*) FROM payment_intents WHERE link_id=$1 AND status IN ('confirmed','overpaid')", link_id))
+
+    async def count_links_paid(self, link_ids: list[int]) -> dict[int, int]:
+        unique = list({int(lid) for lid in link_ids})
+        if not unique:
+            return {}
+        rows = await self.pool.fetch(
+            """SELECT link_id, count(*) AS c FROM payment_intents
+               WHERE link_id = ANY($1::bigint[]) AND status IN ('confirmed','overpaid')
+               GROUP BY link_id""",
+            unique,
+        )
+        counts: dict[int, int] = {lid: 0 for lid in unique}
+        for r in rows:
+            counts[int(r["link_id"])] = int(r["c"])
+        return counts
 
     async def verified_wallet_owners(self, address_raw: str) -> list[int]:
         rows = await self.pool.fetch(

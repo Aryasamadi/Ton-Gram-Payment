@@ -20,12 +20,21 @@ class User:
     registered_at: float | None = None
     terms_accepted_at: float | None = None
     language: str | None = None  # fa | en | ru | ar; None until the user picks one
-    name_changed_at: float | None = None  # v1.8.0: last name change (a name may change once every 14 days)
+    name_changed_at: float | None = None  # last name change (a name may change once every 3 days)
+    show_username: bool = False  # privacy-first: counterparties see only display_name unless opted in
 
     @property
     def tg_name(self) -> str:
         name = " ".join(x for x in (self.first_name, self.last_name) if x) or "—"
         return f"{name} (@{self.username})" if self.username else name
+
+    @property
+    def public_label(self) -> str:
+        """Counterparty-safe label: alias only by default; appends @username only when opted in."""
+        base = (self.display_name or self.first_name or "—").strip() or "—"
+        if self.show_username and self.username:
+            return f"{base} (@{self.username})"
+        return base
 
 
 @dataclass

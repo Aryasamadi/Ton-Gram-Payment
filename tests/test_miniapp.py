@@ -85,7 +85,7 @@ class MenuButtonStartupTests(Base):
         mb = calls[0][1]["menu_button"]
         self.assertEqual(mb["type"], "web_app")
         self.assertEqual(mb["web_app"]["url"], "https://pay.example.com/app")
-        self.assertEqual(mb["text"], "💎")
+        self.assertEqual(mb["text"], "TonGram")
         self.assertNotIn("مینی", mb["text"])
         self.assertNotIn("داشبورد", mb["text"])
 
@@ -126,7 +126,7 @@ class MiniAppRoutesAndBotUxTests(Base):
         init_u1 = _sign_init_data(self.s.bot_token, {"id": 1, "first_name": "Payer1"})
 
         async with TestClient(TestServer(app)) as client:
-            # 1. GET /app renders liquid-glass dashboard HTML with fluid waves (no grid), BackButton & EN-RU-AR-FA order
+            # 1. GET /app renders liquid-glass dashboard HTML with edgeless aurora (no hard waves/grid), BackButton & EN-RU-AR-FA order
             r = await client.get("/app?lang=fa")
             self.assertEqual(r.status, 200)
             body = await r.text()
@@ -136,20 +136,22 @@ class MiniAppRoutesAndBotUxTests(Base):
             self.assertIn("lang-menu", body)
             self.assertIn("back-btn", body)
             self.assertIn("BackButton", body)
-            self.assertIn("bg-waves", body)
+            self.assertIn("aur a1", body)
+            self.assertNotIn("bg-waves", body)
             self.assertNotIn("bg-grid", body)
             self.assertLess(body.index('data-lang="en"'), body.index('data-lang="ru"'))
             self.assertLess(body.index('data-lang="ru"'), body.index('data-lang="ar"'))
             self.assertLess(body.index('data-lang="ar"'), body.index('data-lang="fa"'))
 
-            # 1b. /p/{code} and /o/{tracking} carry Back button, fluid waves (no grid), & preserve from=app
+            # 1b. /p/{code} and /o/{tracking} carry Back button, edgeless aurora (no hard waves/grid), & preserve from=app
             rp = await client.get(f"/p/{link.code}?lang=fa&from=app")
             self.assertEqual(rp.status, 200)
             p_html = await rp.text()
             self.assertIn("back-btn show", p_html)
             self.assertIn("BackButton", p_html)
             self.assertIn("goBack()", p_html)
-            self.assertIn("bg-waves", p_html)
+            self.assertIn("aur a1", p_html)
+            self.assertNotIn("bg-waves", p_html)
             self.assertNotIn("bg-grid", p_html)
             r_sub = await client.post(f"/p/{link.code}/order?lang=fa&from=app",
                                       data={"payer": "MiniAppUser"}, allow_redirects=False)

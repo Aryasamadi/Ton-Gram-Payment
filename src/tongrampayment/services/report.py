@@ -36,30 +36,33 @@ async def build_report(store: Store, user_id: int, since: float, until: float) -
     items = await store.user_report_rows(user_id, since, until, MAX_ROWS)
     names: dict[int, tuple[str | None, str | None]] = {}
 
-    async def bot_name(uid: int | None) -> str | None:
+    async def public_identity(uid: int | None) -> tuple[str | None, str | None]:
         if not uid:
-            return None
+            return None, None
         if uid not in names:
             u = await store.get_user(uid)
-            names[uid] = (u.display_name, u.tg_name) if u else (None, None)
-        return names[uid][0]
+            if u is None:
+                names[uid] = (None, None)
+            else:
+                uname = f"@{u.username}" if (u.show_username and u.username) else None
+                names[uid] = (u.display_name or u.first_name, uname)
+        return names[uid]
 
     income: dict[str, list[Decimal]] = defaultdict(lambda: [Decimal(0), Decimal(0), Decimal(0)])  # count, amount, usd
     spent: dict[str, list[Decimal]] = defaultdict(lambda: [Decimal(0), Decimal(0), Decimal(0)])
     usd_known = True
-    rows: list[list[Cell]] = [[tr("تاریخ (UTC)"), tr("جهت"), tr("وضعیت"), tr("طرف مقابل: نام تلگرام"),
-                               tr("طرف مقابل: نام در ربات"), tr("نام کاربری"), "Telegram ID", tr("ارز"), tr("مبلغ سفارش"),
+    rows: list[list[Cell]] = [[tr("تاریخ (UTC)"), tr("جهت"), tr("وضعیت"), tr("طرف مقابل: نام در ربات"),
+                               tr("نام کاربری"), tr("ارز"), tr("مبلغ سفارش"),
                                tr("مبلغ دریافتشده"), tr("معادل دلاری (زمان پرداخت)"), tr("کد پیگیری"),
                                tr("شناسهٔ تراکنش"), tr("کیف پول فرستنده")]]
     for it in items:
         incoming = it.recipient_user_id == user_id
         if incoming:
-            tg = it.payer_name_snapshot
-            bn = await bot_name(it.payer_user_id)
-            uname = f"@{it.payer_username_snapshot}" if it.payer_username_snapshot else None
-            other_id: int | None = it.payer_user_id
+            bn, uname = await public_identity(it.payer_user_id)
+            bn = bn or it.payer_name_snapshot
         else:
-            tg, bn, uname, other_id = None, it.recipient_name_snapshot, None, it.recipient_user_id
+            bn, uname = await public_identity(it.recipient_user_id)
+            bn = bn or it.recipient_name_snapshot
         got = it.received_nano
         usd = usd_value(got, it.asset, it.usd_rate) if got is not None else None
         if it.status in _PAID:
@@ -72,7 +75,7 @@ async def build_report(store: Store, user_id: int, since: float, until: float) -
             else:
                 b[2] += usd
         rows.append([_day(it.chain_time or it.created_at), tr("دریافت") if incoming else tr("پرداخت"),
-                     label(it.status), tg, bn, uname, other_id, asset_label(it.asset),
+                     label(it.status), bn, uname, asset_label(it.asset),
                      _amount(it.amount_nano, it.asset), _amount(got, it.asset), usd, it.tracking_code,
                      it.matched_tx_hash, friendly(it.sender_address_raw, bounceable=False) if it.sender_address_raw else None])
     summary: list[list[Cell]] = [[tr("گزارش پرداختها"), ""],

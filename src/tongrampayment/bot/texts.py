@@ -108,7 +108,7 @@ def WELCOME() -> str:
 def ASK_NAME() -> str:
     return tr("✍️ <b>نام شما در ربات</b>\n\n"
               "نامی را بفرستید که طرف مقابل در رسیدها ببیند (۱ تا ۳۲ نویسه). نام مستعار هم مجاز است.\n"
-              "<blockquote>نام هر کاربر یکتاست و هر ۱۴ روز یک بار قابل تغییر است.</blockquote>")
+              "<blockquote>نام هر کاربر یکتاست و هر ۳ روز یک بار قابل تغییر است.</blockquote>")
 def NAME_TAKEN() -> str:
     return tr("❌ این نام را کاربر دیگری انتخاب کرده است. نام دیگری بفرستید یا /cancel.")
 
@@ -118,7 +118,7 @@ def NAME_SAME() -> str:
 
 
 def NAME_LOCKED(until: float) -> str:
-    return tr("⏳ نام را هر ۱۴ روز فقط یک بار میتوانید تغییر دهید.\nتغییر بعدی از {p0} ممکن است.", p0=day(until))
+    return tr("⏳ نام را هر ۳ روز فقط یک بار میتوانید تغییر دهید.\nتغییر بعدی از {p0} ممکن است.", p0=day(until))
 
 
 def NAME_INVALID() -> str:
@@ -155,13 +155,15 @@ def home_text(user: User, today: str = "—", open_count: int = 0, links: int = 
 
 
 def profile_text(user: User, wallets: list[Wallet], today: str = "") -> str:
-    """v1.8.0: only what the user needs: name, ID, @username, member since, wallets, today's income."""
+    """Only what the user needs: alias, own ID, @username, privacy mode, member since, wallets, today's income."""
     verified = sum(1 for w in wallets if w.status == "verified")
     uname = f"@{e(user.username)}" if user.username else "—"
+    priv = tr("🔓 نام مستعار + نام کاربری") if user.show_username else tr("🔒 فقط نام مستعار (هویت تلگرام مخفی)")
     text = tr("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری تلگرام:</b> "
               "{p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)",
               p0=e(user.display_name or "—"), p1=user.telegram_id, p2=uname, p3=day(user.registered_at), p4=len(wallets),
               p5=verified)
+    text += tr("\n<b>حریم خصوصی در رسیدها:</b> {p0}", p0=priv)
     return text + (tr("\n<b>دریافتی امروز:</b> {p0}", p0=today) if today else "")
 
 
@@ -385,11 +387,10 @@ def ASK_LINK_ASSET() -> str:
 # ------------------------------------------------------------------ paying
 def recipient_card(owner: User | None, address_raw: str, verified: bool, fixed_amount: int | None,
                    asset: str = "TON", usd: str = "") -> str:
-    name = e(owner.display_name) if owner and owner.display_name else "—"
+    name = e(owner.public_label) if owner else "—"
     lines = [
         tr("💳 <b>پرداخت {p0}</b>\n", p0=unit(asset)),
         tr("<b>دریافت‌کننده:</b> {p0}", p0=name),
-        f"<b>Telegram ID:</b> <code>{owner.telegram_id if owner else '—'}</code>",
         tr("<b>عضو از:</b> {p0}", p0=day(owner.registered_at) if owner else '—'),
         tr("<b>آدرس دریافت:</b>\n<code>{p0}</code>", p0=e(friendly(address_raw))),
         tr("<b>وضعیت آدرس:</b> ") + (tr("✅ کنترل آن توسط دریافت‌کننده اثبات شده") if verified else
@@ -476,6 +477,12 @@ def CLEANUP_ONE_CONFIRM(code: str) -> str:
               "و ثبت روی بلاکچین دستنخورده میماند. این کار برگشت ندارد.", p0=e(code))
 
 
+def CLEANUP_MENU() -> str:
+    return tr("🧹 <b>پاکسازی سریع تاریخچه</b>\n\nبازهٔ مورد نظر را با یک لمس انتخاب کنید (فقط از تاریخچهٔ شما پاک می‌شود؛ "
+              "رسید طرف مقابل و ثبت روی بلاکچین دست‌نخورده می‌ماند).\n\n"
+              "<blockquote>همچنین می‌توانید بازهٔ دلخواه به میلادی بفرستید، مثلاً: <code>2026-01-01 2026-03-31</code></blockquote>")
+
+
 def CLEANUP_RANGE_PROMPT() -> str:
     return tr("🧹 <b>پاکسازی تاریخچه</b>\n\nبازهٔ تاریخ را به میلادی بفرستید، مثلاً:\n<code>2026-01-01 2026-03-31</code>\n\n"
               "<blockquote>برای حذف یک پرداخت، آن را از تاریخچه باز کنید و «حذف از تاریخچهٔ من» را بزنید.</blockquote>")
@@ -523,14 +530,10 @@ def receipt(it: Intent, *, for_recipient: bool, explorer_tx_url: str, payer: Use
     if why:
         lines.append(tr(why))
     lines += ["", tr("<b>کد پیگیری:</b> <code>{p0}</code>", p0=e(it.tracking_code)), ""]
-    bot_name = (payer.display_name if payer and payer.display_name else None) or "—"
-    tg_name = it.payer_name_snapshot or (payer.tg_name if payer else None)
+    public_payer = (payer.public_label if payer else None) or it.payer_name_snapshot or "—"
     lines.append(tr("<b>پرداختکننده</b>"))
     if it.payer_user_id:
-        lines.append(tr("نام در ربات: <b>{p0}</b>", p0=e(bot_name)))
-        if tg_name:
-            lines.append(tr("نام تلگرام: {p0}", p0=e(tg_name)))
-        lines.append(f"Telegram ID: <code>{it.payer_user_id}</code>")
+        lines.append(tr("نام در ربات: <b>{p0}</b>", p0=e(public_payer)))
     else:
         lines.append(tr("ناشناس (به هیچ کاربر ربات وصل نیست)"))
     if has_tx:
@@ -605,18 +608,15 @@ _WHY = {
 
 
 def payment_message(it: Intent, *, for_recipient: bool, payer: User | None) -> str:
-    """v1.6.0: the short message a side receives for a payment outcome. «Details» opens the full one."""
+    """Short outcome message sent to each side; respects counterparty privacy (no Telegram ID exposed)."""
     if it.status == "anonymous":
         return direct_deposit_message(it)
     lines = [tr(_HEAD.get(it.status, N_("ℹ️ <b>وضعیت پرداخت تغییر کرد</b>")))]
     if it.status in _WHY:
         lines.append(tr(_WHY[it.status]))
     lines.append("")
-    bot_name = (payer.display_name if payer and payer.display_name else None) or "—"
-    tg_name = it.payer_name_snapshot or (payer.tg_name if payer else None) or "—"
-    lines.append(tr("<b>پرداختکننده:</b> {p0}", p0=e(tg_name)))
-    lines.append(tr("<b>نام در ربات:</b> {p0}", p0=e(bot_name)))
-    lines.append(f"<b>Telegram ID:</b> <code>{it.payer_user_id or '—'}</code>")
+    public_payer = (payer.public_label if payer else None) or it.payer_name_snapshot or "—"
+    lines.append(tr("<b>پرداختکننده:</b> {p0}", p0=e(public_payer)))
     lines.append(tr("<b>کد پیگیری:</b> <code>{p0}</code>", p0=e(it.tracking_code)))
     shown = it.received_nano if it.received_nano is not None else it.amount_nano
     lines.append(tr("<b>مبلغ:</b> {p0} {p1}", p0=amt(shown, it.asset), p1=unit(it.asset)) + usd_suffix(it, shown))

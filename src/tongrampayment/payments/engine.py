@@ -146,9 +146,9 @@ class PaymentEngine:
                 id=str(uuid.uuid4()), tracking_code=code, comment=code, recipient_user_id=link.owner_user_id,
                 recipient_address_raw=link.recipient_address_raw, amount_nano=amount_nano,
                 status=S.CREATED.value, link_id=link.id, payer_user_id=payer.telegram_id,
-                network="tron" if asset.network == "tron" else self.s.network_id, payer_name_snapshot=payer.tg_name,
-                payer_username_snapshot=payer.username,
-                recipient_name_snapshot=(owner.display_name if owner else None),
+                network="tron" if asset.network == "tron" else self.s.network_id, payer_name_snapshot=payer.public_label,
+                payer_username_snapshot=(payer.username if payer.show_username else None),
+                recipient_name_snapshot=(owner.public_label if owner else None),
                 expires_at=now + self.s.intent_ttl_seconds, asset=asset.code,
                 usd_price_cents=link.usd_price_cents)
             try:
@@ -191,7 +191,7 @@ class PaymentEngine:
                 network="tron" if asset.network == "tron" else self.s.network_id,
                 payer_name_snapshot=label_clean or "Web Payer",
                 payer_username_snapshot=None,
-                recipient_name_snapshot=(owner.display_name if owner else None),
+                recipient_name_snapshot=(owner.public_label if owner else None),
                 expires_at=now + self.s.intent_ttl_seconds, asset=asset.code,
                 usd_price_cents=link.usd_price_cents)
             try:
@@ -522,9 +522,9 @@ class PaymentEngine:
             if sender is None or not sender.display_name:
                 sender_id = None
             else:
-                sender_name = sender.display_name
+                sender_name = sender.public_label
                 recipient = await self.store.get_user(recipient_user) if recipient_user is not None else None
-                recipient_name = recipient.display_name if recipient else None
+                recipient_name = recipient.public_label if recipient else None
         await self.store.record_unsolicited(tx, recipient_user, reason, self.s.admin_ids, alert=alert, now=now,
                                             sender_user_id=sender_id, sender_name=sender_name,
                                             recipient_name=recipient_name)

@@ -1743,4 +1743,73 @@ T: dict[str, str] = {
          "Send a custom name for this key (e.g. <code>Main Store</code>) or tap Skip."),
     "⏭ رد کردن":
         "⏭ Skip",
+    ("✍️ <b>نام شما در ربات</b>\n\nنامی را بفرستید که طرف مقابل در رسیدها ببیند (۱ تا ۳۲ نویسه). "
+     "نام مستعار هم مجاز است.\n<blockquote>نام هر کاربر یکتاست و هر ۳ روز یک بار قابل تغییر است.</blockquote>"):
+        ("✍️ <b>Your name in the bot</b>\n\nSend the name the other party will see on receipts "
+         "(1–32 characters). A nickname is fine.\n"
+         "<blockquote>Each name is unique and can be changed once every 3 days.</blockquote>"),
+    "⏳ نام را هر ۳ روز فقط یک بار میتوانید تغییر دهید.\nتغییر بعدی از {p0} ممکن است.":
+        "⏳ You can change your name once every 3 days.\nNext change available from {p0}.",
+    "⏳ تغییر نام هر ۳ روز یک بار ممکن است. تاریخ آزادسازی: {p0}":
+        "⏳ Name changes are allowed once every 3 days. Available again: {p0}",
+    "\n<b>حریم خصوصی در رسیدها:</b> {p0}":
+        "\n<b>Privacy in receipts:</b> {p0}",
+    "🔒 فقط نام مستعار (هویت تلگرام مخفی)":
+        "🔒 Alias only (Telegram identity hidden)",
+    "🔓 نام مستعار + نام کاربری":
+        "🔓 Alias + @username",
+    "🔒 حریم خصوصی: فقط نام مستعار":
+        "🔒 Privacy: Alias Only",
+    "🔓 نمایش نام کاربری: فعال":
+        "🔓 Show @username: ON",
+    "🔒 هویت تلگرام مخفی شد؛ طرف مقابل فقط نام مستعار شما را می‌بیند.":
+        "🔒 Telegram identity hidden; counterparties see only your alias.",
+    "🔓 نام کاربری شما کنار نام مستعار در رسیدها نمایش داده می‌شود.":
+        "🔓 Your @username will appear next to your alias on receipts.",
+    "⚙️ پیشرفته":
+        "⚙️ Advanced",
+    "🔗 بازگشت و ظرفیت":
+        "🔗 Return & Capacity",
+    ("⚙️ <b>تنظیمات پیشرفتهٔ لینک</b>\n\n"
+     "<blockquote>مخصوص برنامه‌نویسان، طراحان سایت و صاحبان فروشگاه‌های اینترنتی — "
+     "کاربران عادی نیازی به تغییر این بخش ندارند.</blockquote>\n\n"
+     "<b>🌐 وب‌هوک سایت:</b> {p0}\n<b>🔗 آدرس بازگشت:</b> {p1}\n<b>🎫 ظرفیت فروش:</b> {p2}"):
+        ("⚙️ <b>Advanced Link Settings</b>\n\n"
+         "<blockquote>For developers, web designers, and online store owners — "
+         "regular users do not need to change anything here.</blockquote>\n\n"
+         "<b>🌐 Website Webhook:</b> {p0}\n<b>🔗 Return URL:</b> {p1}\n<b>🎫 Sales Capacity:</b> {p2}"),
+    "\n<b>🌍 صفحهٔ وب (خارج از تلگرام):</b>\n<code>{p0}</code>":
+        "\n<b>🌍 Web Checkout Page:</b>\n<code>{p0}</code>",
+    ("🎟 <b>یک پیام از کانال یا گروه خصوصی خود را به این چت فوروارد کنید</b>\n"
+     "یا <code>@channel</code>، لینک پست کانال خصوصی یا <code>-100…</code> را بفرستید.\n\n"
+     "<blockquote>ربات باید با دسترسی ساخت لینک دعوت در آن کانال/گروه ادمین باشد.</blockquote>"):
+        ("🎟 <b>Forward any message from your private channel or group here</b>\n"
+         "or send <code>@channel</code>, a private post link, or <code>-100…</code>.\n\n"
+         "<blockquote>The bot must be an admin with Invite Users permission in that chat.</blockquote>"),
+    ("ℹ️ تلگرام شناسهٔ کانال خصوصی را از روی لینک دعوت برنمی‌گرداند.\n\n"
+     "برای اتصال فوری کافی است <b>یک پیام از آن کانال یا گروه خصوصی را به همین چت فوروارد کنید</b> "
+     "(یا لینک یکی از پست‌هایش یا شناسهٔ عددی <code>-100…</code> را بفرستید)."):
+        ("ℹ️ Telegram cannot resolve a private chat ID from an invite link.\n\n"
+         "To connect instantly, <b>forward any message from that private channel or group to this chat</b> "
+         "(or send a post link or numeric ID <code>-100…</code>)."),
+    ("❌ شناسهٔ کانال/گروه نامعتبر است. یک پیام از کانال/گروه فوروارد کنید، "
+     "یا <code>@mychannel</code> یا <code>-1001234567890</code> بفرستید."):
+        ("❌ Invalid channel or group identifier. Forward a message from it, "
+         "or send <code>@mychannel</code> or <code>-1001234567890</code>."),
+    ("🧹 <b>پاکسازی سریع تاریخچه</b>\n\n"
+     "بازهٔ مورد نظر را با یک لمس انتخاب کنید (فقط از تاریخچهٔ شما پاک می‌شود؛ "
+     "رسید طرف مقابل و ثبت روی بلاکچین دست‌نخورده می‌ماند).\n\n"
+     "<blockquote>همچنین می‌توانید بازهٔ دلخواه به میلادی بفرستید، مثلاً: <code>2026-01-01 2026-03-31</code></blockquote>"):
+        ("🧹 <b>Quick History Cleanup</b>\n\n"
+         "Pick a range in one tap (hides from your history only; "
+         "the other party's receipt and on-chain record stay intact).\n\n"
+         "<blockquote>You can also type a custom UTC date range, e.g. <code>2026-01-01 2026-03-31</code></blockquote>"),
+    "امروز":
+        "Today",
+    "قدیمی‌تر از ۳۰ روز":
+        "Older than 30 days",
+    "همهٔ تاریخچه":
+        "All history",
+    "‹ پاکسازی تاریخچه":
+        "‹ History cleanup",
 }
