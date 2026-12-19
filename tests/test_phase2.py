@@ -249,11 +249,49 @@ class Phase2Tests(Base):
         self.assertEqual(len(await self.store.list_links(4002)), links_before)
         # Ensure privacy: numeric telegram_id 4002 never appears in inline start parameter or message!
         first_msg = res2[0]["input_message_content"]["message_text"]
-        first_url = res2[0]["reply_markup"]["inline_keyboard"][0][0]["url"]
+        first_kb = res2[0]["reply_markup"]["inline_keyboard"]
+        first_url = first_kb[0][0]["url"]
         self.assertNotIn("4002", first_msg)
         self.assertNotIn("4002", first_url)
         self.assertNotIn("mina_hidden", first_msg)
         self.assertIn(f"start=qi_{w.id}_TON_10000000000", first_url)
+        # Unified branded card format + Mini App CTA button on second row
+        self.assertIn("Ton Gram Payment", first_msg)
+        self.assertIn("<blockquote>", first_msg)
+        self.assertIn("Coffee", first_msg)
+        self.assertEqual(len(first_kb), 2)
+        self.assertTrue(first_kb[1][0]["url"].endswith("?start=app"))
+
+        # 2b. Saved untitled link matching exact same amount is deduplicated; titled link uses identical card format
+        await self.store.create_link(PaymentLink(
+            id=0, code="PAYDUP10", owner_user_id=4002, wallet_id=w.id,
+            recipient_address_raw=w.address_raw, title=None,
+            fixed_amount_nano=10_000_000_000, asset="TON",
+        ))
+        await self.store.create_link(PaymentLink(
+            id=0, code="PAYVIP10", owner_user_id=4002, wallet_id=w.id,
+            recipient_address_raw=w.address_raw, title="VIP Pass",
+            fixed_amount_nano=10_000_000_000, asset="TON",
+        ))
+        await self.bot.handle_update(self.upd("inline_query", {
+            "id": "iq_2b", "from": {"id": 4002, "first_name": "Mina"}, "query": "10 TON",
+        }))
+        ans2b = [a for a in getattr(self.api, "inline_answers", []) if a["inline_query_id"] == "iq_2b"]
+        res2b = ans2b[0]["results"]
+        # Untitled duplicate link PAYDUP10 must not appear alongside instant 10 TON card
+        self.assertEqual(len([r for r in res2b if r["id"].startswith("in_c_")]), 1)
+        self.assertFalse(any("PAYDUP10" in str(r) for r in res2b))
+        # Empty query lists saved links in the exact same unified card format with Mini App button
+        await self.bot.handle_update(self.upd("inline_query", {
+            "id": "iq_2c", "from": {"id": 4002, "first_name": "Mina"}, "query": "",
+        }))
+        ans2c = [a for a in getattr(self.api, "inline_answers", []) if a["inline_query_id"] == "iq_2c"]
+        lk_cards = [r for r in ans2c[0]["results"] if r["id"].startswith("lk_")]
+        self.assertGreaterEqual(len(lk_cards), 1)
+        for card in lk_cards:
+            self.assertIn("Ton Gram Payment", card["input_message_content"]["message_text"])
+            self.assertIn("<blockquote>", card["input_message_content"]["message_text"])
+            self.assertTrue(card["reply_markup"]["inline_keyboard"][1][0]["url"].endswith("?start=app"))
 
         # 3. Verified user typing "$25" gets USD TON & USDT_TON options
         await self.bot.handle_update(self.upd("inline_query", {
@@ -269,6 +307,18 @@ class Phase2Tests(Base):
         await self.text(4003, f"/start qi_{w.id}_TON_10000000000")
         sent_q = [txt for cid, txt, _ in self.api.sent if cid == 4003]
         self.assertTrue(any("Mina Shop" in s and "10 TON" in s for s in sent_q))
+
+        # 5. Opening /start app shows native web_app Mini App launch button
+        from dataclasses import replace as _dc_replace
+        self.bot.s = _dc_replace(self.bot.s, webhook_public_url="https://pay.example.com")
+        await self.text(4003, "/start app")
+        last_cid, last_txt, last_mk = self.api.sent[-1]
+        self.assertEqual(last_cid, 4003)
+        self.assertIn("Ton Gram Payment", last_txt)
+        self.assertEqual(
+            last_mk["inline_keyboard"][0][0]["web_app"]["url"],
+            "https://pay.example.com/app",
+        )
 
     # ------------------------------------------------------------ POS Mode
     async def test_pos_endpoint_creates_tracked_order_and_qr(self) -> None:

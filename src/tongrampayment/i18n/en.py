@@ -1987,4 +1987,22 @@ T: dict[str, str] = {
         "🗑 Disable",
     "🧾 <b>درخواست پرداخت</b>\n\n<b>گیرنده:</b> {p0}\n<b>مبلغ:</b> <code>{p1}</code>":
         "🧾 <b>Payment Request</b>\n\n<b>Recipient:</b> {p0}\n<b>Amount:</b> <code>{p1}</code>",
+    "📝 <b>بابت:</b> {p0}":
+        "📝 <b>For:</b> {p0}",
+    "💰 <b>مبلغ:</b> <code>{p0}</code>":
+        "💰 <b>Amount:</b> <code>{p0}</code>",
+    "👤 <b>گیرنده:</b> <b>{p0}</b> · ✅":
+        "👤 <b>Recipient:</b> <b>{p0}</b> · ✅",
+    "🌐 <b>شبکه:</b> {p0} · <b>کارمزد ربات:</b> ۰٪":
+        "🌐 <b>Network:</b> {p0} · <b>Bot fee:</b> 0%",
+    "🔒 پرداخت مستقیم و غیرحضانتی روی بلاکچین":
+        "🔒 Direct non-custodial on-chain payment",
+    "🚀 مینی‌اپ TonGram":
+        "🚀 TonGram Mini App",
+    "🚀 باز کردن مینی‌اپ TonGram":
+        "🚀 Open TonGram Mini App",
+    ("💎 <b>Ton Gram Payment</b>\n"
+     "<blockquote>برای مدیریت کیف پول‌ها، ساخت لینک پرداخت، مشاهدهٔ آمار و تبدیل ارز وارد مینی‌اپ شوید.</blockquote>"):
+        ("💎 <b>Ton Gram Payment</b>\n"
+         "<blockquote>Open the Mini App to manage wallets, create payment links, view analytics, and swap assets.</blockquote>"),
 }
