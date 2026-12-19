@@ -9,7 +9,7 @@ from typing import Any
 from ..ton.models import ChainTx
 from ..payments.verifier import Verdict
 from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
-                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
+                     PaymentLink, PromoCode, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
                      WebhookDelivery)
 
 
@@ -512,3 +512,27 @@ class Store(ABC):
     async def mark_webhook(self, delivery_id: int, status: str, http_status: int | None,
                            error: str | None, next_at: float | None) -> None:
         raise NotImplementedError
+
+    # ---- v2.2.0: public donate pages and merchant promo codes ------------------
+    async def set_donate_profile(self, telegram_id: int, slug: str | None, bio: str | None) -> User:
+        raise NotImplementedError
+
+    async def get_user_by_donate_slug(self, slug: str) -> User | None:
+        raise NotImplementedError
+
+    async def create_promo_code(self, owner_user_id: int, code: str, discount_percent: int,
+                                *, max_uses: int | None = None, expires_at: float | None = None) -> PromoCode:
+        raise NotImplementedError
+
+    async def list_promo_codes(self, owner_user_id: int) -> list[PromoCode]:
+        raise NotImplementedError
+
+    async def get_promo_code(self, owner_user_id: int, code: str) -> PromoCode | None:
+        raise NotImplementedError
+
+    async def consume_promo_code(self, owner_user_id: int, code: str, now: float) -> PromoCode | None:
+        raise NotImplementedError
+
+    async def delete_promo_code(self, owner_user_id: int, promo_id: int) -> bool:
+        raise NotImplementedError
+

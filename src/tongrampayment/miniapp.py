@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import time
 from decimal import Decimal
 from typing import Any
@@ -34,13 +35,17 @@ from .security.crypto import CryptoError, SecretBox
 from .security.ratelimit import RateLimiter
 from .services.prices import usd_value
 from .services.qr import qr_svg
+from .services.swap import SwapService, build_ton_send_links
 from .services.webhooks import WebhookUrlError, validate_webhook_url
 from .store.base import DuplicateError, Store
 from .store.models import Cursor, PaymentLink, User
+from .ton.address import AddressError, parse_address
 
 log = logging.getLogger(__name__)
 INIT_DATA_MAX_AGE = 86_400  # 24 hours
 INIT_DATA_MAX_FUTURE_SKEW = 300  # 5 minutes
+_DONATE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,31}$")
+_PROMO_CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{1,23}$")
 
 # Crisp white-and-blue TON crystal SVG emblem (shared across /app, /p/{code}, /o/{tracking})
 LOGO_SVG = (
@@ -77,7 +82,7 @@ _SEC_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'unsafe-inline'; "
         "script-src 'unsafe-inline' https://telegram.org; "
-        "img-src data:; connect-src 'self'; form-action 'self'"
+        "img-src 'self' data: blob:; connect-src 'self'; form-action 'self'"
     ),
 }
 
@@ -195,6 +200,21 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "adv_note": "For developers and website/shop integrations — regular users don't need this section.",
             "adv_opts": "Advanced website options", "share_bot": "Copy Bot Link",
             "priv_lbl": "Privacy in Receipts", "priv_alias": "Alias Only (Private)", "priv_user": "Alias + @username",
+            "pos_btn": "POS Terminal", "pos_title": "POS Payment Keypad", "pos_go": "Show Payment QR",
+            "pos_wait": "Waiting for on-chain payment…", "pos_paid": "Payment Confirmed!",
+            "send_btn": "Send", "swap_btn": "Swap", "send_title": "Send Crypto (Non-Custodial)",
+            "to_addr": "Recipient TON Address", "comment_opt": "Comment (optional)",
+            "open_tk": "Open in Tonkeeper", "open_mtw": "Open in MyTonWallet",
+            "swap_title": "Instant Swap (TON ↔ USDT)", "swap_est": "Estimated Receive",
+            "swap_sf": "Swap on STON.fi", "swap_dd": "Swap on DeDust",
+            "swap_note": "100% non-custodial · Signed directly in your own TON wallet · 0% bot fee.",
+            "donate_sec": "Public Donate Page", "donate_none": "Create a personal donate page for tips & support",
+            "donate_edit": "Setup / Edit", "donate_slug": "Page Handle (slug)", "donate_bio": "Short Bio (optional)",
+            "donate_save": "Save Page", "donate_off": "Disable", "donate_web": "Web Page",
+            "promos_sec": "Promo / Discount Codes", "new_promo": "New Code", "promo_code": "Code (e.g. SAVE20)",
+            "promo_pct": "Discount % (1-95)", "promo_max": "Max Uses (optional)", "promo_days": "Valid Days (optional)",
+            "promo_create": "Create Promo", "no_promos": "No active promo codes.", "confirm_del_promo": "Disable this promo code?",
+            "receipt": "Receipt", "dl_png": "Download PNG",
         },
         "ru": {
             "brand": "Ton Gram", "sub": "Некастодиальный криптошлюз",
@@ -235,6 +255,21 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "adv_note": "Для разработчиков и интеграции с сайтами — обычным пользователям этот раздел не нужен.",
             "adv_opts": "Дополнительные настройки сайта", "share_bot": "Ссылка бота",
             "priv_lbl": "Приватность в чеках", "priv_alias": "Только псевдоним (скрыто)", "priv_user": "Псевдоним + @username",
+            "pos_btn": "POS-касса", "pos_title": "Терминал оплаты (POS)", "pos_go": "Показать QR оплаты",
+            "pos_wait": "Ожидание оплаты в блокчейне…", "pos_paid": "Оплата подтверждена!",
+            "send_btn": "Отправить", "swap_btn": "Обмен", "send_title": "Перевод (некастодиальный)",
+            "to_addr": "TON-адрес получателя", "comment_opt": "Комментарий (необяз.)",
+            "open_tk": "Открыть в Tonkeeper", "open_mtw": "Открыть в MyTonWallet",
+            "swap_title": "Обмен (TON ↔ USDT)", "swap_est": "Вы получите (примерно)",
+            "swap_sf": "Обменять на STON.fi", "swap_dd": "Обменять на DeDust",
+            "swap_note": "100% некастодиально · Подпись в вашем кошельке · 0% комиссия бота.",
+            "donate_sec": "Страница донатов", "donate_none": "Создайте личную страницу для чаевых и поддержки",
+            "donate_edit": "Настроить", "donate_slug": "Короткий адрес (slug)", "donate_bio": "Описание (необяз.)",
+            "donate_save": "Сохранить", "donate_off": "Отключить", "donate_web": "Веб-страница",
+            "promos_sec": "Промокоды на скидку", "new_promo": "Новый код", "promo_code": "Код (напр. SAVE20)",
+            "promo_pct": "Скидка % (1-95)", "promo_max": "Лимит (необяз.)", "promo_days": "Дней (необяз.)",
+            "promo_create": "Создать промокод", "no_promos": "Активных промокодов нет.", "confirm_del_promo": "Отключить этот промокод?",
+            "receipt": "Чек", "dl_png": "Скачать PNG",
         },
         "ar": {
             "brand": "Ton Gram", "sub": "بوابة دفع لامركزية",
@@ -275,6 +310,21 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "adv_note": "مخصص للمطورين وأصحاب المواقع والمتاجر — المستخدم العادي لا يحتاج هذا القسم.",
             "adv_opts": "إعدادات متقدمة للموقع", "share_bot": "نسخ رابط البوت",
             "priv_lbl": "الخصوصية في الإيصالات", "priv_alias": "الاسم المستعار فقط (مخفي)", "priv_user": "الاسم المستعار + المعرّف",
+            "pos_btn": "نقطة بيع POS", "pos_title": "صندوق الدفع المباشر (POS)", "pos_go": "إنشاء رمز QR",
+            "pos_wait": "بانتظار الدفع على البلوكشين…", "pos_paid": "تم تأكيد الدفع!",
+            "send_btn": "إرسال", "swap_btn": "تبديل", "send_title": "إرسال عملات (غير احتجازي)",
+            "to_addr": "عنوان TON المستلم", "comment_opt": "ملاحظة (اختياري)",
+            "open_tk": "فتح في Tonkeeper", "open_mtw": "فتح في MyTonWallet",
+            "swap_title": "تبديل فوري (TON ↔ USDT)", "swap_est": "المبلغ المتوقع",
+            "swap_sf": "تبديل عبر STON.fi", "swap_dd": "تبديل عبر DeDust",
+            "swap_note": "غير احتجازي ١٠٠٪ · التوقيع يتم في محفظتك مباشرة · عمولة البوت ٠٪.",
+            "donate_sec": "صفحة الدعم والتبرع", "donate_none": "أنشئ صفحتك الخاصة لتلقي الدعم المباشر",
+            "donate_edit": "إعداد / تعديل", "donate_slug": "المعرّف المختصر", "donate_bio": "نبذة قصيرة (اختياري)",
+            "donate_save": "حفظ الصفحة", "donate_off": "تعطيل", "donate_web": "صفحة الويب",
+            "promos_sec": "أكواد الخصم", "new_promo": "كود جديد", "promo_code": "الكود (مثل SAVE20)",
+            "promo_pct": "نسبة الخصم % (1-95)", "promo_max": "الحد الأقصى (اختياري)", "promo_days": "أيام الصلاحية (اختياري)",
+            "promo_create": "إنشاء كود الخصم", "no_promos": "لا توجد أكواد خصم نشطة.", "confirm_del_promo": "تعطيل كود الخصم هذا؟",
+            "receipt": "إيصال", "dl_png": "تحميل PNG",
         },
         "fa": {
             "brand": "Ton Gram", "sub": "درگاه غیرمتمرکز پرداخت",
@@ -315,6 +365,21 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "adv_note": "مخصوص برنامه‌نویسان، طراحان سایت و صاحبان فروشگاه — کاربران عادی نیازی به این بخش ندارند.",
             "adv_opts": "تنظیمات پیشرفته (ویژهٔ سایت)", "share_bot": "کپی لینک ربات",
             "priv_lbl": "حریم خصوصی در رسیدها", "priv_alias": "فقط نام مستعار (مخفی)", "priv_user": "نام مستعار + نام کاربری",
+            "pos_btn": "صندوق فروش", "pos_title": "صندوق فروش حضوری (POS)", "pos_go": "ایجاد QR پرداخت",
+            "pos_wait": "در انتظار دریافت وجه روی بلاکچین…", "pos_paid": "پرداخت با موفقیت تأیید شد!",
+            "send_btn": "ارسال", "swap_btn": "تبدیل ارز", "send_title": "ارسال مستقیم ارز (غیرمتمرکز)",
+            "to_addr": "آدرس کیف پول مقصد (TON)", "comment_opt": "یادداشت / Comment (اختیاری)",
+            "open_tk": "ارسال با Tonkeeper", "open_mtw": "ارسال با MyTonWallet",
+            "swap_title": "تبدیل فوری (TON ↔ USDT)", "swap_est": "مبلغ تقریبی دریافتی",
+            "swap_sf": "تبدیل در STON.fi", "swap_dd": "تبدیل در DeDust",
+            "swap_note": "۱۰۰٪ غیرامانی · امضای تراکنش فقط در کیف پول شخصی شما · ۰٪ کارمزد ربات.",
+            "donate_sec": "صفحهٔ حمایت و دونیت", "donate_none": "صفحهٔ شخصی خود را برای دریافت حمایت بسازید",
+            "donate_edit": "تنظیم / ویرایش", "donate_slug": "شناسهٔ صفحه (انگلیسی)", "donate_bio": "معرفی کوتاه (اختیاری)",
+            "donate_save": "ذخیره صفحه", "donate_off": "غیرفعال‌سازی", "donate_web": "صفحه وب",
+            "promos_sec": "کدهای تخفیف (Promo)", "new_promo": "کد جدید", "promo_code": "کد تخفیف (مثلاً OFF20)",
+            "promo_pct": "درصد تخفیف (۱ تا ۹۵)", "promo_max": "سقف استفاده (اختیاری)", "promo_days": "اعتبار به روز (اختیاری)",
+            "promo_create": "ساخت کد تخفیف", "no_promos": "هنوز کد تخفیفی ثبت نشده است.", "confirm_del_promo": "این کد تخفیف غیرفعال شود؟",
+            "receipt": "رسید", "dl_png": "دانلود PNG",
         },
     }
 
@@ -746,6 +811,27 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .guest-card .tgp-logo{{width:66px;height:66px;margin:0 auto 14px}}
 .guest-card h1{{margin:0 0 8px;font-size:1.32rem}}
 .guest-card p{{margin:0 0 20px;color:var(--mu);font-size:.9rem;line-height:1.6}}
+/* Phase 2: Quick Action Grid, POS Keypad, Swap Quote Box, Receipt Preview */
+.act-row{{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:8px}}
+.pos-disp{{
+  text-align:center;font-size:2.05rem;font-weight:900;letter-spacing:-.02em;padding:14px 12px;
+  border-radius:18px;background:var(--glass-in);border:1px solid var(--glass-edge);margin-bottom:12px;
+  direction:ltr;min-height:66px;display:flex;align-items:center;justify-content:center;gap:8px;
+}}
+.pos-disp small{{font-size:.95rem;font-weight:800;color:var(--ac)}}
+.keypad{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;direction:ltr}}
+.kbtn{{
+  padding:14px 0;border-radius:16px;border:1px solid var(--glass-bd);background:var(--glass-strong);
+  color:var(--tx);font-size:1.18rem;font-weight:800;cursor:pointer;box-shadow:var(--sh-sm);
+  transition:transform .14s cubic-bezier(.34,1.56,.64,1);
+}}
+.kbtn:active{{transform:scale(.92)}}
+.swap-box{{
+  padding:13px 14px;border-radius:16px;background:var(--glass-in);border:1px solid var(--glass-edge);
+  margin:10px 0 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;
+}}
+.swap-box b{{font-size:1.15rem;color:var(--ac);direction:ltr}}
+.rcpt-img{{width:100%;border-radius:18px;border:1px solid var(--glass-edge);box-shadow:var(--sh-sm);display:block;margin:10px 0 14px;background:#fff}}
 </style>
 </head>
 <body>
@@ -882,15 +968,22 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   if(tg&&tg.BackButton){{tg.BackButton.onClick(handleBack);}}
 
   function openModal(h){{
+    if(S.posTimer){{clearInterval(S.posTimer);S.posTimer=null;}}
     S.modalOpen=true;
     document.getElementById("modal-sheet").innerHTML=h;
     document.getElementById("modal-bg").classList.add("open");
     syncBackButton();
   }}
   function closeModal(){{
+    if(S.posTimer){{clearInterval(S.posTimer);S.posTimer=null;}}
     S.modalOpen=false;
     document.getElementById("modal-bg").classList.remove("open");
     syncBackButton();
+  }}
+  function openExternal(url){{
+    if(!url)return;
+    if(tg&&typeof tg.openLink==="function"){{tg.openLink(url);}}
+    else{{window.open(url,"_blank","noopener");}}
   }}
   document.getElementById("modal-bg").onclick=function(e){{if(e.target===this)closeModal();}};
 
@@ -960,7 +1053,13 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       refresh:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
       gear:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
       chev:'<svg class="adv-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>',
-      shield:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
+      shield:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+      pos:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8.01" y2="11"/><line x1="12" y1="11" x2="12.01" y2="11"/><line x1="16" y1="11" x2="16.01" y2="11"/><line x1="8" y1="15" x2="8.01" y2="15"/><line x1="12" y1="15" x2="12.01" y2="15"/><line x1="16" y1="15" x2="16.01" y2="15"/></svg>',
+      swap:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+      send:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+      gift:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>',
+      tag:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+      rcpt:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>'
     }};
     return m[name]||"";
   }}
@@ -1047,7 +1146,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   function orderCard(o){{
     var sc=stClass(o.status),dir=o.direction==="in";
     var acts=[];
-    if(o.checkout_url)acts.push('<a class="chip pri" href="'+esc(o.checkout_url)+'?lang='+esc(S.lang)+'&from=app">'+svgIcon("ext")+esc(t("open_pay"))+'</a>');
+    if(o.checkout_url&&o.is_open)acts.push('<a class="chip pri" href="'+esc(o.checkout_url)+'?lang='+esc(S.lang)+'&from=app">'+svgIcon("ext")+esc(t("open_pay"))+'</a>');
+    if(o.status==="confirmed"||o.status==="overpaid")acts.push('<button class="chip pri" data-rcpt="'+esc(o.tracking_code)+'" type="button">'+svgIcon("rcpt")+esc(t("receipt"))+'</button>');
     if(o.explorer_url)acts.push('<a class="chip" href="'+esc(o.explorer_url)+'" target="_blank" rel="noopener">'+svgIcon("ext")+esc(t("explorer"))+'</a>');
     if(o.can_cancel)acts.push('<button class="chip er" data-cancel-ord="'+esc(o.tracking_code)+'" type="button">'+esc(t("cancel_ord"))+'</button>');
     return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(dir?"ok":"")+'">'+(dir?svgIcon("arrIn"):svgIcon("arrOut"))+'</div><div class="meta"><b>'+esc(o.formatted_amount)+'</b><small>'+esc(o.counterparty||"—")+' · '+esc(o.tracking_code)+'</small></div></div><span class="badge '+sc+'">'+esc(o.status_label)+'</span></div>'+(acts.length?'<div class="acts">'+acts.join("")+'</div>':'')+'</div>';
@@ -1055,8 +1155,12 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
   function buildBalanceCard(d){{
     var hasVer=d.wallets.some(function(w){{return w.status==="verified";}});
+    var actBtns='<div class="act-row" style="margin-top:12px;margin-bottom:0">'
+      +'<button class="btn-sec" id="btn-send" type="button" style="padding:10px 12px">'+svgIcon("send")+'<span>'+esc(t("send_btn"))+'</span></button>'
+      +'<button class="btn-main" id="btn-swap" type="button" style="padding:10px 12px">'+svgIcon("swap")+'<span>'+esc(t("swap_btn"))+'</span></button>'
+      +'</div>';
     if(!hasVer){{
-      return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small></div><div style="font-size:.82rem;color:var(--mu)">'+esc(t("bal_none"))+'</div></div>';
+      return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small></div><div style="font-size:.82rem;color:var(--mu)">'+esc(t("bal_none"))+'</div>'+actBtns+'</div>';
     }}
     var b=S.balances;
     var totTxt=b?(b.total_usd!=null?fmtUsd(b.total_usd):"—"):(S.balLoading?t("bal_loading"):"—");
@@ -1064,7 +1168,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     if(b&&b.totals&&b.totals.length){{
       chips='<div class="bal-chips">'+b.totals.map(function(x){{return '<span class="bal-chip">'+esc(x.formatted)+(x.usd!=null?' · '+esc(fmtUsd(x.usd)):'')+'</span>';}}).join("")+'</div>';
     }}
-    return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small><button type="button" class="icon-btn" id="bal-ref" style="padding:5px 8px" aria-label="Refresh">'+svgIcon("refresh")+'</button></div><div class="bal-total" id="bal-total-val">'+esc(totTxt)+'</div>'+chips+'</div>';
+    return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small><button type="button" class="icon-btn" id="bal-ref" style="padding:5px 8px" aria-label="Refresh">'+svgIcon("refresh")+'</button></div><div class="bal-total" id="bal-total-val">'+esc(totTxt)+'</div>'+chips+actBtns+'</div>';
   }}
 
   function renderGuest(){{
@@ -1091,7 +1195,10 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'<div class="hero-amt">'+esc(rev)+'</div>'
       +'<div class="stats-grid"><div class="stat-box"><small>'+esc(t("orders"))+'</small><b>'+st.total_orders+'</b></div><div class="stat-box"><small>'+esc(t("paid"))+'</small><b>'+st.paid_orders+'</b></div><div class="stat-box"><small>'+esc(t("conv"))+'</small><b>'+st.conversion_rate+'%</b></div></div></div>'
       +buildChartCard(pts)
-      +'<button class="btn-main" id="q-new" type="button" style="margin-bottom:6px">'+svgIcon("plus")+'<span>'+esc(t("create_link"))+'</span></button>'
+      +'<div class="act-row">'
+      +'<button class="btn-main" id="q-new" type="button" style="padding:12px 10px;font-size:.86rem">'+svgIcon("plus")+'<span>'+esc(t("create_link"))+'</span></button>'
+      +'<button class="btn-sec" id="q-pos" type="button" style="padding:12px 10px;font-size:.86rem">'+svgIcon("pos")+'<span>'+esc(t("pos_btn"))+'</span></button>'
+      +'</div>'
       +buildMarketStrip()
       +'<div class="sec-hd"><h2>'+esc(t("recent"))+'</h2><button type="button" id="go-all-ord">'+esc(t("view_all"))+'</button></div>'
       +recentHtml+'</section>';
@@ -1110,7 +1217,16 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
         +'</div></div>';
     }}).join("")||'<div class="card glass empty">'+esc(t("no_links"))+'</div>';
 
+    var donSlug=d.user.donate_slug||"",donBot=d.user.donate_bot_url||"",donWeb=d.user.donate_web_url||"";
+    var donCard='<div class="item glass" style="margin-bottom:12px"><div class="item-top"><div class="item-l"><div class="av '+(donSlug?"ok":"")+'">'+svgIcon("gift")+'</div><div class="meta"><b>'+esc(t("donate_sec"))+'</b><small>'+(donSlug?esc("/d/"+donSlug):esc(t("donate_none")))+'</small></div></div><button class="chip" id="btn-donate" type="button">'+esc(t("donate_edit"))+'</button></div>'
+      +(donSlug?'<div class="acts">'
+        +(donBot?'<button class="chip pri" data-copy="'+esc(donBot)+'" type="button">'+svgIcon("copy")+esc(t("share_bot"))+'</button>':'')
+        +(donWeb?'<a class="chip" href="'+esc(donWeb)+'?lang='+esc(S.lang)+'&from=app">'+svgIcon("ext")+esc(t("donate_web"))+'</a>':'')
+        +'</div>':'')
+      +'</div>';
+
     var v1='<section class="view '+(S.tab===1?"on":"")+'">'
+      +donCard
       +'<div class="sec-hd"><h2>'+esc(t("t_links"))+' ('+d.links.length+')</h2><button type="button" id="btn-new-link">+ '+esc(t("new_link"))+'</button></div>'
       +linksHtml+'</section>';
 
@@ -1142,6 +1258,11 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
     var privCard='<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(d.user.show_username?"wn":"ok")+'">'+svgIcon("shield")+'</div><div class="meta"><b>'+esc(t("priv_lbl"))+'</b><small>'+esc(d.user.show_username?t("priv_user"):t("priv_alias"))+'</small></div></div><button class="chip" id="btn-priv" type="button">'+(d.user.show_username?"🔓":"🔒")+'</button></div></div>';
 
+    var promosHtml=(d.promos||[]).map(function(p){{
+      var cap=p.max_uses?(p.used_count+"/"+p.max_uses):(p.used_count+"/∞");
+      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av ok">'+svgIcon("tag")+'</div><div class="meta"><b style="direction:ltr;text-align:start">'+esc(p.code)+' · -'+p.discount_percent+'%</b><small>'+esc(cap)+'</small></div></div><button class="chip er" data-del-promo="'+p.id+'" type="button">'+esc(t("del"))+'</button></div></div>';
+    }}).join("")||'<div class="card glass empty" style="padding:14px">'+esc(t("no_promos"))+'</div>';
+
     var kHtml=d.api_keys.map(function(k){{
       var rev=S.revealed[k.id]||null;
       var eyeBtn=k.can_reveal?'<button class="eye-btn" data-eye-key="'+k.id+'" type="button" aria-label="Reveal">'+(rev?svgIcon("eyeOff"):svgIcon("eye"))+'</button>':'';
@@ -1162,6 +1283,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'<div class="at-l"><div class="av">'+svgIcon("gear")+'</div><div><b>'+esc(t("adv_title"))+'</b><small>'+esc(t("adv_note"))+'</small></div></div>'
       +svgIcon("chev")+'</button>'
       +'<div class="adv-body '+(S.advOpen?"open":"")+'" id="adv-body">'
+      +'<div class="sec-hd"><h2>'+esc(t("promos_sec"))+'</h2><button type="button" id="btn-new-promo">+ '+esc(t("new_promo"))+'</button></div>'+promosHtml
       +'<div class="sec-hd"><h2>'+esc(t("api_sec"))+'</h2>'+(d.api_keys.length<5?'<button type="button" id="btn-new-key">+ '+esc(t("new_key"))+'</button>':'')+'</div>'+kHtml
       +'<div class="card glass"><b style="font-size:.88rem">'+esc(t("embed_sec"))+'</b><div class="codebox">'+esc(snippet)+'</div><button class="btn-sec" data-copy="'+esc(snippet)+'" type="button">'+svgIcon("copy")+esc(t("copy_code"))+'</button></div>'
       +'</div>'
@@ -1184,6 +1306,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     r.querySelectorAll("[data-days]").forEach(function(b){{b.onclick=function(){{S.days=Number(b.getAttribute("data-days"));haptic("sel");render();}};}});
     r.querySelectorAll("[data-of]").forEach(function(b){{b.onclick=function(){{S.orderFilter=b.getAttribute("data-of");haptic("sel");render();}};}});
     r.querySelectorAll("[data-copy]").forEach(function(b){{b.onclick=function(){{copyText(b.getAttribute("data-copy"));}};}});
+    r.querySelectorAll("[data-rcpt]").forEach(function(b){{b.onclick=function(){{haptic("tap");openReceiptModal(b.getAttribute("data-rcpt"));}};}});
     r.querySelectorAll(".chart-pt").forEach(function(c){{
       var show=function(){{
         var idx=Number(c.getAttribute("data-ci")),p=(pts||[])[idx];
@@ -1193,13 +1316,25 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       c.onclick=show;c.onmouseenter=show;
     }});
     bindMarketActions();
-    var qn=document.getElementById("q-new"),bn=document.getElementById("btn-new-link");
-    if(qn)qn.onclick=openCreateLink;if(bn)bn.onclick=openCreateLink;
+    var qn=document.getElementById("q-new"),bn=document.getElementById("btn-new-link"),qp=document.getElementById("q-pos");
+    if(qn)qn.onclick=openCreateLink;if(bn)bn.onclick=openCreateLink;if(qp)qp.onclick=openPosModal;
+    var bs=document.getElementById("btn-send"),bsw=document.getElementById("btn-swap"),bdon=document.getElementById("btn-donate");
+    if(bs)bs.onclick=openSendModal;if(bsw)bsw.onclick=openSwapModal;if(bdon)bdon.onclick=openDonateModal;
     var ga=document.getElementById("go-all-ord");if(ga)ga.onclick=function(){{setTab(2);}};
     var gb=document.getElementById("go-bal");if(gb)gb.onclick=function(){{setTab(3);}};
     var br=document.getElementById("bal-ref");if(br)br.onclick=function(){{haptic("tap");loadBalances(true);}};
     var at=document.getElementById("adv-toggle");
     if(at)at.onclick=function(){{S.advOpen=!S.advOpen;haptic("tap");at.classList.toggle("open",S.advOpen);var ab=document.getElementById("adv-body");if(ab)ab.classList.toggle("open",S.advOpen);}};
+    var np=document.getElementById("btn-new-promo");
+    if(np)np.onclick=openCreatePromo;
+    r.querySelectorAll("[data-del-promo]").forEach(function(b){{
+      b.onclick=function(){{
+        var id=Number(b.getAttribute("data-del-promo"));
+        confirmSheet(t("confirm_del_promo"),function(){{
+          api("DELETE","/api/app/promos/"+id).then(function(){{haptic("ok");closeModal();loadBootstrap();}}).catch(function(e){{toast(e.message);}});
+        }});
+      }};
+    }});
     var bp=document.getElementById("btn-priv");
     if(bp)bp.onclick=function(){{
       var nextVal=!(S.data&&S.data.user&&S.data.user.show_username);
@@ -1333,6 +1468,195 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }};
   }}
 
+  function openPosModal(){{
+    var d=S.data;
+    var okW=d.wallets.filter(function(w){{return w.status==="verified";}});
+    if(!okW.length){{toast(t("no_wallets"));setTab(3);return;}}
+    var mode="USD",val="0";
+    var modes=["USD","TON","USDT_TON","TRX"].filter(function(m){{return m==="USD"||(d.config.enabled_assets||[]).indexOf(m)>=0;}});
+    openModal('<h3>'+esc(t("pos_title"))+'</h3>'
+      +'<div class="seg" id="pos-m" style="margin-bottom:10px">'+modes.map(function(m,i){{return '<button type="button" data-pm="'+m+'" class="'+(i===0?"on":"")+'">'+(m==="USD"?"$ USD":m.replace("_"," "))+'</button>';}}).join("")+'</div>'
+      +'<div class="pos-disp"><span id="pos-v">0</span><small id="pos-u">USD</small></div>'
+      +'<div class="keypad" id="pos-kp">'+["1","2","3","4","5","6","7","8","9",".","0","⌫"].map(function(k){{return '<button type="button" class="kbtn" data-k="'+k+'">'+k+'</button>';}}).join("")+'</div>'
+      +'<div style="display:flex;gap:9px"><button class="btn-main" id="pos-go" type="button">'+esc(t("pos_go"))+'</button><button class="btn-sec" id="pos-no" type="button">'+esc(t("cancel"))+'</button></div>');
+    document.getElementById("pos-no").onclick=closeModal;
+    function syncDisp(){{
+      var ve=document.getElementById("pos-v"),ue=document.getElementById("pos-u");
+      if(ve)ve.textContent=val||"0";
+      if(ue)ue.textContent=mode==="USD"?"USD":mode.replace("_"," ");
+    }}
+    document.querySelectorAll("#pos-m button").forEach(function(b){{
+      b.onclick=function(){{
+        mode=b.getAttribute("data-pm");haptic("sel");
+        document.querySelectorAll("#pos-m button").forEach(function(x){{x.classList.toggle("on",x===b);}});
+        syncDisp();
+      }};
+    }});
+    document.querySelectorAll("#pos-kp button").forEach(function(b){{
+      b.onclick=function(){{
+        var k=b.getAttribute("data-k");haptic("tap");
+        if(k==="⌫"){{val=val.length>1?val.slice(0,-1):"0";}}
+        else if(k==="."){{if(val.indexOf(".")<0)val+=".";}}
+        else{{val=(val==="0"?k:(val.length<10?val+k:val));}}
+        syncDisp();
+      }};
+    }});
+    document.getElementById("pos-go").onclick=function(){{
+      var num=parseFloat(val);
+      if(!num||num<=0){{toast("Invalid amount");return;}}
+      var payload=mode==="USD"?{{asset:"TON",usd_cents:Math.round(num*100)}}:{{asset:mode,amount:val}};
+      api("POST","/api/app/pos",payload).then(function(res){{
+        haptic("ok");
+        openModal('<h3>'+esc(t("pos_title"))+'</h3>'
+          +'<div style="text-align:center;font-size:1.35rem;font-weight:900;direction:ltr">'+esc(res.formatted_amount)+'</div>'
+          +'<div class="qr-wrap">'+res.qr_svg+'</div>'
+          +'<div class="codebox" style="text-align:center">Comment: '+esc(res.tracking_code)+'</div>'
+          +'<div id="pos-st" style="text-align:center;font-size:.86rem;font-weight:800;color:var(--ac);margin:8px 0 12px">'+esc(t("pos_wait"))+'</div>'
+          +'<div style="display:flex;gap:8px"><button class="btn-sec" id="pos-cp" type="button">'+esc(t("copy"))+'</button><button class="btn-sec" id="pos-cl" type="button">'+esc(t("close"))+'</button></div>');
+        document.getElementById("pos-cp").onclick=function(){{copyText(res.pay_url||res.address);}};
+        document.getElementById("pos-cl").onclick=function(){{closeModal();loadBootstrap();}};
+        S.posTimer=setInterval(function(){{
+          fetch("/api/v1/public/orders/"+encodeURIComponent(res.tracking_code))
+            .then(function(r){{return r.json();}})
+            .then(function(o){{
+              if(o&&(o.status==="confirmed"||o.status==="overpaid")){{
+                clearInterval(S.posTimer);S.posTimer=null;haptic("ok");
+                var stEl=document.getElementById("pos-st");
+                if(stEl){{stEl.style.color="var(--ok)";stEl.textContent="✅ "+t("pos_paid");}}
+                loadBootstrap();
+              }}
+            }}).catch(function(){{}});
+        }},3000);
+      }}).catch(function(e){{toast(e.message);}});
+    }};
+  }}
+
+  function openSendModal(){{
+    var curA="TON";
+    openModal('<h3>'+esc(t("send_title"))+'</h3>'
+      +'<div class="fld"><label>'+esc(t("asset"))+'</label><div class="seg" id="sn-as"><button type="button" data-a="TON" class="on">TON</button><button type="button" data-a="USDT_TON">USDT (TON)</button></div></div>'
+      +'<div class="fld"><label>'+esc(t("to_addr"))+'</label><input id="sn-to" placeholder="UQ… / EQ…" style="direction:ltr"></div>'
+      +'<div class="fld"><label>'+esc(t("amount"))+'</label><input id="sn-amt" inputmode="decimal" placeholder="1.5" style="direction:ltr"></div>'
+      +'<div class="fld"><label>'+esc(t("comment_opt"))+'</label><input id="sn-cm" maxlength="100"></div>'
+      +'<div class="adv-note">'+esc(t("swap_note"))+'</div>'
+      +'<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">'
+      +'<button class="btn-main" id="sn-tk" type="button">'+svgIcon("send")+'<span>'+esc(t("open_tk"))+'</span></button>'
+      +'<button class="btn-sec" id="sn-mtw" type="button">'+esc(t("open_mtw"))+'</button>'
+      +'<button class="btn-sec" id="sn-no" type="button">'+esc(t("cancel"))+'</button></div>');
+    document.getElementById("sn-no").onclick=closeModal;
+    document.querySelectorAll("#sn-as button").forEach(function(b){{
+      b.onclick=function(){{curA=b.getAttribute("data-a");haptic("sel");document.querySelectorAll("#sn-as button").forEach(function(x){{x.classList.toggle("on",x===b);}});}};
+    }});
+    function goSend(kind){{
+      var to=(document.getElementById("sn-to").value||"").trim(),amt=(document.getElementById("sn-amt").value||"").trim(),cm=(document.getElementById("sn-cm").value||"").trim();
+      api("POST","/api/app/send-links",{{to:to,asset:curA,amount:amt,comment:cm}}).then(function(res){{
+        haptic("ok");openExternal(res[kind]||res.tonkeeper);
+      }}).catch(function(e){{toast(e.message);}});
+    }}
+    document.getElementById("sn-tk").onclick=function(){{goSend("tonkeeper");}};
+    document.getElementById("sn-mtw").onclick=function(){{goSend("mytonwallet");}};
+  }}
+
+  function openSwapModal(){{
+    var pair="TON_USDT",tm=null,lastLinks=null;
+    openModal('<h3>'+esc(t("swap_title"))+'</h3>'
+      +'<div class="seg" id="sw-p" style="margin-bottom:12px"><button type="button" data-p="TON_USDT" class="on">TON → USDT</button><button type="button" data-p="USDT_TON">USDT → TON</button></div>'
+      +'<div class="fld"><label id="sw-lbl">'+esc(t("amount"))+' (TON)</label><input id="sw-amt" inputmode="decimal" value="10" style="direction:ltr"></div>'
+      +'<div class="swap-box"><div><small style="display:block;font-size:.73rem;color:var(--mu)">'+esc(t("swap_est"))+'</small><small id="sw-src" style="font-size:.68rem;color:var(--mu)"></small></div><b id="sw-out">…</b></div>'
+      +'<div class="adv-note">'+esc(t("swap_note"))+'</div>'
+      +'<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">'
+      +'<button class="btn-main" id="sw-sf" type="button">'+svgIcon("swap")+'<span>'+esc(t("swap_sf"))+'</span></button>'
+      +'<button class="btn-sec" id="sw-dd" type="button">'+esc(t("swap_dd"))+'</button>'
+      +'<button class="btn-sec" id="sw-no" type="button">'+esc(t("close"))+'</button></div>');
+    document.getElementById("sw-no").onclick=closeModal;
+    function fetchQuote(){{
+      var parts=pair.split("_"),f=parts[0],to=parts[1],amt=(document.getElementById("sw-amt").value||"").trim();
+      var outEl=document.getElementById("sw-out"),srcEl=document.getElementById("sw-src");
+      if(!amt||!(parseFloat(amt)>0)){{if(outEl)outEl.textContent="—";return;}}
+      if(outEl)outEl.textContent="…";
+      api("GET","/api/app/swap/quote?from="+f+"&to="+to+"&amount="+encodeURIComponent(amt)).then(function(q){{
+        lastLinks=q.links||null;
+        if(outEl)outEl.textContent=q.amount_out?(q.amount_out+" "+to):"—";
+        if(srcEl)srcEl.textContent=q.rate?("1 "+f+" ≈ "+q.rate+" "+to+" · "+(q.source||"")):"";
+      }}).catch(function(){{if(outEl)outEl.textContent="—";}});
+    }}
+    document.querySelectorAll("#sw-p button").forEach(function(b){{
+      b.onclick=function(){{
+        pair=b.getAttribute("data-p");haptic("sel");
+        document.querySelectorAll("#sw-p button").forEach(function(x){{x.classList.toggle("on",x===b);}});
+        var lbl=document.getElementById("sw-lbl");if(lbl)lbl.textContent=t("amount")+" ("+pair.split("_")[0]+")";
+        fetchQuote();
+      }};
+    }});
+    document.getElementById("sw-amt").oninput=function(){{clearTimeout(tm);tm=setTimeout(fetchQuote,350);}};
+    document.getElementById("sw-sf").onclick=function(){{haptic("ok");if(lastLinks&&lastLinks.stonfi)openExternal(lastLinks.stonfi);}};
+    document.getElementById("sw-dd").onclick=function(){{haptic("ok");if(lastLinks&&lastLinks.dedust)openExternal(lastLinks.dedust);}};
+    fetchQuote();
+  }}
+
+  function openDonateModal(){{
+    var u=(S.data&&S.data.user)||{{}};
+    openModal('<h3>'+esc(t("donate_sec"))+'</h3>'
+      +'<div class="fld"><label>'+esc(t("donate_slug"))+'</label><input id="dn-sl" maxlength="32" value="'+esc(u.donate_slug||"")+'" placeholder="my_handle" style="direction:ltr"></div>'
+      +'<div class="fld"><label>'+esc(t("donate_bio"))+'</label><input id="dn-bio" maxlength="200" value="'+esc(u.donate_bio||"")+'"></div>'
+      +'<div style="display:flex;gap:8px;margin-top:14px"><button class="btn-main" id="dn-go" type="button">'+esc(t("donate_save"))+'</button>'
+      +(u.donate_slug?'<button class="btn-sec" id="dn-off" type="button" style="color:var(--er)">'+esc(t("donate_off"))+'</button>':'')
+      +'<button class="btn-sec" id="dn-no" type="button">'+esc(t("cancel"))+'</button></div>');
+    document.getElementById("dn-no").onclick=closeModal;
+    document.getElementById("dn-go").onclick=function(){{
+      var sl=(document.getElementById("dn-sl").value||"").trim(),bio=(document.getElementById("dn-bio").value||"").trim();
+      api("POST","/api/app/donate",{{slug:sl,bio:bio}}).then(function(){{haptic("ok");closeModal();loadBootstrap();}}).catch(function(e){{toast(e.message);}});
+    }};
+    var off=document.getElementById("dn-off");
+    if(off)off.onclick=function(){{
+      api("POST","/api/app/donate",{{slug:null,bio:null}}).then(function(){{haptic("ok");closeModal();loadBootstrap();}}).catch(function(e){{toast(e.message);}});
+    }};
+  }}
+
+  function openCreatePromo(){{
+    openModal('<h3>'+esc(t("promo_create"))+'</h3>'
+      +'<div class="fld"><label>'+esc(t("promo_code"))+'</label><input id="pr-cd" maxlength="24" placeholder="SAVE20" style="direction:ltr;text-transform:uppercase"></div>'
+      +'<div class="fld"><label>'+esc(t("promo_pct"))+'</label><input id="pr-pc" inputmode="numeric" value="15" style="direction:ltr"></div>'
+      +'<div class="fld"><label>'+esc(t("promo_max"))+'</label><input id="pr-mx" inputmode="numeric" placeholder="100" style="direction:ltr"></div>'
+      +'<div class="fld"><label>'+esc(t("promo_days"))+'</label><input id="pr-dy" inputmode="numeric" placeholder="30" style="direction:ltr"></div>'
+      +'<div style="display:flex;gap:9px;margin-top:14px"><button class="btn-main" id="pr-go" type="button">'+esc(t("promo_create"))+'</button><button class="btn-sec" id="pr-no" type="button">'+esc(t("cancel"))+'</button></div>');
+    document.getElementById("pr-no").onclick=closeModal;
+    document.getElementById("pr-go").onclick=function(){{
+      var payload={{
+        code:(document.getElementById("pr-cd").value||"").trim().toUpperCase(),
+        discount_percent:Number(document.getElementById("pr-pc").value||0)
+      }};
+      var mx=(document.getElementById("pr-mx").value||"").trim();if(mx)payload.max_uses=Number(mx);
+      var dy=(document.getElementById("pr-dy").value||"").trim();if(dy)payload.expires_days=Number(dy);
+      api("POST","/api/app/promos",payload).then(function(){{haptic("ok");closeModal();loadBootstrap();}}).catch(function(e){{toast(e.message);}});
+    }};
+  }}
+
+  function openReceiptModal(tracking){{
+    var url="/api/o/"+encodeURIComponent(tracking)+"/receipt.svg";
+    openModal('<h3>'+esc(t("receipt"))+' · '+esc(tracking)+'</h3>'
+      +'<img class="rcpt-img" id="rcpt-img" src="'+esc(url)+'" alt="Receipt">'
+      +'<div style="display:flex;gap:8px"><button class="btn-main" id="rcpt-dl" type="button">'+esc(t("dl_png"))+'</button><button class="btn-sec" id="rcpt-cl" type="button">'+esc(t("close"))+'</button></div>');
+    document.getElementById("rcpt-cl").onclick=closeModal;
+    document.getElementById("rcpt-dl").onclick=function(){{
+      fetch(url).then(function(r){{return r.text();}}).then(function(svgTxt){{
+        var img=new Image();
+        var blob=new Blob([svgTxt],{{type:"image/svg+xml;charset=utf-8"}});
+        var u=URL.createObjectURL(blob);
+        img.onload=function(){{
+          var c=document.createElement("canvas");
+          c.width=img.width*2||1280;c.height=img.height*2||1640;
+          var ctx=c.getContext("2d");ctx.scale(2,2);ctx.drawImage(img,0,0);
+          URL.revokeObjectURL(u);
+          var a=document.createElement("a");
+          a.href=c.toDataURL("image/png");a.download="receipt-"+tracking+".png";
+          a.click();haptic("ok");
+        }};
+        img.src=u;
+      }}).catch(function(){{toast("Download failed");}});
+    }};
+  }}
+
   function loadMarkets(force){{
     fetch("/api/app/markets"+(force?"?force=1":""))
       .then(function(r){{return r.json();}})
@@ -1385,10 +1709,11 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
 def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine, settings: Settings,
                    generate_api_key_fn: Any, box: SecretBox | None = None,
-                   balances: Any = None) -> None:
+                   balances: Any = None, swap: SwapService | None = None) -> None:
     """Register Mini App home (GET /app) and strictly initData-authenticated /api/app/* endpoints."""
     ip_limiter = RateLimiter(capacity=40, refill_per_second=1.5)
     user_limiter = RateLimiter(capacity=60, refill_per_second=2.0)
+    swap_svc = swap if swap is not None else SwapService(prices=engine.prices)
 
     def _balance_svc() -> Any:
         return balances() if callable(balances) else balances
@@ -1444,6 +1769,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             t_ls = tg.create_task(store.list_links(user.telegram_id))
             t_ord = tg.create_task(store.page_user_payments(user.telegram_id, 0, 30))
             t_keys = tg.create_task(store.list_api_keys(user.telegram_id))
+            t_promos = tg.create_task(store.list_promo_codes(user.telegram_id))
             t_st7 = tg.create_task(store.user_analytics(user.telegram_id, now - 7 * 86400))
             t_st30 = tg.create_task(store.user_analytics(user.telegram_id, now - 30 * 86400))
             t_inc = tg.create_task(store.user_income(user.telegram_id, start_30, now + 1))
@@ -1451,6 +1777,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         ls = t_ls.result()
         orders_raw, _ = t_ord.result()
         keys = t_keys.result()
+        promos = t_promos.result()
         st7 = t_st7.result()
         st30 = t_st30.result()
         inc_rows = t_inc.result()
@@ -1542,6 +1869,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 "explorer_url": T.explorer_url(it, settings),
             })
 
+        don_slug = user.donate_slug
         return web.json_response({
             "user": {
                 "telegram_id": user.telegram_id,
@@ -1550,6 +1878,12 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 "show_username": bool(user.show_username),
                 "language": user.language or lang,
                 "verified_wallets": sum(1 for w in ws if w.status == "verified"),
+                "donate_slug": don_slug,
+                "donate_bio": user.donate_bio,
+                "donate_bot_url": (f"https://t.me/{settings.bot_username}?start=d_{don_slug}"
+                                   if don_slug and settings.bot_username else None),
+                "donate_web_url": (f"{base}/d/{don_slug}" if don_slug and base
+                                   else (f"/d/{don_slug}" if don_slug else None)),
             },
             "stats_7d": _fmt_stats(st7),
             "stats_30d": _fmt_stats(st30),
@@ -1561,6 +1895,11 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             } for w in ws],
             "links": links_out,
             "orders": orders_out,
+            "promos": [{
+                "id": p.id, "code": p.code, "discount_percent": p.discount_percent,
+                "max_uses": p.max_uses, "used_count": p.used_count,
+                "expires_at": int(p.expires_at) if p.expires_at else None,
+            } for p in promos],
             "api_keys": [{
                 "id": k.id, "label": k.label, "key_hint": k.key_hint,
                 "can_reveal": bool(k.key_enc and box is not None),
@@ -1858,11 +2197,227 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 items = []
         return web.json_response({"items": items, "ts": int(time.time())})
 
+    async def tonconnect_manifest(request: web.Request) -> web.Response:
+        base = _public_base(settings) or f"{request.scheme}://{request.host}"
+        return web.json_response(
+            {"url": base, "name": "TonGram Payment", "iconUrl": f"{base}/icon.svg"},
+            headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=3600"},
+        )
+
+    async def icon_svg(request: web.Request) -> web.Response:
+        return web.Response(
+            text=LOGO_SVG,
+            content_type="image/svg+xml",
+            charset="utf-8",
+            headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=86400"},
+        )
+
+    async def api_pos_create(request: web.Request) -> web.Response:
+        user, _ = await _auth_webapp(request)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid_json"}, status=400)
+        asset_code = str(body.get("asset") or "TON").upper()
+        if asset_code not in settings.enabled_assets:
+            return web.json_response({"error": "asset_disabled"}, status=400)
+        ws = [w for w in await store.list_wallets(user.telegram_id)
+              if w.status == "verified" and asset_code in NETWORK_ASSETS[w.chain]]
+        w = next((x for x in ws if x.is_default), None) or (ws[0] if ws else None)
+        if w is None:
+            return web.json_response({"error": "verified_wallet_required"}, status=400)
+        usd_cents: int | None = None
+        amount_nano = 0
+        if body.get("usd_cents") is not None:
+            try:
+                usd_cents = int(body["usd_cents"])
+            except (ValueError, TypeError):
+                return web.json_response({"error": "invalid_usd_cents"}, status=400)
+            if not 50 <= usd_cents <= 100_000_000:
+                return web.json_response({"error": "usd_cents_out_of_range"}, status=400)
+        else:
+            try:
+                amount_nano = parse_amount(str(body.get("amount") or ""), get_asset(asset_code))
+            except AmountError:
+                return web.json_response({"error": "invalid_amount"}, status=400)
+        try:
+            it = await engine.create_direct_intent(
+                user, w, asset_code, amount_nano,
+                payer_label="POS Customer", usd_price_cents=usd_cents, actor="pos",
+            )
+        except PaymentError as exc:
+            return web.json_response({"error": "payment_error", "detail": str(exc)}, status=400)
+        if await store.get_cursor(w.address_raw) is None:
+            await store.save_cursor(Cursor(w.address_raw, 0, None, min_utime=int(time.time()) - 60))
+        ext = engine.external_links(it)
+        qr_payload = ext.get("ton") or w.address_friendly
+        return web.json_response({
+            "tracking_code": it.tracking_code,
+            "asset": it.asset,
+            "formatted_amount": format_amount(it.amount_nano, it.asset, symbol=True),
+            "address": w.address_friendly,
+            "comment": it.comment,
+            "pay_url": ext.get("tonkeeper") or ext.get("ton") or f"/o/{it.tracking_code}",
+            "qr_svg": qr_svg(qr_payload, scale=5, border=3),
+            "status": it.status,
+            "expires_at": int(it.expires_at),
+        }, status=201)
+
+    async def api_swap_quote(request: web.Request) -> web.Response:
+        await _auth_webapp(request)
+        from_a = request.query.get("from", "TON")
+        to_a = request.query.get("to", "USDT")
+        amount_s = request.query.get("amount", "1")
+        try:
+            q = await swap_svc.quote(from_a, to_a, amount_s)
+        except ValueError as exc:
+            return web.json_response({"error": "invalid_swap", "detail": str(exc)}, status=400)
+        return web.json_response(q)
+
+    async def api_send_links(request: web.Request) -> web.Response:
+        await _auth_webapp(request)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid_json"}, status=400)
+        to_addr = str(body.get("to") or "").strip()
+        asset_code = str(body.get("asset") or "TON").upper()
+        if asset_code not in ("TON", "USDT_TON", "USDT"):
+            return web.json_response({"error": "unsupported_asset"}, status=400)
+        real_asset = "USDT_TON" if asset_code in ("USDT", "USDT_TON") else "TON"
+        try:
+            parse_address(to_addr)
+        except AddressError:
+            return web.json_response({"error": "invalid_address"}, status=400)
+        try:
+            units = parse_amount(str(body.get("amount") or ""), get_asset(real_asset))
+        except AmountError:
+            return web.json_response({"error": "invalid_amount"}, status=400)
+        if units <= 0:
+            return web.json_response({"error": "invalid_amount"}, status=400)
+        comment = str(body.get("comment") or "")[:120]
+        return web.json_response(build_ton_send_links(to_addr, real_asset, units, comment))
+
+    async def api_set_donate(request: web.Request) -> web.Response:
+        user, _ = await _auth_webapp(request)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid_json"}, status=400)
+        raw_slug = body.get("slug")
+        raw_bio = body.get("bio")
+        slug: str | None = None
+        if raw_slug is not None and str(raw_slug).strip():
+            slug = str(raw_slug).strip().lower().lstrip("@")
+            if not _DONATE_SLUG_RE.match(slug):
+                return web.json_response({"error": "invalid_slug"}, status=400)
+            ws = [w for w in await store.list_wallets(user.telegram_id) if w.status == "verified"]
+            if not ws:
+                return web.json_response({"error": "verified_wallet_required"}, status=400)
+        bio = (str(raw_bio).strip()[:200] or None) if raw_bio is not None else None
+        try:
+            updated = await store.set_donate_profile(user.telegram_id, slug, bio)
+        except DuplicateError:
+            return web.json_response({"error": "slug_taken"}, status=409)
+        await store.audit(user.telegram_id, "miniapp.donate.update", "user", str(user.telegram_id), {"slug": slug})
+        base = _public_base(settings)
+        return web.json_response({
+            "donate_slug": updated.donate_slug,
+            "donate_bio": updated.donate_bio,
+            "donate_bot_url": (f"https://t.me/{settings.bot_username}?start=d_{updated.donate_slug}"
+                               if updated.donate_slug and settings.bot_username else None),
+            "donate_web_url": (f"{base}/d/{updated.donate_slug}" if updated.donate_slug and base
+                               else (f"/d/{updated.donate_slug}" if updated.donate_slug else None)),
+        })
+
+    async def api_list_promos(request: web.Request) -> web.Response:
+        user, _ = await _auth_webapp(request)
+        promos = await store.list_promo_codes(user.telegram_id)
+        return web.json_response({"promos": [{
+            "id": p.id, "code": p.code, "discount_percent": p.discount_percent,
+            "max_uses": p.max_uses, "used_count": p.used_count,
+            "expires_at": int(p.expires_at) if p.expires_at else None,
+        } for p in promos]})
+
+    async def api_create_promo(request: web.Request) -> web.Response:
+        user, _ = await _auth_webapp(request)
+        if len(await store.list_promo_codes(user.telegram_id)) >= 25:
+            return web.json_response({"error": "max_promos_reached"}, status=400)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid_json"}, status=400)
+        code = str(body.get("code") or "").strip().upper()
+        if not _PROMO_CODE_RE.match(code):
+            return web.json_response({"error": "invalid_code"}, status=400)
+        try:
+            pct = int(body.get("discount_percent") or 0)
+        except (ValueError, TypeError):
+            return web.json_response({"error": "invalid_discount"}, status=400)
+        if not 1 <= pct <= 95:
+            return web.json_response({"error": "discount_out_of_range"}, status=400)
+        max_uses: int | None = None
+        if body.get("max_uses") is not None:
+            try:
+                max_uses = int(body["max_uses"])
+            except (ValueError, TypeError):
+                return web.json_response({"error": "invalid_max_uses"}, status=400)
+            if not 1 <= max_uses <= 1_000_000:
+                return web.json_response({"error": "max_uses_out_of_range"}, status=400)
+        expires_at: float | None = None
+        if body.get("expires_days") is not None:
+            try:
+                days = int(body["expires_days"])
+            except (ValueError, TypeError):
+                return web.json_response({"error": "invalid_expires_days"}, status=400)
+            if not 1 <= days <= 3650:
+                return web.json_response({"error": "expires_days_out_of_range"}, status=400)
+            expires_at = time.time() + days * 86400
+        try:
+            p = await store.create_promo_code(user.telegram_id, code, pct, max_uses=max_uses, expires_at=expires_at)
+        except DuplicateError:
+            return web.json_response({"error": "code_exists"}, status=409)
+        await store.audit(user.telegram_id, "miniapp.promo.create", "promo", str(p.id), {"code": p.code, "pct": pct})
+        return web.json_response({
+            "id": p.id, "code": p.code, "discount_percent": p.discount_percent,
+            "max_uses": p.max_uses, "used_count": p.used_count,
+            "expires_at": int(p.expires_at) if p.expires_at else None,
+        }, status=201)
+
+    async def api_delete_promo(request: web.Request) -> web.Response:
+        user, _ = await _auth_webapp(request)
+        try:
+            pid = int(request.match_info["id"])
+        except ValueError:
+            return web.json_response({"error": "invalid_id"}, status=400)
+        ok = await store.delete_promo_code(user.telegram_id, pid)
+        if not ok:
+            return web.json_response({"error": "not_found"}, status=404)
+        await store.audit(user.telegram_id, "miniapp.promo.delete", "promo", str(pid))
+        return web.json_response({"deleted": True})
+
     app.router.add_get("/app", app_page)
     app.router.add_get("/app/", app_page)
+    app.router.add_get("/tonconnect-manifest.json", tonconnect_manifest)
+    app.router.add_get("/icon.svg", icon_svg)
     app.router.add_get("/api/app/bootstrap", api_bootstrap)
     app.router.add_get("/api/app/balances", api_balances)
     app.router.add_get("/api/app/markets", api_markets)
+    app.router.add_post("/api/app/pos", api_pos_create)
+    app.router.add_get("/api/app/swap/quote", api_swap_quote)
+    app.router.add_post("/api/app/send-links", api_send_links)
+    app.router.add_post("/api/app/donate", api_set_donate)
+    app.router.add_get("/api/app/promos", api_list_promos)
+    app.router.add_post("/api/app/promos", api_create_promo)
+    app.router.add_delete("/api/app/promos/{id}", api_delete_promo)
     app.router.add_post("/api/app/links", api_create_link)
     app.router.add_post("/api/app/links/{id}/toggle", api_toggle_link)
     app.router.add_delete("/api/app/links/{id}", api_delete_link)

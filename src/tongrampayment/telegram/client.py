@@ -124,6 +124,28 @@ class BotApi:
         except TelegramError as exc:  # expired callbacks are harmless
             log.info("answerCallbackQuery failed: %s", exc.description)
 
+    async def answer_inline_query(
+        self,
+        inline_query_id: str,
+        results: list[dict[str, Any]],
+        *,
+        cache_time: int = 10,
+        is_personal: bool = True,
+        button: dict[str, Any] | None = None,
+    ) -> None:
+        try:
+            await self.call(
+                "answerInlineQuery",
+                inline_query_id=inline_query_id,
+                results=results,
+                cache_time=cache_time,
+                is_personal=is_personal,
+                button=button,
+                _retries=0,
+            )
+        except TelegramError as exc:
+            log.info("answerInlineQuery failed: %s", exc.description)
+
     async def send_widget(self, chat_id: int, html: str, *, caption: str, chat_data: str,
                           reply_markup: dict[str, Any] | None = None, height: int | None = None) -> dict[str, Any]:
         return await self.call("sendWidget", chat_id=chat_id, html=html, caption=caption, parse_mode="HTML",

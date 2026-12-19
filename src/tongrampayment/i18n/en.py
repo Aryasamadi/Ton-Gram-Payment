@@ -1812,4 +1812,137 @@ T: dict[str, str] = {
         "All history",
     "‹ پاکسازی تاریخچه":
         "‹ History cleanup",
+    # ---- Phase 2: Promo codes, Donate pages, Receipt cards, Inline Mode ----
+    "<b>شناسه:</b> <code>{p0}</code>":
+        "<b>Handle:</b> <code>{p0}</code>",
+    "<b>صفحهٔ وب:</b> <code>{p0}</code>":
+        "<b>Web page:</b> <code>{p0}</code>",
+    "<b>لینک ربات:</b> <code>{p0}</code>":
+        "<b>Bot link:</b> <code>{p0}</code>",
+    "<b>معرفی:</b> {p0}":
+        "<b>Bio:</b> {p0}",
+    "ادامه و حمایت مستقیم":
+        "Continue & Support Directly",
+    "ارز پرداختی":
+        "Payment Asset",
+    "ارسال فاکتور فوری برای {p0}":
+        "Send instant invoice for {p0}",
+    "حمایت از {p0}":
+        "Support {p0}",
+    "حمایت داخل تلگرام":
+        "Support in Telegram",
+    "دانلود رسید (PNG)":
+        "Download Receipt (PNG)",
+    "دریافت حمایت مستقیم با TON / USDT":
+        "Direct tips & support in TON / USDT",
+    "صفحهٔ دونیت مورد نظر یافت نشد.":
+        "Donate page not found.",
+    "ظرفیت استفاده از این کد تخفیف تکمیل شده است.":
+        "This promo code has reached its usage limit.",
+    "مبلغ حمایت (دلار USD)":
+        "Support Amount (USD)",
+    "مبلغ حمایت خود را انتخاب کنید (۰٪ کارمزد ربات، واریز مستقیم به کیف پول گیرنده):":
+        "Choose your support amount (0% bot fee, sent directly to the creator's wallet):",
+    "مبلغ دلاری باید مثبت باشد.":
+        "USD amount must be positive.",
+    "مبلغ دلخواه ({p0})":
+        "Custom amount ({p0})",
+    "مبلغ پس از اعمال تخفیف خارج از محدودهٔ مجاز است.":
+        "Discounted amount is outside the allowed range.",
+    "مبلغ:":
+        "Amount:",
+    "مهلت این کد تخفیف به پایان رسیده است.":
+        "This promo code has expired.",
+    "نام یا پیام کوتاه شما (اختیاری)":
+        "Your name or short note (optional)",
+    "پرداخت به صفحهٔ خودتان مجاز نیست.":
+        "You cannot pay your own page.",
+    "پرداخت مستقیم و امن روی بلاکچین (۰٪ کارمزد ربات)":
+        "Direct non-custodial on-chain payment (0% bot fee)",
+    "پرداخت مستقیم و بدون واسطه روی بلاکچین":
+        "Direct peer-to-peer on-chain support",
+    "کد تخفیف دارید؟":
+        "Have a promo code?",
+    "کد تخفیف نامعتبر یا غیرفعال است.":
+        "Invalid or inactive promo code.",
+    "کیف پول انتخاب‌شده با شبکهٔ این ارز همخوانی ندارد.":
+        "Selected wallet does not match this asset's network.",
+    "کیف پول تأییدشده برای دریافت این ارز یافت نشد.":
+        "No verified wallet found for this asset.",
+    "گیرنده هنوز کیف پول تأییدشده ندارد.":
+        "Recipient does not have a verified wallet yet.",
+    "گیرنده:":
+        "Recipient:",
+    "✅ تصویر رسید ارسال شد.":
+        "✅ Receipt card sent.",
+    "✏️ تغییر شناسه":
+        "✏️ Change Handle",
+    "✏️ مبلغ دلخواه ({p0})":
+        "✏️ Custom Amount ({p0})",
+    "✨ فعال‌سازی صفحهٔ دونیت":
+        "✨ Enable Donate Page",
+    "❌ این شناسه قبلاً ثبت شده است؛ شناسهٔ دیگری انتخاب کنید.":
+        "❌ This handle is already taken; please choose another one.",
+    ("❌ شناسه باید ۳ تا ۳۲ کاراکتر انگلیسی کوچک، عدد، خط تیره یا زیرخط باشد "
+     "(مثلاً <code>sara_art</code>)."):
+        ("❌ Handle must be 3–32 lowercase letters, digits, hyphens, or underscores "
+         "(e.g. <code>sara_art</code>)."),
+    "❌ صفحهٔ دونیت مورد نظر یافت نشد.":
+        "❌ Donate page not found.",
+    "❌ کیف پول گیرنده یافت نشد.":
+        "❌ Recipient wallet not found.",
+    "❌ گیرنده هنوز کیف پول تأییدشده ندارد.":
+        "❌ Recipient has no verified wallet yet.",
+    "❌ گیرنده یافت نشد.":
+        "❌ Recipient not found.",
+    "🎁 <b>حمایت از {p0}</b>":
+        "🎁 <b>Support {p0}</b>",
+    ("🎁 <b>شناسهٔ صفحهٔ دونیت خود را بفرستید</b>\n"
+     "بین ۳ تا ۳۲ کاراکتر انگلیسی کوچک، عدد، خط تیره یا زیرخط "
+     "(مثلاً <code>sara_art</code>) — یا /cancel."):
+        ("🎁 <b>Send your donate page handle</b>\n"
+         "3–32 lowercase letters, digits, hyphens, or underscores "
+         "(e.g. <code>sara_art</code>) — or /cancel."),
+    ("🎁 <b>صفحهٔ حمایت و دونیت</b>\n\n"
+     "با ساخت یک شناسهٔ اختصاصی، لینک دونیت ربات و صفحهٔ وب شیشه‌ای دریافت کنید تا "
+     "کاربران بدون نیاز به ساخت لینک جداگانه از شما حمایت کنند."):
+        ("🎁 <b>Public Donate Page</b>\n\n"
+         "Pick a personal handle to get a Telegram bot donate link and glassy web page "
+         "so supporters can tip you directly."),
+    ("🎁 <b>صفحهٔ حمایت و دونیت</b>\n\n"
+     "برای فعال‌سازی صفحهٔ دونیت، ابتدا یک کیف پول تأییدشده اضافه کنید."):
+        ("🎁 <b>Public Donate Page</b>\n\n"
+         "Add and verify a wallet first to enable your donate page."),
+    "🎁 <b>صفحهٔ دونیت شما فعال است</b>":
+        "🎁 <b>Your Donate Page is Active</b>",
+    "🎁 حمایت / دونیت":
+        "🎁 Support / Donate",
+    "🎁 صفحهٔ دونیت من":
+        "🎁 My Donate Page",
+    "🎁 صفحهٔ دونیت من ({p0})":
+        "🎁 My Donate Page ({p0})",
+    "💎 ابتدا کیف پول خود را در ربات ثبت کنید":
+        "💎 Register a wallet in the bot first",
+    "💳 پرداخت":
+        "💳 Pay",
+    "💳 پرداخت {p0}":
+        "💳 Pay {p0}",
+    "💵 حمایت با USDT (TON)":
+        "💵 Support with USDT (TON)",
+    "📝 <b>توضیح کوتاه صفحهٔ دونیت را بفرستید</b> (حداکثر ۲۰۰ کاراکتر) یا /cancel.":
+        "📝 <b>Send a short bio for your donate page</b> (max 200 chars) or /cancel.",
+    "📝 ویرایش معرفی":
+        "📝 Edit Bio",
+    "📤 اشتراک‌گذاری لینک دونیت":
+        "📤 Share Donate Link",
+    "🖼 تصویر رسید":
+        "🖼 Receipt Card",
+    "🖼 رسید پرداخت {p0}":
+        "🖼 Payment Receipt {p0}",
+    "🗑 صفحهٔ دونیت غیرفعال شد.":
+        "🗑 Donate page disabled.",
+    "🗑 غیرفعال‌سازی":
+        "🗑 Disable",
+    "🧾 <b>درخواست پرداخت</b>\n\n<b>گیرنده:</b> {p0}\n<b>مبلغ:</b> <code>{p1}</code>":
+        "🧾 <b>Payment Request</b>\n\n<b>Recipient:</b> {p0}\n<b>Amount:</b> <code>{p1}</code>",
 }

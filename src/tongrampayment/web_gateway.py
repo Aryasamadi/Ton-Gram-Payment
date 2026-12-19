@@ -9,6 +9,7 @@ import hashlib
 import html
 import json
 import logging
+import re
 import secrets
 import time
 from decimal import Decimal
@@ -29,6 +30,7 @@ from .security.crypto import SecretBox
 from .security.ratelimit import RateLimiter
 from .services.prices import fmt_usd
 from .services.qr import qr_svg
+from .services.receipt_card import render_receipt_svg
 from .services.webhooks import (WebhookUrlError, generate_webhook_secret, validate_webhook_url,
                                 webhook_secret_context)
 from .store.base import DuplicateError, Store
@@ -36,6 +38,7 @@ from .store.models import Cursor, PaymentLink, User
 
 log = logging.getLogger(__name__)
 API_KEY_PREFIX = "tgp_live_"
+_DONATE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,31}$")
 
 _SEC_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -43,7 +46,7 @@ _SEC_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'unsafe-inline'; "
         "script-src 'unsafe-inline' https://telegram.org; "
-        "img-src data:; connect-src 'self'; form-action 'self'"
+        "img-src 'self' data: blob:; connect-src 'self'; form-action 'self'"
     ),
 }
 
@@ -256,6 +259,15 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         'font-size:.82rem;font-weight:700;opacity:0;transition:all .24s cubic-bezier(.34,1.56,.64,1);'
         'pointer-events:none;z-index:99;box-shadow:0 12px 28px rgba(0,0,0,.28)}'
         '.toast.show{transform:translateX(-50%) translateY(0);opacity:1}'
+        'details.promo{margin:10px 0 4px}details.promo summary{cursor:pointer;font-size:.82rem;font-weight:800;'
+        'color:var(--ac);list-style:none}details.promo summary::-webkit-details-marker{display:none}'
+        '.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:10px 0}'
+        '.pset{border:1px solid var(--bdw);background:var(--card2);color:var(--tx);border-radius:13px;'
+        'padding:10px 6px;font-size:.88rem;font-weight:800;cursor:pointer;box-shadow:var(--sh-sm);'
+        'transition:transform .16s}.pset.on{background:linear-gradient(135deg,var(--ac2),var(--ac));color:#fff}'
+        '.pset:active{transform:scale(.94)}'
+        'select{width:100%;padding:12px 14px;border-radius:15px;border:1px solid var(--bdw);'
+        'background:var(--card2);color:var(--tx);font-size:.94rem;margin-top:4px;outline:none}'
         '.ft{text-align:center;color:var(--mu);font-size:.74rem;font-weight:600;margin-top:14px}'
         '</style></head><body>'
         '<div class="bg-scene" aria-hidden="true">'
@@ -336,7 +348,7 @@ def _public_base(settings: Settings) -> str | None:
 
 
 def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEngine, settings: Settings,
-                       box: SecretBox, balances: Any = None) -> None:
+                       box: SecretBox, balances: Any = None, swap: Any = None) -> None:
     """Register Web Checkout and Merchant REST API routes on ``app``."""
     ip_limiter = RateLimiter(capacity=30, refill_per_second=1.0)
     order_limiter = RateLimiter(capacity=10, refill_per_second=0.2)
@@ -432,6 +444,11 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "نام یا ایمیل شما (اختیاری)"))}</div>'
             '<input name="payer" maxlength="64" placeholder="Alex"></div>'
         )
+        promo_input = (
+            f'<details class="promo"><summary>🏷 {html.escape(tr_in(lang, "کد تخفیف دارید؟"))}</summary>'
+            '<div class="row"><input name="promo" maxlength="24" placeholder="SAVE20" '
+            'style="direction:ltr;text-transform:uppercase"></div></details>'
+        )
         tg_btn = ""
         if settings.bot_username:
             tg_url = f"https://t.me/{settings.bot_username}?start={link.code}"
@@ -443,7 +460,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div>'
             f'{price_block}{err_html}'
             f'<form method="post" action="/p/{html.escape(link.code)}/order?lang={lang}{q_extra}">'
-            f'{amount_input}{payer_input}'
+            f'{amount_input}{payer_input}{promo_input}'
             f'<button class="btn" type="submit">{html.escape(tr_in(lang, "ادامه و دریافت آدرس پرداخت"))}</button>'
             f'</form>{tg_btn}'
         )
@@ -462,6 +479,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             return web.Response(status=404, text="Link inactive")
         form = await request.post()
         payer_label = str(form.get("payer") or "").strip() or None
+        promo_code = str(form.get("promo") or "").strip().upper() or None
         amount = 0
         if link.fixed_amount_nano is not None:
             amount = link.fixed_amount_nano
@@ -472,7 +490,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             except AmountError:
                 raise web.HTTPFound(f"/p/{code}?lang={lang}{q_extra}&err={quote_plus('Invalid amount')}") from None
         try:
-            it = await engine.create_guest_intent(link, amount, payer_label=payer_label)
+            it = await engine.create_guest_intent(link, amount, payer_label=payer_label, promo_code=promo_code)
         except PaymentError as exc:
             raise web.HTTPFound(f"/p/{code}?lang={lang}{q_extra}&err={quote_plus(str(exc)[:120])}") from None
         raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}{q_extra}")
@@ -529,6 +547,12 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         ret_html = (f'<a id="ret" class="btn ok" style="display:{"flex" if is_paid else "none"}" '
                     f'href="{html.escape(ret_url)}">{_ICO_BACK} {html.escape(tr_in(lang, "بازگشت به فروشگاه"))}</a>'
                     if ret_url else "")
+        rcpt_lbl = html.escape(tr_in(lang, "دانلود رسید (PNG)"))
+        rcpt_html = (
+            f'<button id="rcpt" type="button" class="btn ok" style="display:{"flex" if is_paid else "none"}" '
+            f'onclick="dlReceipt()">🖼 {rcpt_lbl}</button>'
+        )
+        promo_pill = (f'<span class="badge ok">🏷 {html.escape(it.promo_code)}</span>' if it.promo_code else "")
         cp_lbl = html.escape(tr_in(lang, "کپی"))
         copied_lbl = tr_in(lang, "کپی شد ✓")
         paid_msg = html.escape(tr_in(lang, "✅ پرداخت شما روی بلاکچین تأیید شد!").lstrip("✅ "))
@@ -541,7 +565,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         dot_html = "" if st_cls in ("ok", "er") else '<span class="dot"></span>'
         body = (
             f'{_brand_header(f"/o/{it.tracking_code}", lang, from_app=from_app)}'
-            f'<div class="pills"><span id="st" class="badge {st_cls}">{dot_html}<span id="stxt">{html.escape(st_lbl)}</span></span></div>'
+            f'<div class="pills"><span id="st" class="badge {st_cls}">{dot_html}'
+            f'<span id="stxt">{html.escape(st_lbl)}</span></span>{promo_pill}</div>'
             f'<div class="amt">{html.escape(amt_str)}</div>'
             f'<div id="trow" class="timer"><span>{_ICO_CLOCK} {html.escape(tr_in(lang, "زمان باقی‌مانده"))}</span><b id="cd">--:--</b></div>'
             f'<div id="tbar" class="bar"><i id="barf" style="width:100%"></i></div>'
@@ -556,7 +581,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "کد پیگیری (Memo / Comment)"))}</div>'
             f'<div class="box"><span class="code" id="memo">{html.escape(it.comment)}</span>'
             f'<button class="cp" onclick="cp(\'memo\',this)">{cp_lbl}</button></div></div>'
-            f'{ret_html}{wallet_btns}{exp_html}'
+            f'{rcpt_html}{ret_html}{wallet_btns}{exp_html}'
             f'<div class="note">{note_txt}</div>'
             '<script>'
             'function cp(id,b){var t=document.getElementById(id).textContent;'
@@ -564,6 +589,14 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             f'showToast({json.dumps(copied_lbl)});b.textContent="✓";setTimeout(function(){{b.textContent='
             f'{json.dumps(cp_lbl)}}},1400)}}'
             f'var trk={json.dumps(it.tracking_code)},lng={json.dumps(lang)},expAt={int(it.expires_at)},ttl={ttl_total};'
+            'function dlReceipt(){fetch("/api/o/"+encodeURIComponent(trk)+"/receipt.svg")'
+            '.then(function(r){return r.text()}).then(function(svg){'
+            'var img=new Image(),u=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));'
+            'img.onload=function(){var c=document.createElement("canvas");'
+            'c.width=(img.width||640)*2;c.height=(img.height||820)*2;'
+            'var ctx=c.getContext("2d");ctx.scale(2,2);ctx.drawImage(img,0,0);URL.revokeObjectURL(u);'
+            'var a=document.createElement("a");a.href=c.toDataURL("image/png");'
+            'a.download="receipt-"+trk+".png";a.click();haptic("ok");};img.src=u;});}'
             'var fin={"confirmed":1,"overpaid":1,"underpaid":1,"failed":1,"bounced":1,"expired":1};'
             'function cls(s){return s=="confirmed"||s=="overpaid"?"ok":'
             '(s=="expired"||s=="failed"||s=="bounced"?"er":(s=="underpaid"||s=="manual_review"?"wn":""))}'
@@ -580,6 +613,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             'if(d.status=="confirmed"||d.status=="overpaid"){window._done=1;haptic("ok");'
             'var db=document.getElementById("done");if(db)db.style.display="flex";'
             'var rb=document.getElementById("ret");if(rb)rb.style.display="flex";'
+            'var rc=document.getElementById("rcpt");if(rc)rc.style.display="flex";'
             'var tr=document.getElementById("trow"),tb=document.getElementById("tbar");'
             'if(tr)tr.style.display="none";if(tb)tb.style.display="none";}'
             'if(!fin[d.status])setTimeout(poll,4000);else window._done=1;}).catch(function(){setTimeout(poll,6000);})}'
@@ -817,7 +851,11 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             except AmountError:
                 return web.json_response({"error": "invalid_amount"}, status=400)
         try:
-            it = await engine.create_guest_intent(link, amount, payer_label=str(body.get("payer_label") or "") or None)
+            it = await engine.create_guest_intent(
+                link, amount,
+                payer_label=str(body.get("payer_label") or "") or None,
+                promo_code=str(body.get("promo_code") or "") or None,
+            )
         except PaymentError as exc:
             return web.json_response({"error": "payment_error", "detail": str(exc)}, status=400)
         base = _public_base(settings)
@@ -829,6 +867,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             "network": it.network,
             "amount_units": it.amount_nano,
             "amount": format_amount(it.amount_nano, it.asset),
+            "promo_code": it.promo_code,
             "recipient_address": T.friendly(it.recipient_address_raw, bounceable=False),
             "comment": it.comment,
             "expires_at": int(it.expires_at),
@@ -855,6 +894,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             "received_units": it.received_nano,
             "received": format_amount(it.received_nano, it.asset) if it.received_nano is not None else None,
             "usd_rate": it.usd_rate,
+            "promo_code": it.promo_code,
             "tx_hash": it.matched_tx_hash,
             "sender_address": it.sender_address_raw,
             "payer_identity": it.payer_identity,
@@ -864,9 +904,138 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             "explorer_url": T.explorer_url(it, settings),
         })
 
+    # ------------------------------------------------------------------ Phase 2: Receipt SVG & Public Donate Page
+    async def order_receipt_svg(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.Response(status=429, text="Too many requests")
+        tracking = request.match_info.get("tracking", "")
+        if not TRACKING_RE.match(tracking):
+            return web.Response(status=404, text="Not found")
+        it = await store.get_intent_by_tracking(tracking)
+        if it is None:
+            return web.Response(status=404, text="Not found")
+        base = _public_base(settings)
+        verify_url = f"{base}/o/{it.tracking_code}" if base else None
+        svg = render_receipt_svg(it, verify_url=verify_url, explorer_url=T.explorer_url(it, settings))
+        return web.Response(
+            text=svg,
+            content_type="image/svg+xml",
+            charset="utf-8",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    async def donate_page(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.Response(status=429, text="Too many requests")
+        slug = (request.match_info.get("slug", "") or "").strip().lower()
+        lang = _pick_lang(request)
+        from_app = request.query.get("from") == "app"
+        not_found = html.escape(tr_in(lang, "صفحهٔ دونیت مورد نظر یافت نشد."))
+        if not _DONATE_SLUG_RE.match(slug):
+            nf = f'{_brand_header(f"/d/{slug}", lang, from_app=from_app)}<h1>{not_found}</h1>'
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
+        creator = await store.get_user_by_donate_slug(slug)
+        if creator is None or creator.status == "blocked":
+            nf = f'{_brand_header(f"/d/{slug}", lang, from_app=from_app)}<h1>{not_found}</h1>'
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
+        lang = _pick_lang(request, fallback=(creator.language or "en"))
+        ws = [w for w in await store.list_wallets(creator.telegram_id) if w.status == "verified"]
+        avail_assets: list[str] = []
+        for a in ("TON", "USDT_TON", "TRX"):
+            if a in settings.enabled_assets and any(a in NETWORK_ASSETS[w.chain] for w in ws):
+                avail_assets.append(a)
+        name = html.escape(creator.public_label)
+        if not avail_assets:
+            no_w = html.escape(tr_in(lang, "گیرنده هنوز کیف پول تأییدشده ندارد."))
+            body = f'{_brand_header(f"/d/{slug}", lang, from_app=from_app)}<h1>{name}</h1><p class="sub">{no_w}</p>'
+            return _html(_page_shell(f"Support {name}", body, lang, from_app=from_app))
+        bio_html = f'<p class="sub">{html.escape(creator.donate_bio)}</p>' if creator.donate_bio else ""
+        err_msg = html.escape(request.query.get("err", ""))
+        err_html = f'<div class="err">{err_msg}</div>' if err_msg else ""
+        ver_lbl = html.escape(tr_in(lang, "✅ تأییدشده").lstrip("✅ "))
+        asset_opts = "".join(
+            f'<option value="{a}">{html.escape(asset_label(a))}</option>' for a in avail_assets
+        )
+        tg_btn = ""
+        if settings.bot_username:
+            tg_url = f"https://t.me/{settings.bot_username}?start=d_{slug}"
+            tg_btn = f'<a class="btn sec" href="{html.escape(tg_url)}">{html.escape(tr_in(lang, "حمایت داخل تلگرام"))}</a>'
+        q_extra = "&from=app" if from_app else ""
+        body = (
+            f'{_brand_header(f"/d/{slug}", lang, from_app=from_app)}'
+            f'<h1>🎁 {name}</h1>'
+            f'<div class="pills"><span class="badge ok">{_ICO_CHECK} {ver_lbl}</span></div>'
+            f'{bio_html}{err_html}'
+            f'<form method="post" action="/d/{html.escape(slug)}/order?lang={lang}{q_extra}">'
+            f'<div class="lbl">{html.escape(tr_in(lang, "مبلغ حمایت (دلار USD)"))}</div>'
+            '<div class="presets">'
+            '<button type="button" class="pset" onclick="pickUsd(2,this)">$2</button>'
+            '<button type="button" class="pset on" onclick="pickUsd(5,this)">$5</button>'
+            '<button type="button" class="pset" onclick="pickUsd(10,this)">$10</button>'
+            '<button type="button" class="pset" onclick="pickUsd(25,this)">$25</button>'
+            '</div>'
+            '<div class="row"><input id="d-usd" name="usd" inputmode="decimal" value="5" required></div>'
+            f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "ارز پرداختی"))}</div>'
+            f'<select name="asset">{asset_opts}</select></div>'
+            f'<div class="row"><div class="lbl">{html.escape(tr_in(lang, "نام یا پیام کوتاه شما (اختیاری)"))}</div>'
+            '<input name="payer" maxlength="64" placeholder="Alex"></div>'
+            f'<button class="btn" type="submit">{html.escape(tr_in(lang, "ادامه و حمایت مستقیم"))}</button>'
+            f'</form>{tg_btn}'
+            '<script>function pickUsd(v,b){document.getElementById("d-usd").value=String(v);'
+            'document.querySelectorAll(".pset").forEach(function(x){x.classList.toggle("on",x===b)});'
+            'haptic("tap");}</script>'
+        )
+        return _html(_page_shell(f"Support {name}", body, lang, from_app=from_app))
+
+    async def create_donate_order(request: web.Request) -> web.Response:
+        if not order_limiter.allow(_client_ip(request)):
+            return web.Response(status=429, text="Too many requests")
+        slug = (request.match_info.get("slug", "") or "").strip().lower()
+        lang = _pick_lang(request)
+        q_extra = "&from=app" if request.query.get("from") == "app" else ""
+        if not _DONATE_SLUG_RE.match(slug):
+            return web.Response(status=404, text="Not found")
+        creator = await store.get_user_by_donate_slug(slug)
+        if creator is None or creator.status == "blocked":
+            return web.Response(status=404, text="Not found")
+        form = await request.post()
+        asset_code = str(form.get("asset") or "TON").strip().upper()
+        payer_label = str(form.get("payer") or "").strip() or None
+        raw_usd = str(form.get("usd") or "").strip()
+        try:
+            usd_dec = Decimal(raw_usd)
+            usd_cents = int((usd_dec * 100).to_integral_value())
+        except Exception:  # noqa: BLE001
+            raise web.HTTPFound(f"/d/{slug}?lang={lang}{q_extra}&err={quote_plus('Invalid amount')}") from None
+        if not 50 <= usd_cents <= 100_000_000:
+            raise web.HTTPFound(f"/d/{slug}?lang={lang}{q_extra}&err={quote_plus('Amount out of range')}") from None
+        ws = [w for w in await store.list_wallets(creator.telegram_id)
+              if w.status == "verified" and asset_code in NETWORK_ASSETS[w.chain]]
+        w = next((x for x in ws if x.is_default), None) or (ws[0] if ws else None)
+        if w is None:
+            raise web.HTTPFound(f"/d/{slug}?lang={lang}{q_extra}&err={quote_plus('Wallet unavailable')}") from None
+        try:
+            it = await engine.create_direct_intent(
+                creator, w, asset_code, 0,
+                payer_label=payer_label or "Supporter", usd_price_cents=usd_cents, actor="donate",
+            )
+        except PaymentError as exc:
+            raise web.HTTPFound(f"/d/{slug}?lang={lang}{q_extra}&err={quote_plus(str(exc)[:120])}") from None
+        if await store.get_cursor(w.address_raw) is None:
+            await store.save_cursor(Cursor(w.address_raw, 0, None, min_utime=int(time.time()) - 60))
+        raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}{q_extra}")
+
     app.router.add_get("/p/{code}", link_page)
     app.router.add_post("/p/{code}/order", create_web_order)
     app.router.add_get("/o/{tracking}", order_page)
+    app.router.add_get("/api/o/{tracking}/receipt.svg", order_receipt_svg)
+    app.router.add_get("/d/{slug}", donate_page)
+    app.router.add_post("/d/{slug}/order", create_donate_order)
     app.router.add_get("/checkout.js", checkout_js)
     app.router.add_get("/api/v1/public/orders/{tracking}", public_order_status)
     app.router.add_get("/api/v1/me", api_me)
@@ -875,4 +1044,4 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
     app.router.add_post("/api/v1/orders", api_create_order)
     app.router.add_get("/api/v1/orders/{tracking}", api_get_order)
     attach_miniapp(app, store=store, engine=engine, settings=settings, generate_api_key_fn=generate_api_key,
-                   box=box, balances=balances)
+                   box=box, balances=balances, swap=swap)

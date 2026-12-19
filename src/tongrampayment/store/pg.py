@@ -16,7 +16,7 @@ from ..ton.models import ChainTx
 from .base import DuplicateError, Store
 from .common import audience, plan_apply
 from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
-                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
+                     PaymentLink, PromoCode, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
                      WebhookDelivery)
 
 try:  # imported lazily so unit tests without asyncpg can import this package
@@ -51,7 +51,9 @@ def _user(r: Any) -> User:
     return User(r["telegram_id"], r["username"], r["first_name"], r["last_name"], r["display_name"], r["registered"],
                 r["status"], r["bot_blocked"], ep(r["created_at"]) or 0, ep(r["updated_at"]) or 0, ep(r["registered_at"]),
                 ep(r["terms_accepted_at"]), r["language"], ep(r["name_changed_at"]),
-                bool(r["show_username"]) if "show_username" in r else False)
+                bool(r["show_username"]) if "show_username" in r else False,
+                r["donate_slug"] if "donate_slug" in r else None,
+                r["donate_bio"] if "donate_bio" in r else None)
 
 
 def _wallet(r: Any) -> Wallet:
@@ -91,6 +93,12 @@ def _webhook(r: Any) -> WebhookDelivery:
                            r["http_status"], r["last_error"], ep(r["created_at"]) or 0, ep(r["sent_at"]))
 
 
+def _promo(r: Any) -> PromoCode:
+    return PromoCode(r["id"], r["owner_user_id"], r["code"], int(r["discount_percent"]),
+                     r["max_uses"], int(r["used_count"]), ep(r["expires_at"]), r["status"],
+                     ep(r["created_at"]) or 0)
+
+
 def _intent(r: Any) -> Intent:
     return Intent(
         id=str(r["id"]), tracking_code=r["tracking_code"], comment=r["comment"], recipient_user_id=r["recipient_user_id"],
@@ -104,7 +112,8 @@ def _intent(r: Any) -> Intent:
         expires_at=ep(r["expires_at"]) or 0, created_at=ep(r["created_at"]) or 0, updated_at=ep(r["updated_at"]) or 0,
         submitted_at=ep(r["submitted_at"]), confirmed_at=ep(r["confirmed_at"]), chain_time=r["chain_time"],
         provider=r["provider"], version=r["version"],
-        usd_rate=str(r["usd_rate"]) if r["usd_rate"] is not None else None, usd_price_cents=num(r["usd_price_cents"]))
+        usd_rate=str(r["usd_rate"]) if r["usd_rate"] is not None else None, usd_price_cents=num(r["usd_price_cents"]),
+        promo_code=r["promo_code"] if "promo_code" in r else None)
 
 
 def _report(r: Any) -> SentReport:
@@ -404,15 +413,15 @@ class PgStore(Store):
     _INS_INTENT = """INSERT INTO payment_intents(id, tracking_code, comment, parent_id, link_id, payer_user_id,
         recipient_user_id, recipient_address_raw, amount_nano, asset, network, status, status_reason, payer_identity,
         payer_name_snapshot, payer_username_snapshot, recipient_name_snapshot, sender_address_raw, matched_tx_hash,
-        received_nano, expires_at, chain_time, provider, usd_price_cents)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING *"""
+        received_nano, expires_at, chain_time, provider, usd_price_cents, promo_code)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING *"""
 
     def _intent_args(self, it: Intent) -> list[Any]:
         return [U(it.id), it.tracking_code, it.comment, U(it.parent_id), it.link_id, it.payer_user_id,
                 it.recipient_user_id, it.recipient_address_raw, D(it.amount_nano), it.asset, it.network, it.status,
                 it.status_reason, it.payer_identity, it.payer_name_snapshot, it.payer_username_snapshot,
                 it.recipient_name_snapshot, it.sender_address_raw, it.matched_tx_hash, D(it.received_nano),
-                dt(it.expires_at), it.chain_time, it.provider, it.usd_price_cents]
+                dt(it.expires_at), it.chain_time, it.provider, it.usd_price_cents, it.promo_code]
 
     async def create_intent(self, intent: Intent, actor: str) -> Intent:
         if not intent.id:
@@ -1340,3 +1349,67 @@ class PgStore(Store):
             """UPDATE webhook_deliveries SET status=$2, http_status=$3, last_error=$4, attempts=attempts+1,
                next_at=COALESCE($5, next_at), sent_at=CASE WHEN $2='sent' THEN now() ELSE sent_at END WHERE id=$1""",
             delivery_id, status, http_status, error, dt(next_at))
+
+    # ---- v2.2.0: public donate pages and merchant promo codes ------------------
+    async def set_donate_profile(self, telegram_id: int, slug: str | None, bio: str | None) -> User:
+        norm_slug = slug.strip().lower() if slug else None
+        norm_bio = (bio or "").strip()[:200] or None if bio is not None else None
+        try:
+            r = await self.pool.fetchrow(
+                """UPDATE users SET donate_slug=$2,
+                      donate_bio=CASE WHEN $3 THEN $4 ELSE donate_bio END,
+                      updated_at=now()
+                   WHERE telegram_id=$1 RETURNING *""",
+                telegram_id, norm_slug, bio is not None, norm_bio)
+        except asyncpg.UniqueViolationError as exc:
+            raise DuplicateError("donate_slug") from exc
+        return _user(r)
+
+    async def get_user_by_donate_slug(self, slug: str) -> User | None:
+        norm = (slug or "").strip().lower()
+        if not norm:
+            return None
+        r = await self.pool.fetchrow("SELECT * FROM users WHERE lower(donate_slug)=$1", norm)
+        return _user(r) if r else None
+
+    async def create_promo_code(self, owner_user_id: int, code: str, discount_percent: int,
+                                *, max_uses: int | None = None, expires_at: float | None = None) -> PromoCode:
+        norm = code.strip().upper()
+        try:
+            r = await self.pool.fetchrow(
+                """INSERT INTO promo_codes(owner_user_id, code, discount_percent, max_uses, expires_at)
+                   VALUES ($1,$2,$3,$4,$5) RETURNING *""",
+                owner_user_id, norm, int(discount_percent), max_uses, dt(expires_at))
+        except asyncpg.UniqueViolationError as exc:
+            raise DuplicateError("promo_code") from exc
+        return _promo(r)
+
+    async def list_promo_codes(self, owner_user_id: int) -> list[PromoCode]:
+        rows = await self.pool.fetch(
+            "SELECT * FROM promo_codes WHERE owner_user_id=$1 AND status='active' ORDER BY id DESC LIMIT 50",
+            owner_user_id)
+        return [_promo(r) for r in rows]
+
+    async def get_promo_code(self, owner_user_id: int, code: str) -> PromoCode | None:
+        norm = (code or "").strip().upper()
+        r = await self.pool.fetchrow(
+            "SELECT * FROM promo_codes WHERE owner_user_id=$1 AND code=$2", owner_user_id, norm)
+        return _promo(r) if r else None
+
+    async def consume_promo_code(self, owner_user_id: int, code: str, now: float) -> PromoCode | None:
+        norm = (code or "").strip().upper()
+        r = await self.pool.fetchrow(
+            """UPDATE promo_codes SET used_count = used_count + 1
+               WHERE owner_user_id=$1 AND code=$2 AND status='active'
+                 AND (expires_at IS NULL OR expires_at > $3)
+                 AND (max_uses IS NULL OR used_count < max_uses)
+               RETURNING *""",
+            owner_user_id, norm, dt(now))
+        return _promo(r) if r else None
+
+    async def delete_promo_code(self, owner_user_id: int, promo_id: int) -> bool:
+        r = await self.pool.execute(
+            "UPDATE promo_codes SET status='disabled' WHERE id=$1 AND owner_user_id=$2 AND status='active'",
+            promo_id, owner_user_id)
+        return r.endswith(" 1")
+

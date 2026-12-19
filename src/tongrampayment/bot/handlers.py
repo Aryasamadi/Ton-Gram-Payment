@@ -28,6 +28,7 @@ from ..security.crypto import SecretBox
 from ..security.ratelimit import RateLimiter
 from ..services.micropay import MicroPayVerifier
 from ..services.qr import qr_png
+from ..services.receipt_card import render_receipt_svg
 from ..services.wallet_verify import WalletVerifier
 from ..services.webhooks import (WebhookUrlError, generate_webhook_secret, validate_webhook_url,
                                  webhook_secret_context)
@@ -49,6 +50,14 @@ HISTORY_PAGE = 3  # v1.8.0: payment history records per page
 # v1.7.0: USD prices of links, in cents ($1 .. $1,000,000).
 MIN_USD_CENTS, MAX_USD_CENTS = 100, 100_000_000
 _USD_RE = re.compile(r"^\s*(?:\$\s*([0-9]{1,7}(?:[.][0-9]{1,2})?)|([0-9]{1,7}(?:[.][0-9]{1,2})?)\s*(?:\$|usd|USD|دلار))\s*$")
+DONATE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,31}$")
+_DONATE_START_RE = re.compile(r"^d_([a-z0-9][a-z0-9_-]{2,31})$", re.I)
+_QUICK_PAY_RE = re.compile(r"^(qi|qd)_(\d+)_(TON|USDT_TON|TRX)_(\d+)$")
+_INLINE_Q_RE = re.compile(
+    r"^\s*(?:(?:\$\s*([0-9]{1,7}(?:\.[0-9]{1,2})?))|([0-9]{1,7}(?:\.[0-9]{1,6})?))"
+    r"\s*(TON|USDT|TRX|USD|\$)?(?:\s+(.{1,48}))?\s*$",
+    re.I,
+)
 
 
 _DATE_SEP = "(?:\u062a\u0627|to|до|\u0625\u0644\u0649|-|–|\\s)"  # Persian "ta", "to", Russian "do", Arabic "ila" (escaped)
@@ -149,6 +158,8 @@ class BotHandlers:
                 await self.on_message(body)
             elif kind == "callback_query":
                 await self.on_callback(body)
+            elif kind == "inline_query":
+                await self.on_inline_query(body)
             elif kind == "widget_query":
                 await self.on_widget_query(body)
             elif kind == "shared_widget_query":
@@ -380,6 +391,16 @@ class BotHandlers:
             await self.show(cid, mid, tr("✅ قوانین پذیرفته شد. ادامهٔ پرداخت…"))
             await self.open_link(user, cid, resume)
             return
+        if resume and (m_don := _DONATE_START_RE.match(resume)):
+            await self.store.set_pending_link(user.telegram_id, None)
+            await self.show(cid, mid, tr("✅ قوانین پذیرفته شد."))
+            await self.open_donate_page(user, cid, m_don.group(1).lower())
+            return
+        if resume and _QUICK_PAY_RE.match(resume):
+            await self.store.set_pending_link(user.telegram_id, None)
+            await self.show(cid, mid, tr("✅ قوانین پذیرفته شد."))
+            await self.open_quick_pay(user, cid, resume)
+            return
         await self.show(cid, mid, T.ready_text(user), kb(*home_rows()))
 
     # ------------------------------------------------------------------ messages
@@ -441,6 +462,12 @@ class BotHandlers:
             await self.link_max_uses_save(user, cid, text, int(data["link_id"]))
         elif state == "await_api_key_label":
             await self.api_key_label_entered(user, cid, text)
+        elif state == "await_donate_slug":
+            await self.donate_slug_save(user, cid, text)
+        elif state == "await_donate_bio":
+            await self.donate_bio_save(user, cid, text)
+        elif state == "await_donate_amount":
+            await self.donate_amount_entered(user, cid, text, data)
         else:
             await self.home(user, cid, None)
 
@@ -465,13 +492,16 @@ class BotHandlers:
         if cmd == "/admin" and self.admin:
             await self.admin.open(user, cid)
             return
+        is_special_start = bool(
+            LINK_RE.match(arg) or _DONATE_START_RE.match(arg) or _QUICK_PAY_RE.match(arg)
+        )
         if cmd == "/start":
             # v1.5.2: log what Telegram actually delivered, so "the link opened only the menu" is provable from the log.
             log.info("start received", extra={"ctx": {"user": user.telegram_id, "arg_len": len(arg),
                                                       "arg_head": arg[:6], "is_link": bool(LINK_RE.match(arg)),
                                                       "language": bool(user.language),
                                                       "terms": bool(user.terms_accepted_at)}})
-            if arg and not LINK_RE.match(arg) and not TRACKING_RE.match(arg):
+            if arg and not is_special_start and not TRACKING_RE.match(arg):
                 # A start parameter that is no payment link (cut, edited, or an old format): say so instead of
                 # silently showing the main menu.
                 if arg.upper().startswith("PAY"):
@@ -483,7 +513,7 @@ class BotHandlers:
                 await self.store.set_pending_link(user.telegram_id, None)
                 await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
                 return
-            if LINK_RE.match(arg):
+            if is_special_start:
                 # v1.5.1: remember the opened link durably, so every onboarding step and a later plain /start
                 # continue to this payment instead of the main menu.
                 await self.store.set_pending_link(user.telegram_id, arg)
@@ -492,16 +522,25 @@ class BotHandlers:
                                                                "terms": bool(user.terms_accepted_at)}})
             elif not arg:
                 arg = await self.store.get_pending_link(user.telegram_id, PENDING_LINK_SECONDS) or ""
+                is_special_start = bool(
+                    LINK_RE.match(arg) or _DONATE_START_RE.match(arg) or _QUICK_PAY_RE.match(arg)
+                )
         if cmd == "/start" and not user.terms_accepted_at:
             if user.language:
                 await self.send(cid, T.WELCOME())
-            await self.gate(user, cid, resume=arg if LINK_RE.match(arg) else None)
+            await self.gate(user, cid, resume=arg if is_special_start else None)
             return
-        if not await self.gate(user, cid, resume=arg if cmd == "/start" and LINK_RE.match(arg) else None):
+        if not await self.gate(user, cid, resume=arg if cmd == "/start" and is_special_start else None):
             return
         if cmd == "/start":
             if LINK_RE.match(arg):
                 await self.open_link(user, cid, arg)
+            elif m_don := _DONATE_START_RE.match(arg):
+                await self.store.set_pending_link(user.telegram_id, None)
+                await self.open_donate_page(user, cid, m_don.group(1).lower())
+            elif _QUICK_PAY_RE.match(arg):
+                await self.store.set_pending_link(user.telegram_id, None)
+                await self.open_quick_pay(user, cid, arg)
             elif TRACKING_RE.match(arg):
                 await self.show_status(user, cid, None, arg)
             else:
@@ -634,7 +673,8 @@ class BotHandlers:
         await self.show(cid, mid, text, kb(
             [btn(tr("🔄 بهروزرسانی"), "u:me"), btn(tr("✍️ تغییر نام"), "u:name")],
             [priv_btn],
-            [btn(tr("📊 آمار فروش"), "u:stats:30"), btn(tr("🔑 کلید API فروشگاه"), "api:menu")],
+            [btn(tr("🎁 صفحهٔ دونیت من"), "u:don"), btn(tr("📊 آمار فروش"), "u:stats:30")],
+            [btn(tr("🔑 کلید API فروشگاه"), "api:menu")],
             back(),
         ))
 
@@ -1554,6 +1594,8 @@ class BotHandlers:
         tk = T.tonkeeper_tx_url(it)
         if tk:
             rows.append([btn(tr("💎 مشاهده در Tonkeeper"), url=tk)])
+        if it.status in {s.value for s in PAID}:
+            rows.append([btn(tr("🖼 تصویر رسید"), f"pay:rc:{it.tracking_code}")])
         body = T.receipt(it, for_recipient=user.telegram_id == it.recipient_user_id,
                          explorer_tx_url=T.explorer_for(it, self.s), payer=payer)
         await self.send(cid, body, kb(*rows) if rows else None)
@@ -1570,6 +1612,8 @@ class BotHandlers:
         url = T.explorer_url(it, self.s)
         if url:
             rows.append([btn(tr("🔍 مشاهدهٔ تراکنش در اکسپلورر"), url=url)])
+        if it.status in {s.value for s in PAID}:
+            rows.append([btn(tr("🖼 تصویر رسید"), f"pay:rc:{it.tracking_code}")])
         is_open = it.status in {s.value for s in OPEN}
         is_payer = user.telegram_id == it.payer_user_id
         # When the order is still open for the payer, keep payment options & manual cancel accessible right here.
@@ -1942,6 +1986,26 @@ class BotHandlers:
             await self.live_rates(user, cid, mid, force=True)
         elif data == "u:me":
             await self.profile(user, cid, mid)
+        elif data == "u:don":
+            await self.donate_menu(user, cid, mid)
+        elif data == "u:dons":
+            await self.store.set_user_state(uid, "await_donate_slug", {}, ttl=900)
+            await self.show(
+                cid, mid,
+                tr("🎁 <b>شناسهٔ صفحهٔ دونیت خود را بفرستید</b>\n"
+                   "بین ۳ تا ۳۲ کاراکتر انگلیسی کوچک، عدد، خط تیره یا زیرخط (مثلاً <code>sara_art</code>) — یا /cancel."),
+                kb(back("u:don", tr("✖️ انصراف"))))
+        elif data == "u:donb":
+            await self.store.set_user_state(uid, "await_donate_bio", {}, ttl=900)
+            await self.show(
+                cid, mid,
+                tr("📝 <b>توضیح کوتاه صفحهٔ دونیت را بفرستید</b> (حداکثر ۲۰۰ کاراکتر) یا /cancel."),
+                kb(back("u:don", tr("✖️ انصراف"))))
+        elif data == "u:dond":
+            await self.store.set_donate_profile(uid, None, None)
+            user.donate_slug = None
+            await self.notice(cid, tr("🗑 صفحهٔ دونیت غیرفعال شد."), alert=False)
+            await self.donate_menu(user, cid, mid)
         elif data == "u:priv":
             new_val = not user.show_username
             await self.store.set_show_username(uid, new_val)
@@ -2120,6 +2184,25 @@ class BotHandlers:
             await self.cancel_payment_confirm(user, cid, mid, parts[2])
         elif parts[:2] == ["pay", "dt"]:
             await self.show_details(user, cid, parts[2])
+        elif parts[:2] == ["pay", "rc"]:
+            await self.send_receipt_card(user, cid, parts[2])
+        elif parts[:2] == ["don", "usd"] and len(parts) == 5:
+            # don:usd:<wallet_id>:<asset>:<cents>
+            await self.start_direct_payment(user, cid, int(parts[2]), parts[3], 0,
+                                            usd_price_cents=int(parts[4]), actor="donate")
+        elif parts[:2] == ["don", "cus"] and len(parts) == 4:
+            # don:cus:<wallet_id>:<asset>
+            await self.store.set_user_state(uid, "await_donate_amount",
+                                            {"wallet_id": int(parts[2]), "asset": parts[3]}, ttl=900)
+            await self.show(cid, mid, T.ask_pay_amount(parts[3]), kb(back("m:home", tr("✖️ انصراف"))))
+        elif parts[0] == "qpay" and len(parts) == 5:
+            # qpay:<qi|qd>:<wallet_id>:<asset>:<val>
+            qkind, wid_s, qasset, qval = parts[1], parts[2], parts[3], int(parts[4])
+            if qkind == "qd":
+                await self.start_direct_payment(user, cid, int(wid_s), qasset, 0,
+                                                usd_price_cents=qval, actor="inline")
+            else:
+                await self.start_direct_payment(user, cid, int(wid_s), qasset, qval, actor="inline")
         elif parts[:2] == ["pm", "list"]:
             await self.payments(user, cid, mid, page)
         elif parts[0] == "hc" and len(parts) > 1:
@@ -2216,6 +2299,348 @@ class BotHandlers:
             return
         status = (u.get("new_chat_member") or {}).get("status")
         await self.store.set_bot_blocked(int(chat["id"]), status == "kicked")
+
+    # ------------------------------------------------- Phase 2: Donate, Receipt, Inline
+    def web_donate_url(self, slug: str) -> str | None:
+        base = (self.s.webhook_public_url or "").strip().rstrip("/")
+        return f"{base}/d/{slug}" if base.startswith(("https://", "http://")) else None
+
+    def bot_donate_url(self, slug: str) -> str | None:
+        return f"https://t.me/{self.bot_username}?start=d_{slug}" if self.bot_username else None
+
+    async def send_receipt_card(self, user: User, cid: int, code: str) -> None:
+        it = await self.store.get_intent_by_tracking(code) if TRACKING_RE.match(code) else None
+        if it is None or user.telegram_id not in (it.payer_user_id, it.recipient_user_id):
+            await self.notice(cid, tr("پرداختی با این کد برای شما یافت نشد."))
+            return
+        svg = render_receipt_svg(
+            it,
+            verify_url=self.web_order_url(it.tracking_code),
+            explorer_url=T.explorer_url(it, self.s),
+        )
+        cap = tr("🖼 رسید پرداخت {p0}", p0=it.tracking_code)
+        await self.api.send_document(cid, f"receipt-{it.tracking_code}.svg", svg.encode("utf-8"), caption=cap)
+        await self.notice(cid, tr("✅ تصویر رسید ارسال شد."), alert=False)
+
+    async def donate_menu(self, user: User, cid: int, mid: int | None) -> None:
+        fresh = await self.store.get_user(user.telegram_id) or user
+        ws = [w for w in await self.store.list_wallets(fresh.telegram_id) if w.status == "verified"]
+        if not ws:
+            await self.show(
+                cid, mid,
+                tr("🎁 <b>صفحهٔ حمایت و دونیت</b>\n\nبرای فعال‌سازی صفحهٔ دونیت، ابتدا یک کیف پول تأییدشده اضافه کنید."),
+                kb([btn(tr("👛 کیف پول‌های من"), "w:list")], back("u:me", tr("‹ پروفایل من"))),
+            )
+            return
+        if fresh.donate_slug:
+            bot_u = self.bot_donate_url(fresh.donate_slug)
+            web_u = self.web_donate_url(fresh.donate_slug)
+            lines = [
+                tr("🎁 <b>صفحهٔ دونیت شما فعال است</b>"),
+                "",
+                tr("<b>شناسه:</b> <code>{p0}</code>", p0=T.e(fresh.donate_slug)),
+            ]
+            if fresh.donate_bio:
+                lines.append(tr("<b>معرفی:</b> {p0}", p0=T.e(fresh.donate_bio)))
+            if bot_u:
+                lines.append(tr("<b>لینک ربات:</b> <code>{p0}</code>", p0=T.e(bot_u)))
+            if web_u:
+                lines.append(tr("<b>صفحهٔ وب:</b> <code>{p0}</code>", p0=T.e(web_u)))
+            rows: list[list[dict[str, Any]]] = []
+            if bot_u:
+                rows.append([btn(tr("📤 اشتراک‌گذاری لینک دونیت"),
+                                 url=f"https://t.me/share/url?url={quote(bot_u, safe='')}")])
+            rows.append([btn(tr("✏️ تغییر شناسه"), "u:dons"), btn(tr("📝 ویرایش معرفی"), "u:donb")])
+            rows.append([btn(tr("🗑 غیرفعال‌سازی"), "u:dond")])
+            rows.append(back("u:me", tr("‹ پروفایل من")))
+            await self.show(cid, mid, "\n".join(lines), kb(*rows))
+        else:
+            await self.show(
+                cid, mid,
+                tr("🎁 <b>صفحهٔ حمایت و دونیت</b>\n\n"
+                   "با ساخت یک شناسهٔ اختصاصی، لینک دونیت ربات و صفحهٔ وب شیشه‌ای دریافت کنید تا کاربران بدون نیاز "
+                   "به ساخت لینک جداگانه از شما حمایت کنند."),
+                kb([btn(tr("✨ فعال‌سازی صفحهٔ دونیت"), "u:dons")], back("u:me", tr("‹ پروفایل من"))),
+            )
+
+    async def donate_slug_save(self, user: User, cid: int, text: str) -> None:
+        slug = text.strip().lower().lstrip("@")
+        if not DONATE_SLUG_RE.match(slug):
+            await self.send(
+                cid,
+                tr("❌ شناسه باید ۳ تا ۳۲ کاراکتر انگلیسی کوچک، عدد، خط تیره یا زیرخط باشد (مثلاً <code>sara_art</code>)."),
+                kb(back("u:don", tr("✖️ انصراف"))),
+            )
+            return
+        try:
+            await self.store.set_donate_profile(user.telegram_id, slug, None)
+        except DuplicateError:
+            await self.send(
+                cid,
+                tr("❌ این شناسه قبلاً ثبت شده است؛ شناسهٔ دیگری انتخاب کنید."),
+                kb(back("u:don", tr("✖️ انصراف"))),
+            )
+            return
+        await self.store.set_user_state(user.telegram_id, None)
+        await self.store.audit(user.telegram_id, "donate.slug_set", "user", str(user.telegram_id), {"slug": slug})
+        await self.donate_menu(user, cid, None)
+
+    async def donate_bio_save(self, user: User, cid: int, text: str) -> None:
+        bio = text.strip()[:200]
+        await self.store.set_donate_profile(user.telegram_id, user.donate_slug, bio)
+        await self.store.set_user_state(user.telegram_id, None)
+        await self.donate_menu(user, cid, None)
+
+    async def open_donate_page(self, user: User, cid: int, slug: str) -> None:
+        creator = await self.store.get_user_by_donate_slug(slug)
+        if creator is None or creator.status == "blocked":
+            await self.send(cid, tr("❌ صفحهٔ دونیت مورد نظر یافت نشد."), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        ws = [w for w in await self.store.list_wallets(creator.telegram_id) if w.status == "verified"]
+        ton_w = next((w for w in ws if w.chain == "ton" and w.is_default), None) or next(
+            (w for w in ws if w.chain == "ton"), None)
+        w = ton_w or (ws[0] if ws else None)
+        if w is None:
+            await self.send(cid, tr("❌ گیرنده هنوز کیف پول تأییدشده ندارد."), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        asset = "TON" if w.chain == "ton" else "TRX"
+        lines = [
+            tr("🎁 <b>حمایت از {p0}</b>", p0=T.e(creator.public_label)),
+        ]
+        if creator.donate_bio:
+            lines.append(f"<blockquote>{T.e(creator.donate_bio)}</blockquote>")
+        lines.append(tr("مبلغ حمایت خود را انتخاب کنید (۰٪ کارمزد ربات، واریز مستقیم به کیف پول گیرنده):"))
+        rows = [
+            [btn("💎 $2", f"don:usd:{w.id}:{asset}:200"), btn("💎 $5", f"don:usd:{w.id}:{asset}:500"),
+             btn("💎 $10", f"don:usd:{w.id}:{asset}:1000"), btn("💎 $25", f"don:usd:{w.id}:{asset}:2500")],
+            [btn(tr("✏️ مبلغ دلخواه ({p0})", p0=asset), f"don:cus:{w.id}:{asset}")],
+        ]
+        if w.chain == "ton" and "USDT_TON" in self.s.enabled_assets:
+            rows.append([btn(tr("💵 حمایت با USDT (TON)"), f"don:cus:{w.id}:USDT_TON")])
+        rows.append(back("m:home", tr("🏠 منوی اصلی")))
+        await self.send(cid, "\n".join(lines), kb(*rows))
+
+    async def donate_amount_entered(self, user: User, cid: int, text: str, data: dict[str, Any]) -> None:
+        asset_code = str(data.get("asset") or "TON")
+        wid = int(data.get("wallet_id") or 0)
+        try:
+            amt = parse_amount(text, get_asset(asset_code))
+        except AmountError:
+            await self.send(cid, tr("❌ مبلغ نامعتبر است. مثال: <code>2.5</code> — یا /cancel"))
+            return
+        await self.start_direct_payment(user, cid, wid, asset_code, amt, actor="donate")
+
+    async def open_quick_pay(self, user: User, cid: int, payload: str) -> None:
+        m = _QUICK_PAY_RE.match(payload)
+        if not m:
+            await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        qkind, wid_s, asset_code, val_s = m.group(1), m.group(2), m.group(3), m.group(4)
+        w = await self.store.get_wallet(int(wid_s))
+        if w is None or w.status != "verified":
+            await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        owner = await self.store.get_user(w.user_id)
+        if owner is None or owner.status == "blocked":
+            await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        val = int(val_s)
+        amt_txt = f"${val / 100:.2f} ({asset_label(asset_code)})" if qkind == "qd" else format_amount(
+            val, asset_code, symbol=True)
+        card = tr("🧾 <b>درخواست پرداخت</b>\n\n<b>گیرنده:</b> {p0}\n<b>مبلغ:</b> <code>{p1}</code>",
+                  p0=T.e(owner.public_label), p1=T.e(amt_txt))
+        await self.send(
+            cid, card,
+            kb([btn(tr("💳 ادامهٔ پرداخت {p0}", p0=amt_txt), f"qpay:{qkind}:{w.id}:{asset_code}:{val}")],
+               [btn(tr("✖️ انصراف"), "m:home")]),
+        )
+
+    async def start_direct_payment(
+        self,
+        user: User,
+        cid: int,
+        wallet_id: int,
+        asset_code: str,
+        amount_nano: int,
+        *,
+        usd_price_cents: int | None = None,
+        actor: str = "donate",
+    ) -> None:
+        if not self.intent_limiter.allow(user.telegram_id):
+            await self.notice(cid, tr("⏳ تعداد درخواست‌ها زیاد است؛ کمی بعد تلاش کنید."))
+            return
+        w = await self.store.get_wallet(wallet_id)
+        if w is None or w.status != "verified":
+            await self.notice(cid, tr("❌ کیف پول گیرنده یافت نشد."))
+            return
+        owner = await self.store.get_user(w.user_id)
+        if owner is None or owner.status == "blocked":
+            await self.notice(cid, tr("❌ گیرنده یافت نشد."))
+            return
+        try:
+            it = await self.engine.create_direct_intent(
+                owner, w, asset_code, amount_nano,
+                payer_user=user, usd_price_cents=usd_price_cents, actor=actor,
+            )
+        except PaymentError as exc:
+            await self.notice(cid, f"❌ {T.e(exc)}")
+            return
+        await self.store.set_user_state(user.telegram_id, None)
+        markup = self.checkout_markup(it)
+        if is_tron_asset(it.asset):
+            await self.send(cid, T.tron_checkout_text(it), markup)
+            return
+        if it.asset != "TON":
+            has_verified = any(x.status == "verified" for x in await self.store.list_wallets(user.telegram_id))
+            await self.send(cid, T.checkout_text(it, has_verified, await self.usd_now(it.amount_nano, it.asset)), markup)
+            return
+        try:
+            msg = await self.api.send_widget(
+                cid, checkout_html(user.language),
+                caption=T.intent_caption(it, await self.usd_now(it.amount_nano, it.asset)),
+                chat_data=self.engine.chat_data(it), reply_markup=markup,
+            )
+        except TelegramError as exc:
+            if not exc.widget_not_allowed:
+                raise
+            has_verified = any(x.status == "verified" for x in await self.store.list_wallets(user.telegram_id))
+            await self.send(cid, T.checkout_text(it, has_verified, await self.usd_now(it.amount_nano, it.asset)), markup)
+            return
+        await self.store.set_widget_message(it.id, cid, int(msg["message_id"]))
+
+    async def on_inline_query(self, q: dict[str, Any]) -> None:
+        """Telegram Inline Mode: @BotUsername 10 TON | $25 | 5 USDT | (empty = active links & donate)."""
+        qid = str(q.get("id") or "")
+        frm = q.get("from") or {}
+        if not qid or not isinstance(frm.get("id"), int):
+            return
+        user = await self._user(frm)
+        if user.status == "blocked":
+            await self.api.answer_inline_query(qid, [], cache_time=5)
+            return
+        ws = [w for w in await self.store.list_wallets(user.telegram_id) if w.status == "verified"]
+        if not ws or not user.terms_accepted_at or not self.bot_username:
+            await self.api.answer_inline_query(
+                qid, [], cache_time=5,
+                button={"text": tr("💎 ابتدا کیف پول خود را در ربات ثبت کنید"), "start_parameter": "inline"},
+            )
+            return
+        query = (q.get("query") or "").strip()
+        results: list[dict[str, Any]] = []
+
+        # 1. Quick invoice card parsed from "@bot 10 TON", "@bot $25", "@bot 5 USDT Coffee"
+        m = _INLINE_Q_RE.match(query)
+        if m:
+            usd_part, num_part, sym_part, note_part = m.group(1), m.group(2), (m.group(3) or "").upper(), (m.group(4) or "").strip()
+            is_usd = bool(usd_part) or sym_part in ("USD", "$")
+            raw_num = usd_part or num_part or ""
+            ton_w = next((w for w in ws if w.chain == "ton" and w.is_default), None) or next(
+                (w for w in ws if w.chain == "ton"), None)
+            tron_w = next((w for w in ws if w.chain == "tron" and w.is_default), None) or next(
+                (w for w in ws if w.chain == "tron"), None)
+            try:
+                if is_usd and ton_w is not None:
+                    cents = int((Decimal(raw_num) * 100).to_integral_value())
+                    if MIN_USD_CENTS <= cents <= MAX_USD_CENTS:
+                        for asset_code in ("TON", "USDT_TON"):
+                            if asset_code not in self.s.enabled_assets:
+                                continue
+                            amt_label = f"${cents / 100:.2f} ({asset_label(asset_code)})"
+                            start_param = f"qd_{ton_w.id}_{asset_code}_{cents}"
+                            pay_url = f"https://t.me/{self.bot_username}?start={start_param}"
+                            title_line = f" — {T.e(note_part)}" if note_part else ""
+                            msg_html = (
+                                f"💎 <b>{T.e(amt_label)}</b>{title_line}\n"
+                                f"{tr('گیرنده:')} <b>{T.e(user.public_label)}</b>\n"
+                                f"{tr('پرداخت مستقیم و امن روی بلاکچین (۰٪ کارمزد ربات)')}"
+                            )
+                            results.append({
+                                "type": "article",
+                                "id": f"in_usd_{asset_code}_{cents}",
+                                "title": f"💳 {amt_label}" + (f" · {note_part}" if note_part else ""),
+                                "description": tr("ارسال فاکتور فوری برای {p0}", p0=user.public_label),
+                                "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
+                                "reply_markup": kb([btn(tr("💳 پرداخت {p0}", p0=amt_label), url=pay_url)]),
+                            })
+                else:
+                    target_asset = "TON"
+                    if sym_part == "USDT":
+                        target_asset = "USDT_TON"
+                    elif sym_part == "TRX":
+                        target_asset = "TRX"
+                    w = tron_w if target_asset == "TRX" else ton_w
+                    if w is not None and target_asset in self.s.enabled_assets:
+                        units = parse_amount(raw_num, get_asset(target_asset))
+                        lo, hi = self.engine.amount_limits(target_asset)
+                        if lo <= units <= hi:
+                            amt_label = format_amount(units, target_asset, symbol=True)
+                            start_param = f"qi_{w.id}_{target_asset}_{units}"
+                            pay_url = f"https://t.me/{self.bot_username}?start={start_param}"
+                            title_line = f" — {T.e(note_part)}" if note_part else ""
+                            msg_html = (
+                                f"💎 <b>{T.e(amt_label)}</b>{title_line}\n"
+                                f"{tr('گیرنده:')} <b>{T.e(user.public_label)}</b>\n"
+                                f"{tr('پرداخت مستقیم و امن روی بلاکچین (۰٪ کارمزد ربات)')}"
+                            )
+                            results.append({
+                                "type": "article",
+                                "id": f"in_c_{target_asset}_{units}",
+                                "title": f"💳 {amt_label}" + (f" · {note_part}" if note_part else ""),
+                                "description": tr("ارسال فاکتور فوری برای {p0}", p0=user.public_label),
+                                "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
+                                "reply_markup": kb([btn(tr("💳 پرداخت {p0}", p0=amt_label), url=pay_url)]),
+                            })
+            except Exception:  # noqa: BLE001
+                pass
+
+        # 2. User's active payment links (filtered by query if non-empty)
+        links = [x for x in await self.store.list_links(user.telegram_id) if x.status == "active"]
+        q_low = query.lower()
+        for lk in links:
+            if len(results) >= 8:
+                break
+            amt_txt = (
+                f"${lk.usd_price_cents / 100:.2f} ({asset_label(lk.asset)})"
+                if lk.usd_price_cents is not None
+                else (format_amount(lk.fixed_amount_nano, lk.asset, symbol=True)
+                      if lk.fixed_amount_nano is not None else tr("مبلغ دلخواه ({p0})", p0=asset_label(lk.asset)))
+            )
+            title = lk.title or amt_txt
+            if q_low and q_low not in title.lower() and q_low not in lk.code.lower() and q_low not in lk.asset.lower():
+                continue
+            pay_url = f"https://t.me/{self.bot_username}?start={lk.code}"
+            msg_html = (
+                f"💎 <b>{T.e(title)}</b>\n"
+                f"<b>{tr('مبلغ:')}</b> <code>{T.e(amt_txt)}</code>\n"
+                f"<b>{tr('گیرنده:')}</b> {T.e(user.public_label)}"
+            )
+            results.append({
+                "type": "article",
+                "id": f"lk_{lk.id}",
+                "title": f"🔗 {title}",
+                "description": amt_txt,
+                "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
+                "reply_markup": kb([btn(tr("💳 پرداخت"), url=pay_url)]),
+            })
+
+        # 3. User's Donate page card (if configured)
+        if user.donate_slug and len(results) < 10:
+            don_url = f"https://t.me/{self.bot_username}?start=d_{user.donate_slug}"
+            bio_line = f"\n<blockquote>{T.e(user.donate_bio)}</blockquote>" if user.donate_bio else ""
+            msg_html = (
+                f"🎁 <b>{tr('حمایت از {p0}', p0=T.e(user.public_label))}</b>{bio_line}\n"
+                f"{tr('پرداخت مستقیم و بدون واسطه روی بلاکچین')}"
+            )
+            results.append({
+                "type": "article",
+                "id": f"don_{user.donate_slug}",
+                "title": tr("🎁 صفحهٔ دونیت من ({p0})", p0=user.donate_slug),
+                "description": user.donate_bio or tr("دریافت حمایت مستقیم با TON / USDT"),
+                "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
+                "reply_markup": kb([btn(tr("🎁 حمایت / دونیت"), url=don_url)]),
+            })
+
+        await self.api.answer_inline_query(qid, results, cache_time=10, is_personal=True)
 
 
 def status_text(status: str) -> str:

@@ -14,7 +14,7 @@ from ..ton.models import ChainTx
 from .base import DuplicateError, Store
 from .common import audience, plan_apply
 from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
-                     PaymentLink, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
+                     PaymentLink, PromoCode, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
                      WebhookDelivery)
 
 
@@ -52,6 +52,7 @@ class MemoryStore(Store):
         self.api_keys: dict[int, MerchantApiKey] = {}
         self.webhooks: dict[int, WebhookDelivery] = {}
         self.vip_memberships: dict[int, VipMembership] = {}
+        self.promo_codes: dict[int, PromoCode] = {}
 
     # ---- updates
     async def begin_update(self, update_id: int, kind: str, user_id: int | None) -> int:
@@ -1079,3 +1080,73 @@ class MemoryStore(Store):
                 w.next_at = next_at
             if status == "sent":
                 w.sent_at = self.clock()
+
+    # ---- v2.2.0: public donate pages and merchant promo codes ------------------
+    async def set_donate_profile(self, telegram_id: int, slug: str | None, bio: str | None) -> User:
+        async with self.lock:
+            u = self.users[telegram_id]
+            norm_slug = slug.strip().lower() if slug else None
+            if norm_slug:
+                for other in self.users.values():
+                    if other.telegram_id != telegram_id and other.donate_slug and other.donate_slug.lower() == norm_slug:
+                        raise DuplicateError("donate_slug")
+            u.donate_slug = norm_slug
+            u.donate_bio = (bio or "").strip()[:200] or None if bio is not None else u.donate_bio
+            u.updated_at = self.clock()
+            return _c(u)
+
+    async def get_user_by_donate_slug(self, slug: str) -> User | None:
+        norm = (slug or "").strip().lower()
+        if not norm:
+            return None
+        for u in self.users.values():
+            if u.donate_slug and u.donate_slug.lower() == norm:
+                return _c(u)
+        return None
+
+    async def create_promo_code(self, owner_user_id: int, code: str, discount_percent: int,
+                                *, max_uses: int | None = None, expires_at: float | None = None) -> PromoCode:
+        async with self.lock:
+            norm = code.strip().upper()
+            if any(p.owner_user_id == owner_user_id and p.code == norm for p in self.promo_codes.values()):
+                raise DuplicateError("promo_code")
+            p = PromoCode(next(self.ids), owner_user_id, norm, int(discount_percent),
+                          max_uses=max_uses, used_count=0, expires_at=expires_at,
+                          status="active", created_at=self.clock())
+            self.promo_codes[p.id] = p
+            return _c(p)
+
+    async def list_promo_codes(self, owner_user_id: int) -> list[PromoCode]:
+        return [_c(p) for p in sorted(self.promo_codes.values(), key=lambda x: -x.id)
+                if p.owner_user_id == owner_user_id and p.status == "active"]
+
+    async def get_promo_code(self, owner_user_id: int, code: str) -> PromoCode | None:
+        norm = (code or "").strip().upper()
+        for p in self.promo_codes.values():
+            if p.owner_user_id == owner_user_id and p.code == norm:
+                return _c(p)
+        return None
+
+    async def consume_promo_code(self, owner_user_id: int, code: str, now: float) -> PromoCode | None:
+        async with self.lock:
+            norm = (code or "").strip().upper()
+            for p in self.promo_codes.values():
+                if p.owner_user_id == owner_user_id and p.code == norm:
+                    if p.status != "active":
+                        return None
+                    if p.expires_at is not None and now >= p.expires_at:
+                        return None
+                    if p.max_uses is not None and p.used_count >= p.max_uses:
+                        return None
+                    p.used_count += 1
+                    return _c(p)
+            return None
+
+    async def delete_promo_code(self, owner_user_id: int, promo_id: int) -> bool:
+        async with self.lock:
+            p = self.promo_codes.get(promo_id)
+            if p is None or p.owner_user_id != owner_user_id or p.status != "active":
+                return False
+            p.status = "disabled"
+            return True
+

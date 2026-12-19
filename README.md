@@ -43,16 +43,19 @@ The bot then checks the **finalized transaction on the blockchain** before telli
 
 | | |
 |---|---|
-| 💳 **Payment links** | Fixed or open amount, priced in the asset or in USD, with optional limited seats (`max_uses`) and HTTPS `return_url`. |
-| 💎 **Telegram Dashboard & Web Checkout** | Full glassmorphism Telegram WebApp dashboard (`/app`, wired to Telegram's Menu button via HMAC-verified `initData`) plus browser/in-app checkout (`/p/<code>`, `/o/<tracking>`) with live countdown, QR codes, and one-line website embed (`/checkout.js`). |
-| 🔌 **Merchant API & Webhooks** | Generate Bearer API keys (`/api/v1/*`) and configure SSRF-safe, HMAC-SHA256 signed webhooks inside Telegram ([Merchant API guide](docs/MERCHANT_API.md)). |
-| 🎟 **VIP Channel Paywall & Subscriptions** | Attach a private Telegram channel or group (lifetime or timed 30/90-day plans); auto-sends one-time invite links, 3-day renewal reminders, and auto-removes expired members. |
-| 🪪 **Proven identity** | Wallet ownership verified with `signData` or a unique micro-payment; payments linked to a Telegram ID only with on-chain evidence. |
+| 💳 **Payment links & Promo codes** | Fixed or open amount, priced in crypto or USD, with atomic merchant discount/promo codes (`max_uses`, expiry), limited seats, and HTTPS `return_url`. |
+| 💎 **Telegram Mini App (`TonGram`)** | Liquid-glass Telegram WebApp (`/app`, wired to Telegram's Menu button via HMAC-verified `initData`) with live wallet portfolio balances, interactive 7/30-day revenue charts, live market prices, **POS Keypad Mode**, **Non-Custodial Send & Swap** (STON.fi / DeDust / Tonkeeper / MyTonWallet), and a collapsible **Advanced** developer section. |
+| ⚡ **Telegram Inline Mode** | Type `@YourBot 10 TON`, `@YourBot $25`, or `@YourBot 5 USDT` in any Telegram chat to send an instant payment card without leaving the conversation. |
+| 🎁 **Public Donate / Support Pages** | Creator-friendly glassy donate pages (`/d/<slug>` & `/start d_<slug>`) with preset amounts, custom crypto/USD amounts, bio, and 0% bot fee. |
+| 🖼 **Verified Receipt Cards (SVG / PNG)** | Branded, privacy-safe on-chain receipt cards (`/api/o/<tracking>/receipt.svg`) with embedded verification QR and 1-tap 2× PNG download in Mini App, Web Checkout, and Bot. |
+| 🔌 **Merchant API & Webhooks** | Generate AES-256-GCM encrypted Bearer API keys (`/api/v1/*`, revealable by owner) and SSRF-safe, HMAC-SHA256 signed webhooks ([Merchant API guide](docs/MERCHANT_API.md)), plus one-line website checkout (`/checkout.js`). |
+| 🎟 **VIP Channel Paywall & Subscriptions** | Connect a private Telegram channel/group simply by forwarding a message from it; supports lifetime or timed 30/90-day plans with automatic invites, reminders, and expiry removal. |
+| 🪪 **Privacy-First Proven Identity** | Wallet ownership verified via `signData` or micro-payment; counterparties see only your chosen alias by default (opt-in `@username` toggle, never numeric Telegram IDs). |
 | ⛓️ **On-chain verification** | Finality, destination, asset, execution status, duplicates and bounces are checked; failover between Toncenter & TonAPI, plus automatic TronGrid system fallback. |
 | 📥 **Direct transfers** | Money sent to a user's address without a payment link is reported clearly, naming the sender when they are a bot user with a verified wallet. |
-| 🧾 **Receipts, analytics & history** | Crisp receipts with «Details» view, USD value at payment time, 7/30-day sales analytics, searchable history, Excel reports and daily summaries. |
+| 🧾 **Analytics, reports & cleanup** | USD value locked at confirmation time, searchable history, 1-tap history cleanup presets, Excel reports, and daily summaries. |
 | 🛠️ **Admin panel in Telegram** | Users, payments, providers and API keys (encrypted), support tickets, system events, broadcasts — in the admin's language. |
-| 🔒 **Hardened by default** | Secrets encrypted with AES-256-GCM, append-only audit log, read-only non-root containers, encrypted backups, internal `/healthz` and Prometheus `/metrics`. |
+| 🔒 **Hardened by default** | Secrets encrypted with AES-256-GCM, gzip HTTP compression, append-only audit log, read-only non-root containers, encrypted backups, internal `/healthz` and Prometheus `/metrics`. |
 | 🔁 **Reliable worker** | PostgreSQL job queue with leases, retries with backoff, scan cursors and reconciliation, so a restart never loses a payment. |
 
 ## 🚀 Quick install (VPS)
@@ -95,11 +98,11 @@ Open your bot in Telegram and send `/start`.
 > Copy `MASTER_KEY` and `BACKUP_PASSPHRASE` from `.env` into a password manager **outside the server** right away.
 > Without them, stored API keys and backups cannot be decrypted.
 
-**Webhook, Dashboard & Web Checkout with HTTPS (optional):** point a domain's DNS `A` record at the server and open ports `80` and `443`.
-Enter the domain at the prompt. Caddy then obtains a Let's Encrypt certificate automatically and exposes only `/telegram/webhook`, the Telegram Dashboard (`/app`, `/app/*`, `/api/app/*`), Web Checkout (`/p/*`, `/o/*`, `/checkout.js`), and Merchant API (`/api/v1/*`).
+**Webhook, Mini App & Web Checkout with HTTPS (optional):** point a domain's DNS `A` record at the server and open ports `80` and `443`.
+Enter the domain at the prompt. Caddy then obtains a Let's Encrypt certificate automatically and exposes only `/telegram/webhook`, the Telegram Mini App (`/app`, `/app/*`, `/api/app/*`, `/tonconnect-manifest.json`, `/icon.svg`), Web Checkout & Donate (`/p/*`, `/o/*`, `/d/*`, `/api/o/*`, `/checkout.js`), and Merchant API (`/api/v1/*`).
 
 **Other servers:** anything that runs Docker Engine with Compose v2 works the same way: cloud VMs, a home server, or Docker Desktop for local testing.
-Behind your own reverse proxy (e.g. Nginx), proxy `/telegram/webhook`, `/app`, `/app/*`, `/api/app/*`, `/p/*`, `/o/*`, `/checkout.js`, and `/api/v1/*` to `127.0.0.1:8080` and leave Caddy off.
+Behind your own reverse proxy (e.g. Nginx), proxy `/telegram/webhook`, `/app`, `/app/*`, `/api/app/*`, `/p/*`, `/o/*`, `/d/*`, `/api/o/*`, `/checkout.js`, `/tonconnect-manifest.json`, `/icon.svg`, and `/api/v1/*` to `127.0.0.1:8080` and leave Caddy off.
 See [docs/INSTALL_VPS.md](docs/INSTALL_VPS.md) for details.
 
 ## ⚙️ Configuration

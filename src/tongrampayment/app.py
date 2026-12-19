@@ -32,7 +32,7 @@ from .services.webhooks import WebhookDispatcher
 from .worker import Worker
 
 log = logging.getLogger(__name__)
-ALLOWED_UPDATES = ["message", "callback_query", "widget_query", "shared_widget_query", "my_chat_member"]
+ALLOWED_UPDATES = ["message", "callback_query", "inline_query", "widget_query", "shared_widget_query", "my_chat_member"]
 COMMANDS = [("start", N_("منوی اصلی")), ("wallets", N_("کیف پول‌های من")), ("links", N_("لینک‌های پرداخت")),
             ("payments", N_("تاریخچهٔ پرداخت‌ها")), ("rates", N_("نرخ لحظه‌ای ارزها")),
             ("lang", N_("تغییر زبان")), ("help", N_("راهنمای کامل")),

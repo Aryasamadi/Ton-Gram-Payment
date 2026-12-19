@@ -78,6 +78,17 @@ class FakeApi:
         if text:
             self.alerts.append((text, alert))
 
+    async def answer_inline_query(self, inline_query_id, results, *, cache_time=10, is_personal=True, button=None):
+        if not hasattr(self, "inline_answers"):
+            self.inline_answers = []
+        self.inline_answers.append({
+            "inline_query_id": inline_query_id,
+            "results": results,
+            "cache_time": cache_time,
+            "is_personal": is_personal,
+            "button": button,
+        })
+
     async def delete_message(self, chat_id, message_id):
         self.deleted.append((chat_id, message_id))
 

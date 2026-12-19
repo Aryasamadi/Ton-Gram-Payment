@@ -21,7 +21,7 @@ from ..assets import USDT_TON, USDT_TON_MASTER, get_asset, is_tron_asset
 from ..config import Settings
 from ..i18n import tr
 from ..store.base import DuplicateError, Store
-from ..store.models import Cursor, Intent, Job, PaymentLink, User
+from ..store.models import Cursor, Intent, Job, PaymentLink, User, Wallet
 from ..ton.address import AddressError, parse_address, same_address
 from ..ton.comment import build_comment_payload, normalize_comment
 from ..ton.models import ChainTx, configure_finality
@@ -158,29 +158,51 @@ class PaymentEngine:
         raise PaymentError(tr("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید."))
 
     async def create_guest_intent(self, link: PaymentLink, amount_nano: int,
-                                  *, payer_label: str | None = None) -> Intent:
+                                  *, payer_label: str | None = None, promo_code: str | None = None) -> Intent:
         """v2.1.0: create an on-chain-tracked payment intent for a Web Checkout or Merchant API payer
         (no Telegram account required). TRC-20 USDT has no memo and still requires a Telegram-verified wallet."""
         if link.status != "active":
             raise PaymentError(tr("این لینک پرداخت غیرفعال است."))
         if link.max_uses is not None and await self.store.count_link_paid(link.id) >= link.max_uses:
             raise PaymentError(tr("ظرفیت این لینک پرداخت تکمیل شده است."))
-        if link.usd_price_cents is not None:
+        usd_cents = link.usd_price_cents
+        if usd_cents is not None:
             amount_nano, _ = await self.usd_link_amount(link)
         elif link.fixed_amount_nano is not None:
             if amount_nano not in (0, link.fixed_amount_nano):
                 raise PaymentError(tr("مبلغ این لینک ثابت است."))
             amount_nano = link.fixed_amount_nano
         asset = get_asset(link.asset)
-        lo, hi = self.amount_limits(asset.code)
-        if not lo <= amount_nano <= hi:
-            raise PaymentError(tr("مبلغ خارج از محدودهٔ مجاز است."))
         if asset.code not in self.s.enabled_assets:
             raise PaymentError(tr("این ارز در حال حاضر فعال نیست."))
         if asset.code == "USDT_TRON":
             raise PaymentError(tr("پرداخت USDT روی ترون فقط از طریق ربات تلگرام (با کیف پول تأییدشده) ممکن است."))
-        owner = await self.store.get_user(link.owner_user_id)
         now = self.clock()
+        applied_promo: str | None = None
+        norm_promo = (promo_code or "").strip().upper()
+        if norm_promo:
+            promo = await self.store.get_promo_code(link.owner_user_id, norm_promo)
+            if promo is None or promo.status != "active":
+                raise PaymentError(tr("کد تخفیف نامعتبر یا غیرفعال است."))
+            if promo.expires_at is not None and now >= promo.expires_at:
+                raise PaymentError(tr("مهلت این کد تخفیف به پایان رسیده است."))
+            if promo.max_uses is not None and promo.used_count >= promo.max_uses:
+                raise PaymentError(tr("ظرفیت استفاده از این کد تخفیف تکمیل شده است."))
+            discounted = (amount_nano * (100 - promo.discount_percent)) // 100
+            lo, hi = self.amount_limits(asset.code)
+            if not lo <= discounted <= hi:
+                raise PaymentError(tr("مبلغ پس از اعمال تخفیف خارج از محدودهٔ مجاز است."))
+            consumed = await self.store.consume_promo_code(link.owner_user_id, norm_promo, now)
+            if consumed is None:
+                raise PaymentError(tr("ظرفیت استفاده از این کد تخفیف تکمیل شده است."))
+            amount_nano = discounted
+            applied_promo = consumed.code
+            if usd_cents is not None:
+                usd_cents = max(1, (usd_cents * (100 - consumed.discount_percent)) // 100)
+        lo, hi = self.amount_limits(asset.code)
+        if not lo <= amount_nano <= hi:
+            raise PaymentError(tr("مبلغ خارج از محدودهٔ مجاز است."))
+        owner = await self.store.get_user(link.owner_user_id)
         label_clean = (payer_label or "").strip()[:64] or None
         for _ in range(5):
             code = new_tracking_code()
@@ -193,9 +215,72 @@ class PaymentEngine:
                 payer_username_snapshot=None,
                 recipient_name_snapshot=(owner.public_label if owner else None),
                 expires_at=now + self.s.intent_ttl_seconds, asset=asset.code,
-                usd_price_cents=link.usd_price_cents)
+                usd_price_cents=usd_cents, promo_code=applied_promo)
             try:
                 return await self.store.create_intent(intent, actor="web")
+            except DuplicateError:
+                continue
+        raise PaymentError(tr("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید."))
+
+    async def create_direct_intent(self, owner: User, wallet: Wallet, asset_code: str, amount_nano: int,
+                                   *, payer_user: User | None = None, payer_label: str | None = None,
+                                   usd_price_cents: int | None = None, actor: str = "pos") -> Intent:
+        """v2.2.0: create an on-chain-tracked direct intent (POS Keypad or Public Donate) without a PaymentLink."""
+        if wallet.user_id != owner.telegram_id or wallet.status != "verified":
+            raise PaymentError(tr("کیف پول تأییدشده برای دریافت این ارز یافت نشد."))
+        asset = get_asset(asset_code)
+        if asset.code not in self.s.enabled_assets:
+            raise PaymentError(tr("این ارز در حال حاضر فعال نیست."))
+        expected_chain = "tron" if asset.network == "tron" else "ton"
+        if wallet.chain != expected_chain:
+            raise PaymentError(tr("کیف پول انتخاب‌شده با شبکهٔ این ارز همخوانی ندارد."))
+        if usd_price_cents is not None:
+            if usd_price_cents <= 0:
+                raise PaymentError(tr("مبلغ دلاری باید مثبت باشد."))
+            rate = await self.prices.usd_rate(asset.code) if self.prices is not None else None
+            if rate is None:
+                raise PaymentError(tr("قیمت لحظهای دلار در دسترس نیست؛ چند دقیقه بعد دوباره تلاش کنید."))
+            amount_nano = units_for_usd(usd_price_cents, asset.code, rate)
+        lo, hi = self.amount_limits(asset.code)
+        if not lo <= amount_nano <= hi:
+            raise PaymentError(tr("مبلغ خارج از محدودهٔ مجاز است."))
+        payer_uid: int | None = None
+        payer_name: str | None = (payer_label or "").strip()[:64] or None
+        payer_uname: str | None = None
+        if payer_user is not None:
+            if payer_user.status == "blocked":
+                raise PaymentError(tr("حساب شما مسدود است."))
+            if payer_user.telegram_id == owner.telegram_id:
+                raise PaymentError(tr("پرداخت به صفحهٔ خودتان مجاز نیست."))
+            if asset.code == "USDT_TRON":
+                mine = [w for w in await self.store.list_wallets(payer_user.telegram_id)
+                        if w.status == "verified" and w.chain == "tron"]
+                if not mine:
+                    raise PaymentError(tr("برای پرداخت USDT روی ترون، اول کیف پول ترون خود را در ربات تأیید کنید؛ این انتقال "
+                                          "متن پیام ندارد و فقط از کیف پول تأییدشدهٔ شما به نام شما ثبت میشود."))
+            if await self.store.count_open_intents(payer_user.telegram_id) >= self.s.max_open_intents_per_user:
+                raise PaymentError(tr("تعداد پرداخت‌های باز شما زیاد است؛ ابتدا آن‌ها را تکمیل کنید یا منتظر انقضا بمانید."))
+            payer_uid = payer_user.telegram_id
+            payer_name = payer_name or payer_user.public_label
+            payer_uname = payer_user.username if payer_user.show_username else None
+        else:
+            if asset.code == "USDT_TRON":
+                raise PaymentError(tr("پرداخت USDT روی ترون فقط از طریق ربات تلگرام (با کیف پول تأییدشده) ممکن است."))
+            payer_name = payer_name or ("POS Customer" if actor == "pos" else "Supporter")
+        now = self.clock()
+        for _ in range(5):
+            code = new_tracking_code()
+            intent = Intent(
+                id=str(uuid.uuid4()), tracking_code=code, comment=code, recipient_user_id=owner.telegram_id,
+                recipient_address_raw=wallet.address_raw, amount_nano=amount_nano,
+                status=S.CREATED.value, link_id=None, payer_user_id=payer_uid,
+                network="tron" if asset.network == "tron" else self.s.network_id,
+                payer_name_snapshot=payer_name, payer_username_snapshot=payer_uname,
+                recipient_name_snapshot=owner.public_label,
+                expires_at=now + self.s.intent_ttl_seconds, asset=asset.code,
+                usd_price_cents=usd_price_cents)
+            try:
+                return await self.store.create_intent(intent, actor=actor)
             except DuplicateError:
                 continue
         raise PaymentError(tr("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید."))

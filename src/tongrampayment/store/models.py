@@ -22,6 +22,8 @@ class User:
     language: str | None = None  # fa | en | ru | ar; None until the user picks one
     name_changed_at: float | None = None  # last name change (a name may change once every 3 days)
     show_username: bool = False  # privacy-first: counterparties see only display_name unless opted in
+    donate_slug: str | None = None  # v2.2.0: public donate page slug (/d/{slug})
+    donate_bio: str | None = None  # v2.2.0: short creator bio shown on donate page
 
     @property
     def tg_name(self) -> str:
@@ -146,6 +148,7 @@ class Intent:
     version: int = 0
     usd_rate: str | None = None  # v1.7.0: USD per whole unit at confirmation time (Decimal as text)
     usd_price_cents: int | None = None  # v1.7.0: the USD price of a USD-priced link
+    promo_code: str | None = None  # v2.2.0: applied merchant promo/discount code
 
 
 @dataclass
@@ -300,5 +303,20 @@ class WebhookDelivery:
     last_error: str | None = None
     created_at: float = 0.0
     sent_at: float | None = None
+
+
+@dataclass
+class PromoCode:
+    """Merchant discount/promo code for Web Checkout and Payment Links (v2.2.0)."""
+    id: int
+    owner_user_id: int
+    code: str
+    discount_percent: int  # 1..95
+    max_uses: int | None = None
+    used_count: int = 0
+    expires_at: float | None = None
+    status: str = "active"  # active | disabled
+    created_at: float = 0.0
+
 
 
