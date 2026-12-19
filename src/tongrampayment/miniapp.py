@@ -994,21 +994,22 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 }}
 .dock-pill{{
   position:absolute;top:6px;bottom:6px;width:calc(25% - 3px);border-radius:20px;
-  background:linear-gradient(135deg,rgba(0,176,255,.28),rgba(0,124,232,.16));
-  border:1px solid rgba(0,152,234,.38);
-  box-shadow:0 6px 18px rgba(0,136,232,.18),inset 0 1.5px 0 rgba(255,255,255,.78);
-  transition:transform .42s cubic-bezier(.34,1.56,.64,1),border-radius .34s ease;pointer-events:none;z-index:0;
+  transition:transform .44s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:0;
   will-change:transform;
 }}
 .dock-pill-in{{
-  display:block;width:100%;height:100%;border-radius:inherit;
-  background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.55),transparent 62%);
+  display:block;width:100%;height:100%;border-radius:20px;
+  background:linear-gradient(135deg,rgba(0,176,255,.26),rgba(0,124,232,.16));
+  border:1px solid rgba(0,152,234,.36);
+  box-shadow:0 6px 16px rgba(0,136,232,.16),inset 0 1.5px 0 rgba(255,255,255,.72);
+  transform-origin:center center;will-change:transform;
 }}
-.dock-pill.morph .dock-pill-in{{animation:pillSquish .44s cubic-bezier(.34,1.56,.64,1)}}
+.dock-pill.morph .dock-pill-in{{animation:pillSquish .48s cubic-bezier(.34,1.56,.64,1)}}
 @keyframes pillSquish{{
   0%{{transform:scale(1,1)}}
-  32%{{transform:scale(1.26,.76)}}
-  66%{{transform:scale(.92,1.08)}}
+  28%{{transform:scale(1.42,.68)}}
+  58%{{transform:scale(.86,1.14)}}
+  80%{{transform:scale(1.05,.96)}}
   100%{{transform:scale(1,1)}}
 }}
 .dock button{{
@@ -1022,18 +1023,18 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .dock button svg{{width:20px;height:20px;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}}
 .dock button span{{display:inline-block;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}}
 .dock button.on svg{{transform:translateY(-2px) scale(1.1)}}
-.dock button.pop svg{{animation:tabIconHop .46s cubic-bezier(.34,1.56,.64,1)}}
-.dock button.pop span{{animation:tabTxtWiggle .44s cubic-bezier(.34,1.56,.64,1)}}
+.dock button.pop svg{{animation:tabIconHop .48s cubic-bezier(.34,1.56,.64,1)}}
+.dock button.pop span{{animation:tabTxtWiggle .46s cubic-bezier(.34,1.56,.64,1)}}
 @keyframes tabIconHop{{
   0%{{transform:translateY(0) scale(.86) rotate(0deg)}}
-  38%{{transform:translateY(-5px) scale(1.22) rotate(-7deg)}}
-  72%{{transform:translateY(-1px) scale(1.04) rotate(4deg)}}
+  36%{{transform:translateY(-5px) scale(1.24) rotate(-8deg)}}
+  70%{{transform:translateY(-1px) scale(1.04) rotate(5deg)}}
   100%{{transform:translateY(-2px) scale(1.1) rotate(0deg)}}
 }}
 @keyframes tabTxtWiggle{{
   0%{{transform:translateY(0) scale(.92)}}
-  40%{{transform:translateY(-2px) scale(1.10)}}
-  75%{{transform:translateY(1px) scale(.97)}}
+  38%{{transform:translateY(-2px) scale(1.12)}}
+  72%{{transform:translateY(1px) scale(.96)}}
   100%{{transform:translateY(0) scale(1)}}
 }}
 .time-btn{{
@@ -1075,6 +1076,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   transform-origin:center center;
   animation:bubbleIn .36s cubic-bezier(.34,1.56,.64,1) forwards;
 }}
+.bubble-box.compact{{width:min(278px,84vw);border-radius:24px;padding:15px 15px 13px;text-align:center}}
+.bubble-box.compact h3{{justify-content:center;font-size:.88rem;margin:0 0 10px}}
 .bubble-bg.closing .bubble-box{{animation:bubbleOut .2s cubic-bezier(.4,0,1,1) forwards}}
 @keyframes bubbleIn{{
   0%{{opacity:0;transform:scale(.62) translateY(12px)}}
@@ -1353,10 +1356,11 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   if(tg&&tg.BackButton){{tg.BackButton.onClick(handleBack);}}
 
   var _bubbleTm=null;
-  function openBubbleModal(h){{
+  function openBubbleModal(h,compact){{
     clearTimeout(_bubbleTm);
     var bg=document.getElementById("bubble-bg"),box=document.getElementById("bubble-box");
     bg.classList.remove("closing");
+    box.classList.toggle("compact",!!compact);
     box.innerHTML=h;
     S.bubbleOpen=true;
     bg.classList.add("open");
@@ -2042,7 +2046,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   }}
 
   function confirmSheet(msg,onOk){{
-    openBubbleModal('<h3>'+esc(msg)+'</h3><div style="display:flex;gap:9px;margin-top:14px"><button class="btn-main" style="background:linear-gradient(135deg,#f43f5e,#e11d48)" id="c-yes" type="button">'+esc(t("yes"))+'</button><button class="btn-sec" id="c-no" type="button">'+esc(t("cancel"))+'</button></div>');
+    openBubbleModal('<h3>'+esc(msg)+'</h3><div style="display:flex;gap:8px;margin-top:11px"><button class="btn-main" style="background:linear-gradient(135deg,#f43f5e,#e11d48);padding:9px 10px;font-size:.82rem;border-radius:13px" id="c-yes" type="button">'+esc(t("yes"))+'</button><button class="btn-sec" style="padding:9px 10px;font-size:.82rem;border-radius:13px" id="c-no" type="button">'+esc(t("cancel"))+'</button></div>',true);
     document.getElementById("c-yes").onclick=function(){{closeBubbleModal(onOk);}};
     document.getElementById("c-no").onclick=function(){{closeBubbleModal();}};
   }}
