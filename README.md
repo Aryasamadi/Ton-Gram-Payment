@@ -1,7 +1,4 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" alt="Ton Gram Payment Logo" width="96" height="96">
-</p>
-<p align="center">
   <img src="docs/assets/banner.svg" alt="Ton Gram Payment — identity-verified crypto payments inside Telegram" width="100%">
 </p>
 

@@ -246,8 +246,8 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "view_tonviewer": "Verify on Tonviewer",
             "d1": "24H", "d90": "90D", "rng_title": "Timeframe", "rng_custom": "Custom (days)",
             "rng_days_ph": "e.g. 14", "rng_apply": "Apply", "rev_n": "Last {n} days",
-            "priv_toast_alias": "🔒 Privacy on: receipts show only your alias; your Telegram @username stays hidden.",
-            "priv_toast_user": "🔓 Username visible: receipts show both your alias and Telegram @username.",
+            "priv_toast_alias": "🔒 Alias only (username hidden)",
+            "priv_toast_user": "🔓 Alias & @username visible",
             "chart_hi": "High", "chart_lo": "Low", "chart_chg": "Change",
             "chart_loading": "Loading chart…", "chart_err": "Chart temporarily unavailable",
             "tap_chart": "Tap any coin for live chart",
@@ -357,8 +357,8 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "view_tonviewer": "Проверить в Tonviewer",
             "d1": "24Ч", "d90": "90Д", "rng_title": "Период", "rng_custom": "Свой период (дней)",
             "rng_days_ph": "напр. 14", "rng_apply": "Применить", "rev_n": "За {n} дн.",
-            "priv_toast_alias": "🔒 Приватность вкл: в чеках виден только псевдоним, ваш @username скрыт.",
-            "priv_toast_user": "🔓 Username виден: в чеках отображаются и псевдоним, и ваш @username.",
+            "priv_toast_alias": "🔒 Только псевдоним (логин скрыт)",
+            "priv_toast_user": "🔓 Псевдоним и @username видны",
             "chart_hi": "Макс", "chart_lo": "Мин", "chart_chg": "Изм.",
             "chart_loading": "Загрузка графика…", "chart_err": "График временно недоступен",
             "tap_chart": "Нажмите на монету для графика",
@@ -468,8 +468,8 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "view_tonviewer": "التحقق عبر Tonviewer",
             "d1": "٢٤س", "d90": "٩٠ يوماً", "rng_title": "الفترة الزمنية", "rng_custom": "فترة مخصّصة (أيام)",
             "rng_days_ph": "مثلاً 14", "rng_apply": "تطبيق", "rev_n": "أداء {n} يوماً",
-            "priv_toast_alias": "🔒 الخصوصية مفعّلة: يظهر اسمك المستعار فقط في الإيصالات ويبقى @username مخفياً.",
-            "priv_toast_user": "🔓 إظهار المعرّف مفعّل: يظهر اسمك المستعار و @username معاً في الإيصالات.",
+            "priv_toast_alias": "🔒 الاسم المستعار فقط (المعرّف مخفي)",
+            "priv_toast_user": "🔓 الاسم المستعار و @username ظاهران",
             "chart_hi": "الأعلى", "chart_lo": "الأدنى", "chart_chg": "التغير",
             "chart_loading": "جارٍ تحميل المخطط…", "chart_err": "المخطط غير متوفر حالياً",
             "tap_chart": "اضغط على أي عملة لعرض المخطط",
@@ -579,8 +579,8 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "view_tonviewer": "مشاهده در Tonviewer",
             "d1": "۲۴ س", "d90": "۹۰ روز", "rng_title": "بازهٔ زمانی", "rng_custom": "مقدار دلخواه (تعداد روز)",
             "rng_days_ph": "مثلاً 14", "rng_apply": "اعمال", "rev_n": "عملکرد {n} روزه",
-            "priv_toast_alias": "🔒 حالت محرمانه: در رسیدها فقط نام مستعار شما دیده می‌شود و یوزرنیم تلگرامتان مخفی است.",
-            "priv_toast_user": "🔓 نمایش یوزرنیم: در رسیدها علاوه بر نام مستعار، یوزرنیم تلگرام شما هم نمایش داده می‌شود.",
+            "priv_toast_alias": "🔒 فقط نام مستعار نمایش داده می‌شود",
+            "priv_toast_user": "🔓 نام مستعار و یوزرنیم نمایش داده می‌شوند",
             "chart_hi": "بیشترین", "chart_lo": "کمترین", "chart_chg": "تغییر",
             "chart_loading": "در حال بارگذاری چارت…", "chart_err": "چارت موقتاً در دسترس نیست",
             "tap_chart": "برای دیدن چارت روی هر ارز بزنید",
@@ -628,11 +628,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
 <script src="https://unpkg.com/@tonconnect/ui@2.0.9/dist/tonconnect-ui.min.js" defer></script>
 <style>
 :root{{
-  --bg-mesh:linear-gradient(160deg,#ffffff 0%,#edf6ff 52%,#dceeff 100%);
-  --aur1:radial-gradient(circle,rgba(0,152,234,.32) 0%,rgba(56,189,248,.12) 42%,transparent 72%);
-  --aur2:radial-gradient(circle,rgba(56,189,248,.30) 0%,rgba(186,230,253,.16) 45%,transparent 74%);
-  --aur3:radial-gradient(circle,rgba(255,255,255,.95) 0%,rgba(224,242,254,.45) 48%,transparent 75%);
-  --aur4:radial-gradient(circle,rgba(37,99,235,.20) 0%,rgba(0,168,255,.10) 44%,transparent 72%);
+  --bg-mesh:linear-gradient(155deg,#ffffff 0%,#f5faff 48%,#e6f3ff 100%);
+  --aur1:radial-gradient(62% 58% at 50% 50%,rgba(0,152,234,.28) 0%,rgba(56,189,248,.14) 36%,rgba(186,230,253,.05) 60%,transparent 76%);
+  --aur2:radial-gradient(58% 64% at 50% 50%,rgba(37,99,235,.22) 0%,rgba(0,168,255,.13) 38%,rgba(224,242,254,.05) 62%,transparent 76%);
+  --aur3:radial-gradient(66% 52% at 50% 50%,rgba(255,255,255,.92) 0%,rgba(232,246,255,.55) 38%,rgba(186,230,253,.14) 60%,transparent 76%);
+  --aur4:radial-gradient(60% 60% at 50% 50%,rgba(14,165,233,.24) 0%,rgba(56,189,248,.12) 38%,rgba(224,242,254,.04) 62%,transparent 76%);
   --glass:rgba(255,255,255,.78);--glass-strong:rgba(255,255,255,.90);--glass-in:rgba(244,250,255,.86);
   --glass-bd:rgba(255,255,255,.96);--glass-edge:rgba(0,140,235,.22);
   --spec-top:rgba(255,255,255,.98);--spec-bot:rgba(0,120,225,.10);
@@ -642,11 +642,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
   --sh-sm:0 6px 18px rgba(0,104,214,.09),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
 }}
 html[data-theme="dark"]{{
-  --bg-mesh:linear-gradient(160deg,#041022 0%,#081c3a 52%,#0c2a56 100%);
-  --aur1:radial-gradient(circle,rgba(0,168,255,.32) 0%,rgba(0,120,230,.12) 44%,transparent 72%);
-  --aur2:radial-gradient(circle,rgba(56,189,248,.24) 0%,rgba(30,64,175,.12) 45%,transparent 74%);
-  --aur3:radial-gradient(circle,rgba(148,210,255,.14) 0%,rgba(56,189,248,.06) 46%,transparent 74%);
-  --aur4:radial-gradient(circle,rgba(37,99,235,.26) 0%,rgba(14,165,233,.10) 44%,transparent 72%);
+  --bg-mesh:linear-gradient(155deg,#030d1e 0%,#071936 50%,#0b254c 100%);
+  --aur1:radial-gradient(62% 58% at 50% 50%,rgba(0,168,255,.32) 0%,rgba(0,120,230,.15) 38%,rgba(14,165,233,.04) 62%,transparent 76%);
+  --aur2:radial-gradient(58% 64% at 50% 50%,rgba(37,99,235,.28) 0%,rgba(56,189,248,.13) 40%,rgba(30,64,175,.04) 64%,transparent 76%);
+  --aur3:radial-gradient(66% 52% at 50% 50%,rgba(186,230,253,.14) 0%,rgba(56,189,248,.07) 40%,transparent 74%);
+  --aur4:radial-gradient(60% 60% at 50% 50%,rgba(14,165,233,.26) 0%,rgba(37,99,235,.12) 40%,transparent 74%);
   --glass:rgba(14,35,68,.76);--glass-strong:rgba(18,44,86,.88);--glass-in:rgba(10,28,56,.82);
   --glass-bd:rgba(165,220,255,.26);--glass-edge:rgba(56,189,248,.28);
   --spec-top:rgba(210,240,255,.22);--spec-bot:rgba(0,0,0,.32);
@@ -662,36 +662,36 @@ body{{
   background-attachment:fixed;
   padding:0 14px calc(98px + env(safe-area-inset-bottom));
 }}
-/* Edgeless Gemini-style luminous ambient aurora (zero hard edges, ultra-slow organic drift) */
+/* High-definition Gemini-style silky atmospheric blue & white fluid wave mesh (zero hard edges) */
 .bg-scene{{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}}
-.aur{{position:absolute;border-radius:50%;filter:blur(105px);will-change:transform}}
-.aur.a1{{width:520px;height:520px;top:-190px;left:-170px;background:var(--aur1);animation:aurA 38s ease-in-out infinite}}
-.aur.a2{{width:480px;height:480px;top:14%;right:-180px;background:var(--aur2);animation:aurB 44s ease-in-out infinite}}
-.aur.a3{{width:460px;height:460px;top:46%;left:-160px;background:var(--aur3);animation:aurC 48s ease-in-out infinite}}
-.aur.a4{{width:520px;height:520px;bottom:-200px;right:-110px;background:var(--aur4);animation:aurD 52s ease-in-out infinite}}
+.aur{{position:absolute;width:130vmax;height:130vmax;filter:blur(42px);will-change:transform;opacity:.92}}
+.aur.a1{{top:-48vmax;left:-42vmax;background:var(--aur1);animation:aurA 28s ease-in-out infinite}}
+.aur.a2{{top:-14vmax;right:-52vmax;background:var(--aur2);animation:aurB 34s ease-in-out infinite}}
+.aur.a3{{top:22vmax;left:-38vmax;background:var(--aur3);animation:aurC 31s ease-in-out infinite}}
+.aur.a4{{bottom:-54vmax;right:-36vmax;background:var(--aur4);animation:aurD 38s ease-in-out infinite}}
 @keyframes aurA{{
-  0%{{transform:translate3d(0,0,0) scale(1)}}
-  33%{{transform:translate3d(58px,36px,0) scale(1.10)}}
-  66%{{transform:translate3d(-24px,64px,0) scale(.94)}}
-  100%{{transform:translate3d(0,0,0) scale(1)}}
+  0%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
+  33%{{transform:translate3d(12vmax,8vmax,0) scale(1.12,.94) rotate(12deg)}}
+  66%{{transform:translate3d(-4vmax,14vmax,0) scale(.94,1.08) rotate(-8deg)}}
+  100%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
 }}
 @keyframes aurB{{
-  0%{{transform:translate3d(0,0,0) scale(1)}}
-  35%{{transform:translate3d(-62px,42px,0) scale(1.08)}}
-  70%{{transform:translate3d(-18px,-46px,0) scale(.93)}}
-  100%{{transform:translate3d(0,0,0) scale(1)}}
+  0%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
+  35%{{transform:translate3d(-14vmax,10vmax,0) scale(1.10,.92) rotate(-14deg)}}
+  70%{{transform:translate3d(-6vmax,-10vmax,0) scale(.95,1.10) rotate(9deg)}}
+  100%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
 }}
 @keyframes aurC{{
-  0%{{transform:translate3d(0,0,0) scale(1)}}
-  40%{{transform:translate3d(52px,-38px,0) scale(1.12)}}
-  75%{{transform:translate3d(66px,30px,0) scale(.95)}}
-  100%{{transform:translate3d(0,0,0) scale(1)}}
+  0%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
+  40%{{transform:translate3d(14vmax,-9vmax,0) scale(1.14,.95) rotate(10deg)}}
+  75%{{transform:translate3d(8vmax,8vmax,0) scale(.94,1.06) rotate(-10deg)}}
+  100%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
 }}
 @keyframes aurD{{
-  0%{{transform:translate3d(0,0,0) scale(1)}}
-  38%{{transform:translate3d(-50px,-34px,0) scale(1.08)}}
-  72%{{transform:translate3d(34px,-54px,0) scale(.94)}}
-  100%{{transform:translate3d(0,0,0) scale(1)}}
+  0%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
+  38%{{transform:translate3d(-11vmax,-10vmax,0) scale(1.09,.93) rotate(-11deg)}}
+  72%{{transform:translate3d(9vmax,-12vmax,0) scale(.95,1.09) rotate(8deg)}}
+  100%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
 }}
 .shell{{position:relative;z-index:1;max-width:480px;margin:0 auto;padding-top:12px}}
 .glass{{
@@ -790,7 +790,10 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .stat-box{{
   background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.30);
   border-radius:16px;padding:10px 10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);
+  color:#fff;text-align:start;cursor:pointer;font:inherit;width:100%;
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1),background .16s;
 }}
+.stat-box:active{{transform:scale(.93);background:rgba(255,255,255,.28)}}
 .stat-box small{{display:block;font-size:.7rem;opacity:.88;margin-bottom:2px}}
 .stat-box b{{font-size:1.08rem;font-weight:800}}
 /* Balance Card & Badges */
@@ -1752,7 +1755,11 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'<button type="button" class="time-btn" id="btn-range" aria-label="Timeframe">'+svgIcon("clock")+'<span>'+esc(rngLbl)+'</span></button></div>'
       +balPill
       +'<div class="hero-amt">'+esc(rev)+'</div>'
-      +'<div class="stats-grid"><div class="stat-box"><small>'+esc(t("orders"))+'</small><b>'+st.total_orders+'</b></div><div class="stat-box"><small>'+esc(t("paid"))+'</small><b>'+st.paid_orders+'</b></div><div class="stat-box"><small>'+esc(t("conv"))+'</small><b>'+st.conversion_rate+'%</b></div></div></div>'
+      +'<div class="stats-grid">'
+      +'<button type="button" class="stat-box" data-go-orders="all"><small>'+esc(t("orders"))+'</small><b>'+st.total_orders+'</b></button>'
+      +'<button type="button" class="stat-box" data-go-orders="paid"><small>'+esc(t("paid"))+'</small><b>'+st.paid_orders+'</b></button>'
+      +'<button type="button" class="stat-box" data-go-orders="all"><small>'+esc(t("conv"))+'</small><b>'+st.conversion_rate+'%</b></button>'
+      +'</div></div>'
       +buildChartCard(pts)
       +'<div class="act-row">'
       +'<button class="btn-main" id="q-new" type="button" style="padding:12px 10px;font-size:.86rem">'+svgIcon("plus")+'<span>'+esc(t("create_link"))+'</span></button>'
@@ -1869,6 +1876,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   function bindActions(pts){{
     var r=document.getElementById("app-root");
     var brng=document.getElementById("btn-range");if(brng)brng.onclick=function(){{haptic("tap");openRangeBubble();}};
+    r.querySelectorAll("[data-go-orders]").forEach(function(b){{
+      b.onclick=function(){{S.orderFilter=b.getAttribute("data-go-orders")||"all";setTab(2);render();}};
+    }});
     r.querySelectorAll("[data-of]").forEach(function(b){{b.onclick=function(){{S.orderFilter=b.getAttribute("data-of");haptic("sel");render();}};}});
     r.querySelectorAll("[data-copy]").forEach(function(b){{b.onclick=function(){{copyText(b.getAttribute("data-copy"));}};}});
     r.querySelectorAll("[data-rcpt]").forEach(function(b){{b.onclick=function(){{haptic("tap");openReceiptModal(b.getAttribute("data-rcpt"));}};}});

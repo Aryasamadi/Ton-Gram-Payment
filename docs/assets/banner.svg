@@ -1,51 +1,146 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="t d">
-  <title id="t">Ton Gram Payment</title>
-  <desc id="d">Telegram bot for identity-verified crypto payments on TON and TRON</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="tgp-banner-title tgp-banner-desc">
+  <title id="tgp-banner-title">Ton Gram Payment</title>
+  <desc id="tgp-banner-desc">Non-custodial, identity-verified crypto payment gateway and Telegram Mini App for TON and TRON</desc>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0B1A33"/>
-      <stop offset="0.55" stop-color="#0F2F5C"/>
-      <stop offset="1" stop-color="#0098EA"/>
+    <clipPath id="card-clip">
+      <rect width="1280" height="420" rx="32"/>
+    </clipPath>
+    <!-- Luminous white-to-ice-blue base canvas -->
+    <linearGradient id="canvas-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#F1F8FF"/>
+      <stop offset="100%" stop-color="#DCEEFF"/>
     </linearGradient>
-    <linearGradient id="gem" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#5FD0FF"/>
-      <stop offset="1" stop-color="#0098EA"/>
+    <!-- Right-side TON sapphire silk wave -->
+    <linearGradient id="silk-wave-1" x1="10%" y1="0%" x2="95%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.92"/>
+      <stop offset="48%" stop-color="#0098EA" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#0052CC"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.82" cy="0.3" r="0.6">
-      <stop offset="0" stop-color="#5FD0FF" stop-opacity="0.35"/>
-      <stop offset="1" stop-color="#5FD0FF" stop-opacity="0"/>
+    <linearGradient id="silk-wave-2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.45"/>
+      <stop offset="60%" stop-color="#0098EA" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#0055D4" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="ambient-l" cx="12%" cy="16%" r="55%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#BAE6FD" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="ambient-r" cx="82%" cy="46%" r="42%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="52%" stop-color="#7DD3FC" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0052CC" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Exact current Ton Gram Payment logo gradients -->
+    <linearGradient id="tgp-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="48%" stop-color="#0098EA"/>
+      <stop offset="100%" stop-color="#0055D4"/>
+    </linearGradient>
+    <radialGradient id="tgp-glow" cx="28%" cy="22%" r="72%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44"/>
+      <stop offset="55%" stop-color="#7DD3FC" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0055D4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tgp-crystal-l" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E0F2FE"/>
+    </linearGradient>
+    <linearGradient id="tgp-crystal-r" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0F9FF"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </linearGradient>
+    <linearGradient id="tgp-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+    </linearGradient>
+    <filter id="logo-shadow" x="-20%" y="-20%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#003E9E" flood-opacity="0.34"/>
+    </filter>
+    <linearGradient id="outer-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0098EA" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#0052CC" stop-opacity="0.32"/>
+    </linearGradient>
   </defs>
-  <rect width="1280" height="400" rx="28" fill="url(#bg)"/>
-  <rect width="1280" height="400" rx="28" fill="url(#glow)"/>
-  <g fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="2">
-    <circle cx="1080" cy="200" r="150"/>
-    <circle cx="1080" cy="200" r="210"/>
-    <circle cx="1080" cy="200" r="270"/>
-  </g>
-  <g transform="translate(1080 200)">
-    <circle r="110" fill="#FFFFFF" fill-opacity="0.08"/>
-    <path d="M-62 -48 H62 A12 12 0 0 1 72 -30 L8 76 A10 10 0 0 1 -8 76 L-72 -30 A12 12 0 0 1 -62 -48 Z"
-          fill="url(#gem)"/>
-    <path d="M0 -48 V72 M-62 -36 H62" stroke="#0B1A33" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
-    <g transform="translate(78 62)">
-      <circle r="34" fill="#FFFFFF"/>
-      <path d="M-17 -2 L16 -15 L9 17 L0 8 L-6 14 L-5 4 Z" fill="#0098EA"/>
+
+  <g clip-path="url(#card-clip)">
+    <!-- Base luminous background -->
+    <rect width="1280" height="420" fill="url(#canvas-bg)"/>
+    <rect width="1280" height="420" fill="url(#ambient-l)"/>
+
+    <!-- Flowing Gemini-style blue silk ribbon waves on the right -->
+    <path d="M770 -20 C845 95, 760 225, 845 440 L1300 440 L1300 -20 Z" fill="url(#silk-wave-2)"/>
+    <path d="M830 -20 C910 110, 815 245, 905 440 L1300 440 L1300 -20 Z" fill="url(#silk-wave-1)"/>
+    <rect width="1280" height="420" fill="url(#ambient-r)"/>
+
+    <!-- Subtle concentric glass rings behind the logo -->
+    <g fill="none" stroke="#FFFFFF">
+      <circle cx="1055" cy="210" r="142" stroke-opacity="0.18" stroke-width="1.5"/>
+      <circle cx="1055" cy="210" r="192" stroke-opacity="0.11" stroke-width="1.5"/>
+      <circle cx="1055" cy="210" r="248" stroke-opacity="0.06" stroke-width="1.5"/>
+    </g>
+
+    <!-- Floating subtle glass card halo behind the logo -->
+    <rect x="935" y="90" width="240" height="240" rx="64" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.36" stroke-width="1.5"/>
+
+    <!-- Exact current Ton Gram Payment Logo (scaled from 512x512 -> 212x212) -->
+    <g transform="translate(949 104) scale(0.414)" filter="url(#logo-shadow)">
+      <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#tgp-bg)"/>
+      <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#tgp-glow)"/>
+      <rect x="30" y="30" width="452" height="452" rx="110" fill="none" stroke="url(#tgp-rim)" stroke-width="5"/>
+      <circle cx="256" cy="256" r="168" fill="#FFFFFF" fill-opacity="0.09"/>
+      <path d="M148 158 H256 V382 C249 382 242 378 238 371 L128 190 C120 176 130 158 148 158 Z" fill="url(#tgp-crystal-l)"/>
+      <path d="M364 158 H256 V382 C263 382 270 378 274 371 L384 190 C392 176 382 158 364 158 Z" fill="url(#tgp-crystal-r)"/>
+      <path d="M148 158 H364 M256 158 V380" fill="none" stroke="#0082D6" stroke-opacity="0.22" stroke-width="10" stroke-linecap="round"/>
+      <path d="M168 184 H242 V326 L160 194 C157 189 161 184 168 184 Z" fill="#0098EA" fill-opacity="0.14"/>
+      <path d="M344 184 H270 V326 L352 194 C355 189 351 184 344 184 Z" fill="#0077CC" fill-opacity="0.22"/>
+      <g transform="translate(362 356)">
+        <circle r="56" fill="#FFFFFF" fill-opacity="0.98"/>
+        <circle r="56" fill="none" stroke="#0098EA" stroke-opacity="0.22" stroke-width="6"/>
+        <path d="M-22 2 L-6 18 L24 -16" fill="none" stroke="#0088E8" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+
+    <!-- Left typography & frosted glass feature pills -->
+    <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+      <!-- Eyebrow pill -->
+      <rect x="64" y="54" width="388" height="34" rx="17" fill="#0098EA" fill-opacity="0.10" stroke="#0098EA" stroke-opacity="0.24" stroke-width="1.2"/>
+      <circle cx="84" cy="71" r="4.5" fill="#0098EA"/>
+      <text x="98" y="76" font-size="13.5" font-weight="800" fill="#006EC4" letter-spacing="0.8">NON-CUSTODIAL · 0% FEE · OPEN SOURCE</text>
+
+      <!-- Main Brand Title -->
+      <text x="64" y="164" font-size="68" font-weight="900" fill="#071A38" letter-spacing="-1.6">Ton Gram Payment</text>
+
+      <!-- Subtitle -->
+      <text x="66" y="210" font-size="24" font-weight="600" fill="#3A587D">Identity-verified crypto gateway &amp; Telegram Mini App</text>
+
+      <!-- Asset & Capability Glass Chips -->
+      <g font-size="15.5" font-weight="800">
+        <rect x="64" y="246" width="82" height="38" rx="19" fill="#0098EA"/>
+        <text x="105" y="270" text-anchor="middle" fill="#FFFFFF">TON</text>
+
+        <rect x="156" y="246" width="134" height="38" rx="19" fill="#FFFFFF" stroke="#0098EA" stroke-opacity="0.26" stroke-width="1.4"/>
+        <text x="223" y="270" text-anchor="middle" fill="#071A38">USDT · TON</text>
+
+        <rect x="300" y="246" width="80" height="38" rx="19" fill="#FFFFFF" stroke="#0098EA" stroke-opacity="0.26" stroke-width="1.4"/>
+        <text x="340" y="270" text-anchor="middle" fill="#071A38">TRX</text>
+
+        <rect x="390" y="246" width="152" height="38" rx="19" fill="#FFFFFF" stroke="#0098EA" stroke-opacity="0.26" stroke-width="1.4"/>
+        <text x="466" y="270" text-anchor="middle" fill="#071A38">USDT · TRC-20</text>
+
+        <rect x="552" y="246" width="144" height="38" rx="19" fill="#0098EA" fill-opacity="0.12" stroke="#0098EA" stroke-opacity="0.28" stroke-width="1.4"/>
+        <text x="624" y="270" text-anchor="middle" fill="#006EC4">STON.fi Swap</text>
+      </g>
+
+      <!-- Footer metadata -->
+      <text x="66" y="346" font-size="16" font-weight="600" fill="#4B6A8E">
+        Self-hosted  ·  TON Connect 2.0  ·  POS Keypad  ·  Merchant API  ·  EN · RU · AR · FA
+      </text>
     </g>
   </g>
-  <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" fill="#FFFFFF">
-    <text x="80" y="170" font-size="76" font-weight="700" letter-spacing="-1">Ton Gram Payment</text>
-    <text x="82" y="222" font-size="28" fill-opacity="0.85">Identity-verified crypto payments inside Telegram</text>
-    <g font-size="20" font-weight="600">
-      <rect x="80" y="268" width="88" height="40" rx="20" fill="#FFFFFF" fill-opacity="0.14"/>
-      <text x="124" y="295" text-anchor="middle">TON</text>
-      <rect x="180" y="268" width="148" height="40" rx="20" fill="#FFFFFF" fill-opacity="0.14"/>
-      <text x="254" y="295" text-anchor="middle">USDT · TON</text>
-      <rect x="340" y="268" width="88" height="40" rx="20" fill="#FFFFFF" fill-opacity="0.14"/>
-      <text x="384" y="295" text-anchor="middle">TRX</text>
-      <rect x="440" y="268" width="168" height="40" rx="20" fill="#FFFFFF" fill-opacity="0.14"/>
-      <text x="524" y="295" text-anchor="middle">USDT · TRC-20</text>
-    </g>
-    <text x="82" y="350" font-size="18" fill-opacity="0.7">Open source · Self-hosted · Non-custodial · 4 languages</text>
-  </g>
+
+  <!-- Crisp outer glass border -->
+  <rect x="1" y="1" width="1278" height="418" rx="31" fill="none" stroke="url(#outer-rim)" stroke-width="2"/>
 </svg>
