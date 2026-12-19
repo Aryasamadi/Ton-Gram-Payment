@@ -62,12 +62,19 @@ class BalanceService:
         key = (chain, address)
         now = self._clock()
         hit = self._cache.get(key)
-        if not force and hit and now - hit[0] < CACHE_SECONDS:
-            return hit[1]
+        if not force and hit:
+            ttl = CACHE_SECONDS if all(v is not None for v in hit[1].values()) else 5
+            if now - hit[0] < ttl:
+                return hit[1]
         failed = self._failed_at.get(key)
         if not force and failed is not None and now - failed < FAIL_BACKOFF_SECONDS:
             return hit[1] if hit else self._empty(chain)
         out = await (self._tron(address) if chain == "tron" else self._ton(address))
+        # Preserve recently known non-None balances if one sub-request hit a transient rate limit.
+        if hit and now - hit[0] < 600:
+            for k, v in list(out.items()):
+                if v is None and hit[1].get(k) is not None:
+                    out[k] = hit[1][k]
         if any(v is not None for v in out.values()):
             if len(self._cache) >= MAX_CACHE_ENTRIES and key not in self._cache:
                 oldest = min(self._cache.items(), key=lambda kv: kv[1][0])[0]
@@ -100,7 +107,7 @@ class BalanceService:
                     accs = acc["accounts"]
                     ton = _int(accs[0].get("balance")) if accs and isinstance(accs[0], dict) else 0
                 else:
-                    ton = 0
+                    ton = None
         if isinstance(jw, dict) and isinstance(jw.get("jetton_wallets"), list):
             usdt = 0
             for item in jw["jetton_wallets"]:
@@ -124,6 +131,36 @@ class BalanceService:
                 if bal is not None:
                     usdt = bal
                     break
+
+        # TonAPI fallback whenever Toncenter rate-limits (429) or fails on TON or USDT.
+        fb_tasks: list[tuple[str, Any]] = []
+        if ton is None:
+            fb_tasks.append(("ton", self._get(f"https://tonapi.io/v2/accounts/{address}", {}, {})))
+        if usdt is None:
+            fb_tasks.append(("usdt", self._get(f"https://tonapi.io/v2/accounts/{address}/jettons", {}, {})))
+        if fb_tasks:
+            fb_res = await asyncio.gather(*(t for _, t in fb_tasks))
+            for (kind, _), body in zip(fb_tasks, fb_res, strict=True):
+                if kind == "ton" and isinstance(body, dict):
+                    ton = _int(body.get("balance"))
+                elif kind == "usdt" and isinstance(body, dict) and isinstance(body.get("balances"), list):
+                    usdt = 0
+                    for item in body["balances"]:
+                        if not isinstance(item, dict):
+                            continue
+                        jet = item.get("jetton")
+                        jaddr = jet.get("address") if isinstance(jet, dict) else None
+                        if not jaddr:
+                            continue
+                        try:
+                            if not same_address(str(jaddr), USDT_TON_MASTER_RAW):
+                                continue
+                        except AddressError:
+                            continue
+                        bal = _int(item.get("balance"))
+                        if bal is not None:
+                            usdt = bal
+                            break
         return {"TON": ton, "USDT_TON": usdt}
 
     async def _tron(self, address: str) -> dict[str, int | None]:

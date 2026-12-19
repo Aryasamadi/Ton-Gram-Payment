@@ -1058,23 +1058,65 @@ T: dict[str, str] = {
         "The destination wallet sent the money back.",
     "تراکنش روی بلاکچین ناموفق بود.":
         "The transaction failed on the blockchain.",
-    ("📥 <b>واریز مستقیم از کاربر {p0}</b>\nکاربر <b>{p0}</b> با کیف پول <code>{p1}</code> مبلغ "
-     "<b>{p2} {p3}</b> به کیف پول شما واریز کرد.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ "
-     "سفارشی وصل نیست؛ پس رسید پرداخت نیست.\n\n<b>به کیف پول:</b> <code>{p4}</code>\n<b>زمان:</b> "
-     "{p5}"):
-        ("📥 <b>Direct transfer from user {p0}</b>\nUser <b>{p0}</b>, using wallet <code>{p1}</code>, "
-         "sent <b>{p2} {p3}</b> to your wallet.\nThis transfer was not made through a bot payment link "
-         "and is not linked to any order, so it is not a payment receipt.\n\n<b>To wallet:</b> "
-         "<code>{p4}</code>\n<b>Time:</b> {p5}"),
-    ("📥 <b>واریز مستقیم به کیف پول شما</b>\nمبلغ <b>{p0} {p1}</b> از کیف پول <code>{p2}</code> به "
-     "کیف پول شما رسید.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ سفارشی وصل نیست. فرستنده "
-     "عضو ربات نیست یا این کیف پول را در ربات تأیید نکرده است؛ پس فرستنده معلوم نیست و این رسید "
-     "پرداخت نیست.\n\n<b>به کیف پول:</b> <code>{p3}</code>\n<b>زمان:</b> {p4}"):
-        ("📥 <b>Direct transfer to your wallet</b>\n<b>{p0} {p1}</b> arrived at your wallet from wallet "
-         "<code>{p2}</code>.\nThis transfer was not made through a bot payment link and is not linked to "
-         "any order. The sender is not a bot user or has not verified this wallet in the bot, so the "
-         "sender is unknown and this is not a payment receipt.\n\n<b>To wallet:</b> "
-         "<code>{p3}</code>\n<b>Time:</b> {p4}"),
+    ("📥 <b>واریز مستقیم به کیف پول شما</b>\n\n"
+     "<blockquote>💰 <b>مبلغ:</b> <code>{p2}</code> {p3}\n"
+     "👤 <b>فرستنده:</b> کاربر <b>{p0}</b>\n"
+     "🕒 <b>زمان:</b> {p5}</blockquote>\n\n"
+     "📤 <b>از کیف پول:</b>\n<code>{p1}</code>\n"
+     "📥 <b>به کیف پول:</b>\n<code>{p4}</code>\n\n"
+     "<i>ℹ️ از لینک پرداخت ربات انجام نشده و به هیچ سفارشی وصل نیست (رسید پرداخت نیست).</i>"):
+        ("📥 <b>Direct transfer to your wallet</b>\n\n"
+         "<blockquote>💰 <b>Amount:</b> <code>{p2}</code> {p3}\n"
+         "👤 <b>Sender:</b> User <b>{p0}</b>\n"
+         "🕒 <b>Time:</b> {p5}</blockquote>\n\n"
+         "📤 <b>From wallet:</b>\n<code>{p1}</code>\n"
+         "📥 <b>To wallet:</b>\n<code>{p4}</code>\n\n"
+         "<i>ℹ️ Not sent via a bot payment link or order (not a payment receipt).</i>"),
+    ("📥 <b>واریز مستقیم به کیف پول شما</b>\n\n"
+     "<blockquote>💰 <b>مبلغ:</b> <code>{p0}</code> {p1}\n"
+     "👤 <b>فرستنده:</b> ناشناس (فرستنده معلوم نیست)\n"
+     "🕒 <b>زمان:</b> {p4}</blockquote>\n\n"
+     "📤 <b>از کیف پول:</b>\n<code>{p2}</code>\n"
+     "📥 <b>به کیف پول:</b>\n<code>{p3}</code>\n\n"
+     "<i>ℹ️ از لینک پرداخت ربات انجام نشده و به هیچ سفارشی وصل نیست (رسید پرداخت نیست).</i>"):
+        ("📥 <b>Direct transfer to your wallet</b>\n\n"
+         "<blockquote>💰 <b>Amount:</b> <code>{p0}</code> {p1}\n"
+         "👤 <b>Sender:</b> Anonymous (the sender is unknown)\n"
+         "🕒 <b>Time:</b> {p4}</blockquote>\n\n"
+         "📤 <b>From wallet:</b>\n<code>{p2}</code>\n"
+         "📥 <b>To wallet:</b>\n<code>{p3}</code>\n\n"
+         "<i>ℹ️ Not sent via a bot payment link or order (not a payment receipt).</i>"),
+    '🔗 <a href="{p0}">مشاهدهٔ دقیق تراکنش در اکسپلورر</a>':
+        '🔗 <a href="{p0}">View exact transaction on explorer</a>',
+    ("💎 <b>Ton Gram Payment</b>\n👋 سلام <b>{p0}</b>\n\n"
+     "<blockquote>📊 <b>گزارش امروز</b>\n"
+     "💰 دریافتی: {p1}\n"
+     "⏳ سفارش‌های باز: {p2}\n"
+     "🔗 لینک‌های فعال: {p3}</blockquote>\n\n"
+     "<i>برای پرداخت، لینک پرداخت فرستاده‌شده را باز کنید.</i>"):
+        ("💎 <b>Ton Gram Payment</b>\n👋 Welcome <b>{p0}</b>\n\n"
+         "<blockquote>📊 <b>Today's Summary</b>\n"
+         "💰 Received: {p1}\n"
+         "⏳ Open orders: {p2}\n"
+         "🔗 Active links: {p3}</blockquote>\n\n"
+         "<i>To pay, simply open the payment link sent to you.</i>"),
+    "👤 <b>پروفایل من</b>": "👤 <b>My Profile</b>",
+    "🏷 <b>نام نمایشی:</b> {p0}": "🏷 <b>Display name:</b> {p0}",
+    "🆔 <b>شناسهٔ تلگرام:</b> <code>{p0}</code>": "🆔 <b>Telegram ID:</b> <code>{p0}</code>",
+    "📎 <b>نام کاربری:</b> {p0}": "📎 <b>Username:</b> {p0}",
+    "📅 <b>عضویت از:</b> {p0}": "📅 <b>Member since:</b> {p0}",
+    "🛡 <b>حریم خصوصی:</b> {p0}": "🛡 <b>Privacy:</b> {p0}",
+    "📊 <b>وضعیت حساب</b>": "📊 <b>Account Overview</b>",
+    "👛 کیف پول‌ها: <b>{p0}</b> ({p1} تأییدشده)": "👛 Wallets: <b>{p0}</b> ({p1} verified)",
+    "💰 دریافتی امروز: <b>{p0}</b>": "💰 Today's income: <b>{p0}</b>",
+    "\n\n💎 <b>موجودی کیف پول‌ها</b>\n<blockquote>هنوز کیف پول تأییدشده‌ای ندارید.</blockquote>":
+        "\n\n💎 <b>Wallet Balances</b>\n<blockquote>You have no verified wallets yet.</blockquote>",
+    "\n\n💎 <b>موجودی کیف پول‌ها</b>\n": "\n\n💎 <b>Wallet Balances</b>\n",
+    "💵 <b>مجموع تقریبی:</b> <b>{p0}</b>": "💵 <b>Estimated total:</b> <b>{p0}</b>",
+    "🔓 نمایش نام کاربری فعال شد: در رسیدها علاوه بر نام مستعار، یوزرنیم تلگرام شما هم نمایش داده می‌شود.":
+        "🔓 Username visible: receipts now show both your alias and Telegram @username.",
+    "🔒 حالت محرمانه فعال شد: در رسیدها فقط نام مستعار شما دیده می‌شود و یوزرنیم تلگرامتان مخفی است.":
+        "🔒 Privacy enabled: receipts show only your alias; your Telegram @username stays hidden.",
     "ℹ️ <b>وضعیت پرداخت تغییر کرد</b>":
         "ℹ️ <b>Payment status changed</b>",
     ("⛔️ <b>این لینک پرداخت معتبر یا فعال نیست.</b>\n\nممکن است لینک قدیمی باشد، حذف یا غیرفعال شده باشد، یا کامل کپی نشده باشد. از "

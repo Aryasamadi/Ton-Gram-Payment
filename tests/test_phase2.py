@@ -778,12 +778,11 @@ class Phase2Tests(Base):
     async def test_stale_delisted_binance_ticker_rejected_and_ton_usd_accurate(self) -> None:
         from tongrampayment.services.prices import MARKET_COINS, PriceService, usd_value
 
-        # 1. USDT is removed from live markets; 16 major coins are supported
+        # 1. All 17 coins (including USDT gateway asset + 14 majors) are supported
         syms = [row[0] for row in MARKET_COINS]
-        self.assertEqual(len(syms), 16)
-        self.assertNotIn("USDT", syms)
+        self.assertEqual(len(syms), 17)
         expected_syms = (
-            "TON", "TRX", "BTC", "ETH", "SOL", "BNB", "XRP", "DOGE",
+            "TON", "TRX", "USDT", "BTC", "ETH", "SOL", "BNB", "XRP", "DOGE",
             "ADA", "AVAX", "LINK", "SUI", "LTC", "DOT", "UNI", "NEAR",
         )
         for expected in expected_syms:
@@ -818,7 +817,8 @@ class Phase2Tests(Base):
         try:
             items = await ps.market_snapshot(force=True)
             by_sym = {x["symbol"]: x for x in items}
-            self.assertNotIn("USDT", by_sym)
+            self.assertIn("USDT", by_sym)
+            self.assertEqual(by_sym["USDT"]["price"], 1.0)
             self.assertIn("TON", by_sym)
             self.assertAlmostEqual(by_sym["TON"]["price"], 0.752, places=4)
             self.assertAlmostEqual(by_sym["TON"]["change_24h"], -0.22, places=2)
@@ -849,6 +849,7 @@ class Phase2Tests(Base):
     async def test_market_coin_chart_endpoint_binance_okx_and_404(self) -> None:
         from tongrampayment.services.prices import PriceService
 
+        await self._seed_merchant(2095, name="Chart User")
         now_s = 1_797_703_700.0
         now_ms = int(now_s * 1000)
         mode = ["binance"]
@@ -908,28 +909,85 @@ class Phase2Tests(Base):
                 self.assertEqual(j3["days"], 30)
                 self.assertEqual(len(j3["points"]), 3)
 
-                # 4. Removed USDT and unknown symbol return 404
+                # 4. Restored USDT chart works even on fallback; unknown symbol returns 404
+                mode[0] = "none"
                 r_usdt = await cli.get("/api/app/markets/USDT/chart?days=1")
-                self.assertEqual(r_usdt.status, 404)
+                self.assertEqual(r_usdt.status, 200)
+                ju = await r_usdt.json()
+                self.assertEqual(ju["symbol"], "USDT")
+                self.assertEqual(ju["price"], 1.0)
                 r_bad = await cli.get("/api/app/markets/NOPE/chart?days=1")
                 self.assertEqual(r_bad.status, 404)
 
-                # 5. Mini App HTML includes coin icons for all 16 coins, chart modal, and info triggers
+                # 5. Custom timeframe stats endpoint (/api/app/stats?days=14 & days=90)
+                rs1 = await cli.get("/api/app/stats?days=14", headers=self._hdr(2095))
+                self.assertEqual(rs1.status, 200)
+                js1 = await rs1.json()
+                self.assertEqual(js1["days"], 14)
+                self.assertEqual(len(js1["chart"]), 14)
+
+                rs2 = await cli.get("/api/app/stats?days=90", headers=self._hdr(2095))
+                self.assertEqual(rs2.status, 200)
+                js2 = await rs2.json()
+                self.assertEqual(js2["days"], 90)
+                self.assertLessEqual(len(js2["chart"]), 35)
+
+                # 6. Mini App HTML includes coin icons for all 17 coins, bubble modals, liquid dock, and clock picker
                 r_app = await cli.get("/app?lang=fa")
                 self.assertEqual(r_app.status, 200)
                 html = await r_app.text()
                 self.assertIn("function coinIcon(", html)
                 self.assertIn("function openCoinChart(", html)
-                self.assertIn('id="mkt-info"', html)
-                self.assertIn('id="rev-info"', html)
-                self.assertIn('id="priv-info"', html)
+                self.assertIn("function openBubbleModal(", html)
+                self.assertIn("function openRangeBubble(", html)
+                self.assertIn("pillSquish", html)
+                self.assertIn("tabIconHop", html)
+                self.assertIn('id="btn-range"', html)
                 for sym in (
-                    "TON", "TRX", "BTC", "ETH", "SOL", "BNB", "XRP", "DOGE",
+                    "TON", "TRX", "USDT", "BTC", "ETH", "SOL", "BNB", "XRP", "DOGE",
                     "ADA", "AVAX", "LINK", "SUI", "LTC", "DOT", "UNI", "NEAR",
                 ):
                     self.assertIn(f"{sym}:[", html)
         finally:
             await ps.aclose()
+
+    async def test_balance_service_tonapi_fallback_on_toncenter_429_and_deposit_tx_link(self) -> None:
+        from tongrampayment.bot import texts as TT
+        from tongrampayment.store.models import Intent
+
+        addr = self.recipient.friendly(bounceable=False)
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "toncenter.com":
+                return httpx.Response(429, json={"ok": False, "result": "Ratelimit exceed"})
+            if request.url.host == "tonapi.io" and request.url.path.endswith("/jettons"):
+                return httpx.Response(200, json={"balances": [{
+                    "balance": "9237",
+                    "jetton": {"address": USDT_TON_MASTER_RAW},
+                }]})
+            if request.url.host == "tonapi.io" and "/v2/accounts/" in request.url.path:
+                return httpx.Response(200, json={"balance": 1_593_506_903})
+            return httpx.Response(404)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as cli_http:
+            bs = BalanceService(client=cli_http, clock=self.clock)
+            res = await bs.wallet("ton", addr, force=True)
+            self.assertEqual(res["TON"], 1_593_506_903)
+            self.assertEqual(res["USDT_TON"], 9237)
+
+        # Direct deposit message includes clickable Tonviewer transaction link when matched_tx_hash is present
+        txh = "ab" * 32
+        it = Intent(
+            id="dep1", tracking_code="TPDEP1", link_id=None, payer_user_id=None,
+            recipient_user_id=1, recipient_address_raw=self.recipient.raw,
+            amount_nano=49_413_062, comment="", status="anonymous",
+            created_at=1_700_000_000, expires_at=1_700_001_800,
+            received_nano=49_413_062, sender_address_raw=self.recipient.raw,
+            matched_tx_hash=txh, chain_time=1_700_000_100, usd_rate="0.752",
+        )
+        msg = TT.direct_deposit_message(it)
+        self.assertIn(f"https://tonviewer.com/transaction/{txh}", msg)
+        self.assertIn("<blockquote>", msg)
 
 
 if __name__ == "__main__":

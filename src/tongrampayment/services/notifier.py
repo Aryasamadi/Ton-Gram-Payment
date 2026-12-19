@@ -156,6 +156,10 @@ class Notifier:
         # v1.6.0: one glass button; «Details» sends a new message with the full payment and explorer links.
         if it.status != "anonymous":
             rows.append([btn(tr("ℹ️ جزئیات"), f"pay:dt:{it.tracking_code}")])
+        else:
+            tx_u = T.explorer_url(it, object())
+            if tx_u:
+                rows.append([btn(tr("🔍 مشاهده در اکسپلورر"), url=tx_u)])
         markup = kb(*rows) if rows else None
         await self.api.send_message(n.user_id, body, reply_markup=markup)
         await self.store.claim_payment_message(it.id, n.user_id, it.status)  # recorded only after a successful send

@@ -33,11 +33,12 @@ _COINGECKO_IDS = {"TON": "the-open-network", "TRX": "tron"}
 _BINANCE_SYMBOLS = {"TON": "GRAMUSDT", "TRX": "TRXUSDT"}
 _OKX_INSTS = {"TON": "GRAM-USDT", "TRX": "TRX-USDT"}
 
-# Supported gateway assets + 14 major market benchmarks (display order; USDT omitted since USD change is always 0%).
+# Supported gateway assets + 14 major market benchmarks (display order).
 # Tuple: (symbol, display_name, binance_symbol, okx_inst_id, coingecko_id, supported_in_gateway)
 MARKET_COINS: tuple[tuple[str, str, str, str, str, bool], ...] = (
     ("TON", "Toncoin", "GRAMUSDT", "GRAM-USDT", "the-open-network", True),
     ("TRX", "TRON", "TRXUSDT", "TRX-USDT", "tron", True),
+    ("USDT", "Tether", "", "", "tether", True),
     ("BTC", "Bitcoin", "BTCUSDT", "BTC-USDT", "bitcoin", False),
     ("ETH", "Ethereum", "ETHUSDT", "ETH-USDT", "ethereum", False),
     ("SOL", "Solana", "SOLUSDT", "SOL-USDT", "solana", False),
@@ -138,10 +139,20 @@ class PriceService:
             return stale
         _, name, bsym, okx_id, cid, _ = meta
         pts = (
-            await self._chart_binance(bsym, d)
-            or await self._chart_okx(okx_id, d)
+            (await self._chart_binance(bsym, d) if bsym else None)
+            or (await self._chart_okx(okx_id, d) if okx_id else None)
             or await self._chart_coingecko(cid, d)
         )
+        if not pts and sym == "USDT":
+            # Stablecoin fallback: clean $1.00 reference curve when CoinGecko is rate-limited.
+            step_s = 3600 if d == 1 else (14400 if d == 7 else 86400)
+            count = 24 if d == 1 else (42 if d == 7 else 30)
+            end_ts = int(now)
+            pts = [
+                {"ts": end_ts - (count - 1 - i) * step_s,
+                 "label": _fmt_chart_ts(end_ts - (count - 1 - i) * step_s, d), "price": 1.0}
+                for i in range(count)
+            ]
         if pts and len(pts) >= 2:
             prices = [p["price"] for p in pts]
             first, last = prices[0], prices[-1]
@@ -172,6 +183,12 @@ class PriceService:
         now_ms = self._clock() * 1000.0
         out: list[dict[str, Any]] = []
         for sym, name, bsym, _, _, supported in MARKET_COINS:
+            if sym == "USDT":
+                out.append({
+                    "symbol": sym, "name": name, "supported": supported,
+                    "price": 1.0, "change_24h": 0.0, "high_24h": 1.0, "low_24h": 1.0,
+                })
+                continue
             row = by_sym.get(bsym)
             if not row or not _is_live_binance_row(row, now_ms):
                 continue
@@ -200,6 +217,12 @@ class PriceService:
         by_inst = {str(x.get("instId") or ""): x for x in rows if isinstance(x, dict)}
         out: list[dict[str, Any]] = []
         for sym, name, _, okx_id, _, supported in MARKET_COINS:
+            if sym == "USDT":
+                out.append({
+                    "symbol": sym, "name": name, "supported": supported,
+                    "price": 1.0, "change_24h": 0.0, "high_24h": 1.0, "low_24h": 1.0,
+                })
+                continue
             row = by_inst.get(okx_id)
             if not row:
                 continue
@@ -227,6 +250,12 @@ class PriceService:
             return None
         out: list[dict[str, Any]] = []
         for sym, name, _, _, cid, supported in MARKET_COINS:
+            if sym == "USDT":
+                out.append({
+                    "symbol": sym, "name": name, "supported": supported,
+                    "price": 1.0, "change_24h": 0.0, "high_24h": 1.0, "low_24h": 1.0,
+                })
+                continue
             rec = data.get(cid)
             if not isinstance(rec, dict):
                 continue

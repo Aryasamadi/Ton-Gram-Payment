@@ -148,23 +148,37 @@ def ready_text(user: User) -> str:
 
 def home_text(user: User, today: str = "—", open_count: int = 0, links: int = 0) -> str:
     """v1.8.0: a friendlier main menu with a small report (today's income, open orders, active links)."""
-    return tr("💎 <b>Ton Gram Payment</b>\n👋 سلام <b>{p0}</b>\n\n📊 <b>گزارش امروز</b>\n"
-              "💰 دریافتی: {p1}\n⏳ پرداختهای باز: {p2}\n🔗 لینکهای فعال: {p3}\n\n"
-              "<blockquote>برای پرداخت، لینکی را که دریافتکننده فرستاده باز کنید.</blockquote>",
+    return tr("💎 <b>Ton Gram Payment</b>\n👋 سلام <b>{p0}</b>\n\n"
+              "<blockquote>📊 <b>گزارش امروز</b>\n"
+              "💰 دریافتی: {p1}\n"
+              "⏳ سفارش‌های باز: {p2}\n"
+              "🔗 لینک‌های فعال: {p3}</blockquote>\n\n"
+              "<i>برای پرداخت، لینک پرداخت فرستاده‌شده را باز کنید.</i>",
               p0=e(user.display_name or user.tg_name), p1=today, p2=open_count, p3=links)
 
 
 def profile_text(user: User, wallets: list[Wallet], today: str = "") -> str:
-    """Only what the user needs: alias, own ID, @username, privacy mode, member since, wallets, today's income."""
+    """Structured profile card: alias, ID, @username, privacy mode, member since, wallets, today's income."""
     verified = sum(1 for w in wallets if w.status == "verified")
     uname = f"@{e(user.username)}" if user.username else "—"
     priv = tr("🔓 نام مستعار + نام کاربری") if user.show_username else tr("🔒 فقط نام مستعار (هویت تلگرام مخفی)")
-    text = tr("👤 <b>پروفایل من</b>\n\n<b>نام در ربات:</b> {p0}\n<b>شناسهٔ تلگرام:</b> <code>{p1}</code>\n<b>نام کاربری تلگرام:</b> "
-              "{p2}\n<b>عضویت از:</b> {p3}\n<b>کیف پول‌ها:</b> {p4} ({p5} تأییدشده)",
-              p0=e(user.display_name or "—"), p1=user.telegram_id, p2=uname, p3=day(user.registered_at), p4=len(wallets),
-              p5=verified)
-    text += tr("\n<b>حریم خصوصی در رسیدها:</b> {p0}", p0=priv)
-    return text + (tr("\n<b>دریافتی امروز:</b> {p0}", p0=today) if today else "")
+    lines = [
+        tr("👤 <b>پروفایل من</b>"),
+        "",
+        "<blockquote>" + "\n".join([
+            tr("🏷 <b>نام نمایشی:</b> {p0}", p0=e(user.display_name or "—")),
+            tr("🆔 <b>شناسهٔ تلگرام:</b> <code>{p0}</code>", p0=user.telegram_id),
+            tr("📎 <b>نام کاربری:</b> {p0}", p0=uname),
+            tr("📅 <b>عضویت از:</b> {p0}", p0=day(user.registered_at)),
+            tr("🛡 <b>حریم خصوصی:</b> {p0}", p0=priv),
+        ]) + "</blockquote>",
+        "",
+        tr("📊 <b>وضعیت حساب</b>"),
+        tr("👛 کیف پول‌ها: <b>{p0}</b> ({p1} تأییدشده)", p0=len(wallets), p1=verified),
+    ]
+    if today:
+        lines.append(tr("💰 دریافتی امروز: <b>{p0}</b>", p0=today))
+    return "\n".join(lines)
 
 
 def income_text(totals: dict[str, int], usd: object) -> str:
@@ -178,21 +192,23 @@ def income_text(totals: dict[str, int], usd: object) -> str:
 def assets_text(rows: list[tuple[Wallet, dict[str, int | None]]], rates: dict[str, object]) -> str:
     """v1.7.0: «My assets» block of the profile: the live balance of each verified wallet, with its USD value."""
     if not rows:
-        return tr("\n\n<b>💰 داراییها</b>\nهنوز کیف پول تأییدشدهای ندارید.")
-    lines = [tr("\n\n<b>💰 داراییها</b>")]
+        return tr("\n\n💎 <b>موجودی کیف پول‌ها</b>\n<blockquote>هنوز کیف پول تأییدشده‌ای ندارید.</blockquote>")
+    body: list[str] = []
     total = Decimal(0)
     for w, bal in rows:
-        lines.append(f"<code>{e(short_addr(w.address_friendly))}</code>")
+        body.append(f"👛 <code>{e(short_addr(w.address_friendly))}</code>")
         for asset, units in bal.items():
             if units is None:
-                lines.append(f"  • {unit(asset)}: —")
+                body.append(f"  • {unit(asset)}: —")
                 continue
             v = usd_value(units, asset, rates.get(asset))  # type: ignore[arg-type]
             if v is not None:
                 total += v
-            lines.append(f"  • {amt(units, asset)} {unit(asset)}" + (f" (≈ {fmt_usd(v)})" if v is not None else ""))
-    lines.append(tr("<b>جمع تقریبی:</b> {p0}", p0=fmt_usd(total)))
-    return "\n".join(lines)
+            usd_part = f" (≈ {fmt_usd(v)})" if v is not None else ""
+            body.append(f"  • <b>{amt(units, asset)} {unit(asset)}</b>{usd_part}")
+    body.append("━━━━━━━━━━")
+    body.append(tr("💵 <b>مجموع تقریبی:</b> <b>{p0}</b>", p0=fmt_usd(total)))
+    return tr("\n\n💎 <b>موجودی کیف پول‌ها</b>\n") + "<blockquote>" + "\n".join(body) + "</blockquote>"
 
 
 # ------------------------------------------------------------------ wallets
@@ -623,7 +639,7 @@ def payment_message(it: Intent, *, for_recipient: bool, payer: User | None) -> s
     return "\n".join(lines)
 
 
-def direct_deposit_message(it: Intent) -> str:
+def direct_deposit_message(it: Intent, settings: object = None) -> str:
     """v2.0.0: money sent straight to the recipient's address, not through a payment link or order.
 
     The sender is named only when the record carries a bot user who verified control of the sending wallet
@@ -632,17 +648,32 @@ def direct_deposit_message(it: Intent) -> str:
     asset = unit(it.asset) + usd_suffix(it, it.received_nano)
     sender = e(friendly(it.sender_address_raw, bounceable=False))
     to = e(friendly(it.recipient_address_raw, bounceable=False))
+    tx_link = explorer_url(it, settings) if settings is not None else explorer_url(it, object())
+    tx_line = (
+        "\n" + tr('🔗 <a href="{p0}">مشاهدهٔ دقیق تراکنش در اکسپلورر</a>', p0=e(tx_link))
+        if tx_link else ""
+    )
     if it.payer_user_id and it.payer_name_snapshot:
-        return tr("📥 <b>واریز مستقیم از کاربر {p0}</b>\nکاربر <b>{p0}</b> با کیف پول <code>{p1}</code> مبلغ "
-                  "<b>{p2} {p3}</b> به کیف پول شما واریز کرد.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ "
-                  "سفارشی وصل نیست؛ پس رسید پرداخت نیست.\n\n<b>به کیف پول:</b> <code>{p4}</code>\n<b>زمان:</b> "
-                  "{p5}",
-                  p0=e(it.payer_name_snapshot), p1=sender, p2=amount, p3=asset, p4=to, p5=ts(it.chain_time))
-    return tr("📥 <b>واریز مستقیم به کیف پول شما</b>\nمبلغ <b>{p0} {p1}</b> از کیف پول <code>{p2}</code> به "
-              "کیف پول شما رسید.\nاین واریز از لینک پرداخت ربات انجام نشده و به هیچ سفارشی وصل نیست. فرستنده "
-              "عضو ربات نیست یا این کیف پول را در ربات تأیید نکرده است؛ پس فرستنده معلوم نیست و این رسید "
-              "پرداخت نیست.\n\n<b>به کیف پول:</b> <code>{p3}</code>\n<b>زمان:</b> {p4}",
-              p0=amount, p1=asset, p2=sender, p3=to, p4=ts(it.chain_time))
+        return tr(
+            "📥 <b>واریز مستقیم به کیف پول شما</b>\n\n"
+            "<blockquote>💰 <b>مبلغ:</b> <code>{p2}</code> {p3}\n"
+            "👤 <b>فرستنده:</b> کاربر <b>{p0}</b>\n"
+            "🕒 <b>زمان:</b> {p5}</blockquote>\n\n"
+            "📤 <b>از کیف پول:</b>\n<code>{p1}</code>\n"
+            "📥 <b>به کیف پول:</b>\n<code>{p4}</code>\n\n"
+            "<i>ℹ️ از لینک پرداخت ربات انجام نشده و به هیچ سفارشی وصل نیست (رسید پرداخت نیست).</i>",
+            p0=e(it.payer_name_snapshot), p1=sender, p2=amount, p3=asset, p4=to, p5=ts(it.chain_time),
+        ) + tx_line
+    return tr(
+        "📥 <b>واریز مستقیم به کیف پول شما</b>\n\n"
+        "<blockquote>💰 <b>مبلغ:</b> <code>{p0}</code> {p1}\n"
+        "👤 <b>فرستنده:</b> ناشناس (فرستنده معلوم نیست)\n"
+        "🕒 <b>زمان:</b> {p4}</blockquote>\n\n"
+        "📤 <b>از کیف پول:</b>\n<code>{p2}</code>\n"
+        "📥 <b>به کیف پول:</b>\n<code>{p3}</code>\n\n"
+        "<i>ℹ️ از لینک پرداخت ربات انجام نشده و به هیچ سفارشی وصل نیست (رسید پرداخت نیست).</i>",
+        p0=amount, p1=asset, p2=sender, p3=to, p4=ts(it.chain_time),
+    ) + tx_line
 
 
 def usd_suffix(it: Intent, units: int | None) -> str:

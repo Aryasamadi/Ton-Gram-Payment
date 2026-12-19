@@ -243,7 +243,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "err_low_gas": "Not enough free TON for network gas",
             "loading_bal": "Checking balance…", "conn_for_bal": "Connect wallet to see exact balance & MAX",
             "view_tonviewer": "Verify on Tonviewer",
-            "d1": "24H", "chart_hi": "High", "chart_lo": "Low", "chart_chg": "Change",
+            "d1": "24H", "d90": "90D", "rng_title": "Timeframe", "rng_custom": "Custom (days)",
+            "rng_days_ph": "e.g. 14", "rng_apply": "Apply", "rev_n": "Last {n} days",
+            "priv_toast_alias": "🔒 Privacy on: receipts show only your alias; your Telegram @username stays hidden.",
+            "priv_toast_user": "🔓 Username visible: receipts show both your alias and Telegram @username.",
+            "chart_hi": "High", "chart_lo": "Low", "chart_chg": "Change",
             "chart_loading": "Loading chart…", "chart_err": "Chart temporarily unavailable",
             "tap_chart": "Tap any coin for live chart",
             "info_wallet_t": "Where are my funds?",
@@ -350,7 +354,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "err_low_gas": "Недостаточно свободных TON для газа сети",
             "loading_bal": "Проверка баланса…", "conn_for_bal": "Подключите кошелёк для точного баланса и MAX",
             "view_tonviewer": "Проверить в Tonviewer",
-            "d1": "24Ч", "chart_hi": "Макс", "chart_lo": "Мин", "chart_chg": "Изм.",
+            "d1": "24Ч", "d90": "90Д", "rng_title": "Период", "rng_custom": "Свой период (дней)",
+            "rng_days_ph": "напр. 14", "rng_apply": "Применить", "rev_n": "За {n} дн.",
+            "priv_toast_alias": "🔒 Приватность вкл: в чеках виден только псевдоним, ваш @username скрыт.",
+            "priv_toast_user": "🔓 Username виден: в чеках отображаются и псевдоним, и ваш @username.",
+            "chart_hi": "Макс", "chart_lo": "Мин", "chart_chg": "Изм.",
             "chart_loading": "Загрузка графика…", "chart_err": "График временно недоступен",
             "tap_chart": "Нажмите на монету для графика",
             "info_wallet_t": "Где хранятся средства?",
@@ -457,7 +465,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "err_low_gas": "رصيد TON الحر غير كافٍ لرسوم الشبكة",
             "loading_bal": "جارٍ فحص الرصيد…", "conn_for_bal": "اربط محفظتك لعرض الرصيد الدقيق و MAX",
             "view_tonviewer": "التحقق عبر Tonviewer",
-            "d1": "٢٤س", "chart_hi": "الأعلى", "chart_lo": "الأدنى", "chart_chg": "التغير",
+            "d1": "٢٤س", "d90": "٩٠ يوماً", "rng_title": "الفترة الزمنية", "rng_custom": "فترة مخصّصة (أيام)",
+            "rng_days_ph": "مثلاً 14", "rng_apply": "تطبيق", "rev_n": "أداء {n} يوماً",
+            "priv_toast_alias": "🔒 الخصوصية مفعّلة: يظهر اسمك المستعار فقط في الإيصالات ويبقى @username مخفياً.",
+            "priv_toast_user": "🔓 إظهار المعرّف مفعّل: يظهر اسمك المستعار و @username معاً في الإيصالات.",
+            "chart_hi": "الأعلى", "chart_lo": "الأدنى", "chart_chg": "التغير",
             "chart_loading": "جارٍ تحميل المخطط…", "chart_err": "المخطط غير متوفر حالياً",
             "tap_chart": "اضغط على أي عملة لعرض المخطط",
             "info_wallet_t": "أين تُحفظ أموالك؟",
@@ -564,7 +576,11 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "err_low_gas": "موجودی TON آزاد شما برای گس شبکه کافی نیست",
             "loading_bal": "در حال دریافت موجودی دقیق…", "conn_for_bal": "برای دیدن موجودی دقیق و MAX کیف پول را متصل کنید",
             "view_tonviewer": "مشاهده در Tonviewer",
-            "d1": "۲۴ س", "chart_hi": "بیشترین", "chart_lo": "کمترین", "chart_chg": "تغییر",
+            "d1": "۲۴ س", "d90": "۹۰ روز", "rng_title": "بازهٔ زمانی", "rng_custom": "مقدار دلخواه (تعداد روز)",
+            "rng_days_ph": "مثلاً 14", "rng_apply": "اعمال", "rev_n": "عملکرد {n} روزه",
+            "priv_toast_alias": "🔒 حالت محرمانه: در رسیدها فقط نام مستعار شما دیده می‌شود و یوزرنیم تلگرامتان مخفی است.",
+            "priv_toast_user": "🔓 نمایش یوزرنیم: در رسیدها علاوه بر نام مستعار، یوزرنیم تلگرام شما هم نمایش داده می‌شود.",
+            "chart_hi": "بیشترین", "chart_lo": "کمترین", "chart_chg": "تغییر",
             "chart_loading": "در حال بارگذاری چارت…", "chart_err": "چارت موقتاً در دسترس نیست",
             "tap_chart": "برای دیدن چارت روی هر ارز بزنید",
             "info_wallet_t": "دارایی من کجاست؟",
@@ -978,21 +994,56 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 }}
 .dock-pill{{
   position:absolute;top:6px;bottom:6px;width:calc(25% - 3px);border-radius:20px;
-  background:linear-gradient(135deg,rgba(0,176,255,.26),rgba(0,124,232,.16));
-  border:1px solid rgba(0,152,234,.36);
-  box-shadow:0 6px 16px rgba(0,136,232,.16),inset 0 1.5px 0 rgba(255,255,255,.72);
-  transition:transform .32s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:0;
+  background:linear-gradient(135deg,rgba(0,176,255,.28),rgba(0,124,232,.16));
+  border:1px solid rgba(0,152,234,.38);
+  box-shadow:0 6px 18px rgba(0,136,232,.18),inset 0 1.5px 0 rgba(255,255,255,.78);
+  transition:transform .42s cubic-bezier(.34,1.56,.64,1),border-radius .34s ease;pointer-events:none;z-index:0;
+  will-change:transform;
+}}
+.dock-pill-in{{
+  display:block;width:100%;height:100%;border-radius:inherit;
+  background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.55),transparent 62%);
+}}
+.dock-pill.morph .dock-pill-in{{animation:pillSquish .44s cubic-bezier(.34,1.56,.64,1)}}
+@keyframes pillSquish{{
+  0%{{transform:scale(1,1)}}
+  32%{{transform:scale(1.26,.76)}}
+  66%{{transform:scale(.92,1.08)}}
+  100%{{transform:scale(1,1)}}
 }}
 .dock button{{
   position:relative;z-index:1;border:0;background:transparent;color:var(--mu);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   padding:8px 4px;border-radius:20px;font-size:.7rem;font-weight:800;cursor:pointer;
-  transition:color .18s,transform .15s;
+  transition:color .2s,transform .22s cubic-bezier(.34,1.56,.64,1);
 }}
-.dock button:active{{transform:scale(.92)}}
+.dock button:active{{transform:scale(.88)}}
 .dock button.on{{color:var(--ac)}}
-.dock button svg{{width:20px;height:20px;transition:transform .26s cubic-bezier(.34,1.56,.64,1)}}
-.dock button.on svg{{transform:translateY(-2px) scale(1.08)}}
+.dock button svg{{width:20px;height:20px;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}}
+.dock button span{{display:inline-block;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}}
+.dock button.on svg{{transform:translateY(-2px) scale(1.1)}}
+.dock button.pop svg{{animation:tabIconHop .46s cubic-bezier(.34,1.56,.64,1)}}
+.dock button.pop span{{animation:tabTxtWiggle .44s cubic-bezier(.34,1.56,.64,1)}}
+@keyframes tabIconHop{{
+  0%{{transform:translateY(0) scale(.86) rotate(0deg)}}
+  38%{{transform:translateY(-5px) scale(1.22) rotate(-7deg)}}
+  72%{{transform:translateY(-1px) scale(1.04) rotate(4deg)}}
+  100%{{transform:translateY(-2px) scale(1.1) rotate(0deg)}}
+}}
+@keyframes tabTxtWiggle{{
+  0%{{transform:translateY(0) scale(.92)}}
+  40%{{transform:translateY(-2px) scale(1.10)}}
+  75%{{transform:translateY(1px) scale(.97)}}
+  100%{{transform:translateY(0) scale(1)}}
+}}
+.time-btn{{
+  display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;
+  background:rgba(255,255,255,.20);border:1px solid rgba(255,255,255,.36);color:#fff;
+  font-size:.74rem;font-weight:800;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:0 4px 12px rgba(0,40,120,.14),inset 0 1px 0 rgba(255,255,255,.45);
+  transition:transform .22s cubic-bezier(.34,1.56,.64,1),background .18s;
+}}
+.time-btn:active{{transform:scale(.90) rotate(-3deg)}}
 /* Frosted Glass Modal / Sheet */
 .modal-bg{{
   position:fixed;inset:0;background:rgba(4,16,34,.42);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
@@ -1004,9 +1055,39 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   width:100%;max-width:460px;max-height:88vh;overflow-y:auto;border-radius:28px;padding:22px 20px;
   background:var(--glass-strong);backdrop-filter:blur(28px) saturate(200%);
   -webkit-backdrop-filter:blur(28px) saturate(200%);border:1px solid var(--glass-bd);box-shadow:var(--sh);
-  animation:sheetUp .24s cubic-bezier(.22,1,.36,1);
+  animation:sheetUp .28s cubic-bezier(.34,1.42,.64,1);
 }}
-@keyframes sheetUp{{0%{{opacity:0;transform:translateY(24px) scale(.98)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
+@keyframes sheetUp{{0%{{opacity:0;transform:translateY(28px) scale(.96)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
+/* Centered Elastic Liquid-Glass Bubble Dialog (for all (i) info sheets, delete confirms, & timeframe picker) */
+.bubble-bg{{
+  position:fixed;inset:0;background:rgba(4,16,34,.44);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  display:none;align-items:center;justify-content:center;z-index:110;padding:18px;
+}}
+.bubble-bg.open{{display:flex;animation:bgFade .18s ease forwards}}
+.bubble-bg.closing{{animation:bgFadeOut .2s ease forwards}}
+@keyframes bgFadeOut{{0%{{opacity:1}}100%{{opacity:0}}}}
+.bubble-box{{
+  width:min(368px,100%);max-height:82vh;overflow-y:auto;border-radius:28px;padding:20px 18px 18px;
+  background:var(--glass-strong);backdrop-filter:blur(30px) saturate(210%);
+  -webkit-backdrop-filter:blur(30px) saturate(210%);
+  border:1.5px solid var(--glass-bd);
+  box-shadow:0 24px 60px rgba(0,82,184,.28),0 4px 14px rgba(8,28,56,.10),inset 0 2px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
+  transform-origin:center center;
+  animation:bubbleIn .36s cubic-bezier(.34,1.56,.64,1) forwards;
+}}
+.bubble-bg.closing .bubble-box{{animation:bubbleOut .2s cubic-bezier(.4,0,1,1) forwards}}
+@keyframes bubbleIn{{
+  0%{{opacity:0;transform:scale(.62) translateY(12px)}}
+  58%{{opacity:1;transform:scale(1.04) translateY(-2px)}}
+  82%{{transform:scale(.985) translateY(0)}}
+  100%{{opacity:1;transform:scale(1) translateY(0)}}
+}}
+@keyframes bubbleOut{{
+  0%{{opacity:1;transform:scale(1)}}
+  30%{{transform:scale(1.03)}}
+  100%{{opacity:0;transform:scale(.66) translateY(10px)}}
+}}
+.bubble-box h3{{margin:0 0 11px;font-size:.98rem;font-weight:900;display:flex;align-items:center;gap:7px}}
 .sheet h3{{margin:0 0 14px;font-size:1.05rem;font-weight:800}}
 .fld{{margin-bottom:12px}}
 .fld label{{display:block;font-size:.76rem;font-weight:800;color:var(--mu);margin-bottom:5px}}
@@ -1015,10 +1096,10 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   background:var(--glass-in);
   color:var(--tx);font-size:.94rem;outline:none;
   box-shadow:inset 0 1.5px 4px rgba(0,80,160,.06),0 2px 8px rgba(0,104,214,.05);
-  transition:border-color .18s,box-shadow .18s;
+  transition:border-color .18s,box-shadow .2s,transform .22s cubic-bezier(.34,1.56,.64,1);
 }}
 .fld input:focus,.fld select:focus{{
-  border-color:var(--ac);box-shadow:0 0 0 3.5px rgba(0,152,234,.20);
+  border-color:var(--ac);box-shadow:0 0 0 3.5px rgba(0,152,234,.20);transform:scale(1.01);
 }}
 .seg{{
   display:flex;gap:5px;padding:4px;border-radius:15px;background:var(--glass-in);
@@ -1027,8 +1108,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .seg button{{
   flex:1;padding:9px 8px;border-radius:11px;border:0;background:transparent;
   color:var(--mu);font-size:.78rem;font-weight:800;cursor:pointer;
-  transition:all .2s cubic-bezier(.34,1.56,.64,1);
+  transition:all .22s cubic-bezier(.34,1.56,.64,1);
 }}
+.seg button:active{{transform:scale(.92)}}
 .seg button.on{{
   background:linear-gradient(135deg,var(--ac2),var(--ac));color:#fff;
   box-shadow:0 5px 14px rgba(0,136,232,.26);
@@ -1036,14 +1118,15 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .qr-wrap{{display:flex;justify-content:center;margin:14px 0}}
 .qr-wrap svg{{background:#fff;border-radius:18px;padding:12px;max-width:222px;height:auto;box-shadow:0 10px 28px rgba(0,82,184,.18)}}
 .toast{{
-  position:fixed;top:18px;left:50%;transform:translateX(-50%) translateY(-80px);
-  background:rgba(8,28,56,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
-  border:1px solid rgba(255,255,255,.22);color:#fff;padding:10px 18px;border-radius:999px;
-  font-size:.82rem;font-weight:700;z-index:120;opacity:0;
-  transition:all .24s cubic-bezier(.34,1.56,.64,1);pointer-events:none;
+  position:fixed;top:18px;left:50%;transform:translateX(-50%) translateY(-80px) scale(.92);
+  background:rgba(8,28,56,.90);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.22);color:#fff;padding:10px 18px;border-radius:20px;
+  font-size:.80rem;font-weight:700;z-index:130;opacity:0;max-width:min(380px,calc(100% - 28px));
+  text-align:center;line-height:1.45;
+  transition:all .3s cubic-bezier(.34,1.56,.64,1);pointer-events:none;
   box-shadow:0 12px 28px rgba(0,0,0,.24);
 }}
-.toast.show{{transform:translateX(-50%) translateY(0);opacity:1}}
+.toast.show{{transform:translateX(-50%) translateY(0) scale(1);opacity:1}}
 .guest-card{{text-align:center;padding:32px 20px;border-radius:26px;margin-top:24px}}
 .guest-card .tgp-logo{{width:66px;height:66px;margin:0 auto 14px}}
 .guest-card h1{{margin:0 0 8px;font-size:1.32rem}}
@@ -1060,9 +1143,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .kbtn{{
   padding:14px 0;border-radius:16px;border:1px solid var(--glass-bd);background:var(--glass-strong);
   color:var(--tx);font-size:1.18rem;font-weight:800;cursor:pointer;box-shadow:var(--sh-sm);
-  transition:transform .14s cubic-bezier(.34,1.56,.64,1);
+  transition:transform .16s cubic-bezier(.34,1.56,.64,1);
 }}
-.kbtn:active{{transform:scale(.92)}}
+.kbtn:active{{transform:scale(.90)}}
 .swap-box{{
   padding:13px 14px;border-radius:16px;background:var(--glass-in);border:1px solid var(--glass-edge);
   margin:10px 0 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;
@@ -1072,12 +1155,13 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .modal-hd{{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}}
 .modal-hd h3{{margin:0}}
 .info-btn{{
-  display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;border-radius:999px;
-  border:1px solid var(--glass-edge);background:var(--glass-in);color:var(--ac);font-size:.78rem;
-  font-weight:900;font-family:ui-serif,Georgia,serif;cursor:pointer;flex-shrink:0;box-shadow:var(--sh-sm);
-  transition:transform .16s cubic-bezier(.34,1.56,.64,1);
+  display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:999px;
+  border:1px solid var(--glass-edge);background:var(--glass-in);color:var(--ac);font-size:.60rem;line-height:1;
+  font-weight:900;font-family:ui-serif,Georgia,serif;cursor:pointer;flex-shrink:0;padding:0;
+  box-shadow:0 2px 6px rgba(0,104,214,.10);
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1),background .16s;
 }}
-.info-btn:active{{transform:scale(.88)}}
+.info-btn:active{{transform:scale(.82)}}
 .bal-bar{{
   display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.76rem;color:var(--mu);
   padding:8px 11px;border-radius:13px;background:var(--glass-in);border:1px solid var(--glass-edge);margin-bottom:10px;
@@ -1086,9 +1170,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .pct-row{{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:7px}}
 .pct-btn{{
   padding:6px 4px;border-radius:10px;border:1px solid var(--glass-edge);background:var(--glass-strong);
-  color:var(--ac);font-size:.73rem;font-weight:800;cursor:pointer;transition:transform .14s;
+  color:var(--ac);font-size:.73rem;font-weight:800;cursor:pointer;transition:transform .18s cubic-bezier(.34,1.56,.64,1);
 }}
-.pct-btn:active{{transform:scale(.92)}}
+.pct-btn:active{{transform:scale(.88)}}
 .bd-box{{
   padding:11px 13px;border-radius:15px;background:var(--glass-in);border:1px solid var(--glass-edge);
   margin:10px 0;display:flex;flex-direction:column;gap:6px;font-size:.77rem;
@@ -1101,7 +1185,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   padding:9px 12px;border-radius:13px;background:rgba(225,29,72,.10);border:1px solid rgba(225,29,72,.30);
   color:var(--er);font-size:.76rem;font-weight:700;line-height:1.5;margin:8px 0;display:none;
 }}
-.info-list{{margin:0 0 14px;padding-inline-start:18px;display:flex;flex-direction:column;gap:9px;font-size:.84rem;line-height:1.65;color:var(--tx)}}
+.info-list{{margin:0 0 14px;padding-inline-start:18px;display:flex;flex-direction:column;gap:8px;font-size:.82rem;line-height:1.62;color:var(--tx)}}
 </style>
 </head>
 <body>
@@ -1154,7 +1238,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
 <div class="dock-wrap" id="dock-wrap" style="display:none">
   <nav class="dock" id="dock">
-    <span class="dock-pill" id="dock-pill"></span>
+    <span class="dock-pill" id="dock-pill"><span class="dock-pill-in"></span></span>
     <button data-tab="0" class="on" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/>
@@ -1183,6 +1267,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 </div>
 
 <div class="modal-bg" id="modal-bg"><div class="sheet" id="modal-sheet"></div></div>
+<div class="bubble-bg" id="bubble-bg"><div class="bubble-box" id="bubble-box"></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -1195,6 +1280,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     lang:{json.dumps(lang)},
     tab:0,
     days:30,
+    customStats:null,
+    customChart:null,
     orderFilter:"all",
     data:null,
     balances:null,
@@ -1203,6 +1290,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     markets:[],
     revealed:{{}},
     modalOpen:false,
+    bubbleOpen:false,
     tcAddr:null,
     initData:(tg&&tg.initData)||""
   }};
@@ -1245,23 +1333,48 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   function t(k){{var d=I18N[S.lang]||I18N.en;return d[k]||I18N.en[k]||k;}}
   function esc(s){{return String(s==null?"":s).replace(/[&<>"']/g,function(c){{return{{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c];}});}}
   function haptic(k){{if(!tg||!tg.HapticFeedback)return;if(k==="ok")tg.HapticFeedback.notificationOccurred("success");else if(k==="sel")tg.HapticFeedback.selectionChanged();else tg.HapticFeedback.impactOccurred("light");}}
-  function toast(m){{var el=document.getElementById("toast");el.textContent=m;el.classList.add("show");clearTimeout(el._tm);el._tm=setTimeout(function(){{el.classList.remove("show");}},2400);}}
+  function toast(m){{var el=document.getElementById("toast");el.textContent=m;el.classList.add("show");clearTimeout(el._tm);el._tm=setTimeout(function(){{el.classList.remove("show");}},3200);}}
   function copyText(v){{if(navigator.clipboard)navigator.clipboard.writeText(v);haptic("tap");toast(t("copied"));}}
   function fmtUsd(v){{var n=Number(v||0);if(!n)return "$0.00";return "$"+(n>=1000?n.toLocaleString(undefined,{{maximumFractionDigits:2}}):(n>=1?n.toFixed(2):(n>=0.01?n.toFixed(4):n.toFixed(6))));}}
 
   function syncBackButton(){{
-    var need=S.modalOpen||S.tab!==0;
+    var need=S.bubbleOpen||S.modalOpen||S.tab!==0;
     var btn=document.getElementById("back-btn");
-    if(btn)btn.classList.toggle("show",S.tab!==0&&!S.modalOpen);
+    if(btn)btn.classList.toggle("show",S.tab!==0&&!S.modalOpen&&!S.bubbleOpen);
     if(tg&&tg.BackButton){{if(need)tg.BackButton.show();else tg.BackButton.hide();}}
   }}
   function handleBack(){{
     haptic("tap");
+    if(S.bubbleOpen){{closeBubbleModal();return;}}
     if(S.modalOpen){{closeModal();return;}}
     if(S.tab!==0){{setTab(0);}}
   }}
   document.getElementById("back-btn").onclick=handleBack;
   if(tg&&tg.BackButton){{tg.BackButton.onClick(handleBack);}}
+
+  var _bubbleTm=null;
+  function openBubbleModal(h){{
+    clearTimeout(_bubbleTm);
+    var bg=document.getElementById("bubble-bg"),box=document.getElementById("bubble-box");
+    bg.classList.remove("closing");
+    box.innerHTML=h;
+    S.bubbleOpen=true;
+    bg.classList.add("open");
+    syncBackButton();
+  }}
+  function closeBubbleModal(cb){{
+    var bg=document.getElementById("bubble-bg");
+    if(!S.bubbleOpen){{if(cb)cb();return;}}
+    S.bubbleOpen=false;
+    bg.classList.add("closing");
+    syncBackButton();
+    clearTimeout(_bubbleTm);
+    _bubbleTm=setTimeout(function(){{
+      bg.classList.remove("open","closing");
+      if(cb)cb();
+    }},195);
+  }}
+  document.getElementById("bubble-bg").onclick=function(e){{if(e.target===this)closeBubbleModal();}};
 
   function openModal(h){{
     if(S.posTimer){{clearInterval(S.posTimer);S.posTimer=null;}}
@@ -1272,6 +1385,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   }}
   function closeModal(){{
     if(S.posTimer){{clearInterval(S.posTimer);S.posTimer=null;}}
+    if(S.bubbleOpen)closeBubbleModal();
     S.modalOpen=false;
     document.getElementById("modal-bg").classList.remove("open");
     syncBackButton();
@@ -1306,19 +1420,29 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }};
   }});
 
-  function positionPill(){{
+  function positionPill(animate){{
     var pill=document.getElementById("dock-pill");if(!pill)return;
     var rtl=document.documentElement.dir==="rtl";
     pill.style.left=rtl?"auto":"6px";
     pill.style.right=rtl?"6px":"auto";
     pill.style.transform="translateX("+(rtl?-S.tab*100:S.tab*100)+"%)";
+    if(animate){{
+      pill.classList.remove("morph");
+      void pill.offsetWidth;
+      pill.classList.add("morph");
+    }}
   }}
   function setTab(i){{
     if(S.tab===i)return;
     S.tab=i;haptic("sel");
-    document.querySelectorAll("#dock button").forEach(function(b){{b.classList.toggle("on",Number(b.getAttribute("data-tab"))===i);}});
+    document.querySelectorAll("#dock button").forEach(function(b){{
+      var on=Number(b.getAttribute("data-tab"))===i;
+      b.classList.toggle("on",on);
+      b.classList.remove("pop");
+      if(on){{void b.offsetWidth;b.classList.add("pop");}}
+    }});
     document.querySelectorAll(".view").forEach(function(v,idx){{v.classList.toggle("on",idx===i);}});
-    positionPill();
+    positionPill(true);
     syncBackButton();
   }}
   document.querySelectorAll("#dock button").forEach(function(b){{b.onclick=function(){{setTab(Number(b.getAttribute("data-tab")));}};}});
@@ -1356,7 +1480,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       gift:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>',
       tag:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
       rcpt:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
-      trash:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'
+      trash:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+      clock:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>'
     }};
     return m[name]||"";
   }}
@@ -1408,6 +1533,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     var m={{
       TON:['#0098EA','<path d="M16 25.5L8.2 13.4c-.9-1.4.1-3.2 1.8-3.2h12c1.7 0 2.7 1.8 1.8 3.2L16 25.5zm0-4.2l4.7-7.7c.3-.5-.1-1.1-.6-1.1h-8.2c-.5 0-.9.6-.6 1.1L16 21.3z" fill="#fff"/>'],
       TRX:['#EF0027','<path d="M8.5 9.5l15.8 2.8-9.2 12.2L8.5 9.5zm2.4 2.1l4.4 9.5 5.4-7.1-9.8-2.4zm10.9 1.6l-4.2 1.9-1.7 5.6 5.9-7.5z" fill="#fff"/>'],
+      USDT:['#26A17B','<path d="M10.2 10.6h11.6v2.7h-4.4v1.8c3.3.2 5.7.9 5.7 1.8 0 .9-2.4 1.6-5.7 1.8v4.7h-2.8v-4.7c-3.3-.2-5.7-.9-5.7-1.8 0-.9 2.4-1.6 5.7-1.8v-1.8h-4.4v-2.7zm5.8 5.4c-2.6 0-4.4.4-4.4.9s1.8.9 4.4.9 4.4-.4 4.4-.9-1.8-.9-4.4-.9z" fill="#fff"/>'],
       BTC:['#F7931A','<path d="M18.6 15.1c1-.5 1.6-1.3 1.5-2.5-.1-1.7-1.5-2.3-3.2-2.5V8.3h-1.4v1.7h-1.1V8.3H13v1.8h-2.1v1.4h.9c.5 0 .7.2.7.6v7.4c0 .4-.2.6-.7.6h-.9v1.5H13v1.8h1.4v-1.8h1.1v1.8h1.4v-1.8c2.2-.1 3.7-1 3.8-2.9.1-1.4-.7-2.2-2.1-2.6zm-4.1-3.4h1.6c1.1 0 1.8.4 1.8 1.3s-.7 1.3-1.8 1.3h-1.6v-2.6zm1.9 7.8h-1.9v-2.9h1.9c1.2 0 2 .5 2 1.4 0 1-.8 1.5-2 1.5z" fill="#fff"/>'],
       ETH:['#627EEA','<path d="M16 6.8l-5.7 9.4 5.7 3.4 5.7-3.4L16 6.8z" fill="#fff"/><path d="M16 21l-5.7-3.3L16 25.4l5.7-7.7L16 21z" fill="rgba(255,255,255,.82)"/>'],
       SOL:['#7B4BFF','<path d="M10.4 11.4l1.7-1.9h10.3c.4 0 .6.5.3.8l-1.7 1.9H10.7c-.4 0-.6-.5-.3-.8zm0 9.6l1.7-1.9h10.3c.4 0 .6.5.3.8L21 21.8H10.7c-.4 0-.6-.5-.3-.8zm12.3-4.8L21 14.3H10.7c-.4 0-.6.5-.3.8l1.7 1.9h10.3c.4 0 .6-.5.3-.8z" fill="#fff"/>'],
@@ -1605,7 +1731,11 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   function render(){{
     if(!S.data){{renderGuest();return;}}
     document.getElementById("dock-wrap").style.display="block";
-    var d=S.data,st=S.days===7?d.stats_7d:d.stats_30d,pts=S.days===7?(d.chart_7d||[]):(d.chart_30d||[]);
+    var d=S.data;
+    var st=S.days===7?d.stats_7d:(S.days===30?d.stats_30d:(S.customStats||d.stats_30d));
+    var pts=S.days===7?(d.chart_7d||[]):(S.days===30?(d.chart_30d||[]):(S.customChart||d.chart_30d||[]));
+    var rngSub=S.days===7?t("rev_7"):(S.days===30?t("rev_30"):t("rev_n").replace("{{n}}",String(S.days)));
+    var rngLbl=S.days===7?t("d7"):(S.days===30?t("d30"):(S.days===90?t("d90"):(S.days+"D")));
     var rev=st.by_asset.length?st.by_asset.map(function(x){{return x.formatted;}}).join(" · "):"0 TON";
     var recentHtml=d.orders.slice(0,4).map(function(o){{return orderCard(o,false);}}).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>';
     var balPill=(S.balances&&S.balances.total_usd!=null)
@@ -1613,8 +1743,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       :"";
 
     var v0='<section class="view '+(S.tab===0?"on":"")+'">'
-      +'<div class="card hero"><div class="hero-top"><div><small style="opacity:.9">'+esc(t("welcome"))+', '+esc(d.user.display_name||"User")+'</small><div style="font-size:.82rem;font-weight:800;margin-top:2px">'+esc(S.days===7?t("rev_7"):t("rev_30"))+'</div></div>'
-      +'<div class="pill-sw"><button type="button" data-days="7" class="'+(S.days===7?"on":"")+'">'+esc(t("d7"))+'</button><button type="button" data-days="30" class="'+(S.days===30?"on":"")+'">'+esc(t("d30"))+'</button></div></div>'
+      +'<div class="card hero"><div class="hero-top"><div><small style="opacity:.9">'+esc(t("welcome"))+', '+esc(d.user.display_name||"User")+'</small><div style="font-size:.82rem;font-weight:800;margin-top:2px">'+esc(rngSub)+'</div></div>'
+      +'<button type="button" class="time-btn" id="btn-range" aria-label="Timeframe">'+svgIcon("clock")+'<span>'+esc(rngLbl)+'</span></button></div>'
       +balPill
       +'<div class="hero-amt">'+esc(rev)+'</div>'
       +'<div class="stats-grid"><div class="stat-box"><small>'+esc(t("orders"))+'</small><b>'+st.total_orders+'</b></div><div class="stat-box"><small>'+esc(t("paid"))+'</small><b>'+st.paid_orders+'</b></div><div class="stat-box"><small>'+esc(t("conv"))+'</small><b>'+st.conversion_rate+'%</b></div></div></div>'
@@ -1733,7 +1863,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
   function bindActions(pts){{
     var r=document.getElementById("app-root");
-    r.querySelectorAll("[data-days]").forEach(function(b){{b.onclick=function(){{S.days=Number(b.getAttribute("data-days"));haptic("sel");render();}};}});
+    var brng=document.getElementById("btn-range");if(brng)brng.onclick=function(){{haptic("tap");openRangeBubble();}};
     r.querySelectorAll("[data-of]").forEach(function(b){{b.onclick=function(){{S.orderFilter=b.getAttribute("data-of");haptic("sel");render();}};}});
     r.querySelectorAll("[data-copy]").forEach(function(b){{b.onclick=function(){{copyText(b.getAttribute("data-copy"));}};}});
     r.querySelectorAll("[data-rcpt]").forEach(function(b){{b.onclick=function(){{haptic("tap");openReceiptModal(b.getAttribute("data-rcpt"));}};}});
@@ -1766,7 +1896,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       b.onclick=function(){{
         var id=Number(b.getAttribute("data-del-promo"));
         confirmSheet(t("confirm_del_promo"),function(){{
-          api("DELETE","/api/app/promos/"+id).then(function(){{haptic("ok");closeModal();loadBootstrap();}}).catch(function(e){{toast(e.message);}});
+          api("DELETE","/api/app/promos/"+id).then(function(){{haptic("ok");closeBubbleModal();loadBootstrap();}}).catch(function(e){{toast(e.message);}});
         }});
       }};
     }});
@@ -1776,7 +1906,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       haptic("sel");
       api("POST","/api/app/privacy",{{show_username:nextVal}}).then(function(res){{
         if(S.data&&S.data.user)S.data.user.show_username=!!res.show_username;
-        toast(res.show_username?t("priv_user"):t("priv_alias"));
+        toast(res.show_username?t("priv_toast_user"):t("priv_toast_alias"));
         render();
       }}).catch(function(e){{toast(e.message);}});
     }};
@@ -1875,10 +2005,46 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }};
   }}
 
+  function openRangeBubble(){{
+    openBubbleModal('<h3>'+svgIcon("clock")+'<span>'+esc(t("rng_title"))+'</span></h3>'
+      +'<div class="seg" id="rng-pre" style="margin-bottom:12px">'
+      +'<button type="button" data-rd="7" class="'+(S.days===7?"on":"")+'">'+esc(t("d7"))+'</button>'
+      +'<button type="button" data-rd="30" class="'+(S.days===30?"on":"")+'">'+esc(t("d30"))+'</button>'
+      +'<button type="button" data-rd="90" class="'+(S.days===90?"on":"")+'">'+esc(t("d90"))+'</button>'
+      +'</div>'
+      +'<div class="fld" style="margin-bottom:12px"><label>'+esc(t("rng_custom"))+'</label>'
+      +'<div style="display:flex;gap:8px"><input id="rng-in" type="number" min="1" max="365" inputmode="numeric" value="'+(S.days!==7&&S.days!==30&&S.days!==90?S.days:"")+'" placeholder="'+esc(t("rng_days_ph"))+'" style="direction:ltr">'
+      +'<button class="btn-main" id="rng-go" type="button" style="width:auto;padding:10px 16px;flex-shrink:0">'+esc(t("rng_apply"))+'</button></div></div>'
+      +'<button class="btn-sec" id="rng-cl" type="button">'+esc(t("close"))+'</button>');
+    document.getElementById("rng-cl").onclick=function(){{closeBubbleModal();}};
+    function applyDays(n){{
+      n=Math.max(1,Math.min(365,Math.round(Number(n)||30)));
+      haptic("sel");
+      if(n===7||n===30){{
+        S.days=n;S.customStats=null;S.customChart=null;
+        closeBubbleModal(function(){{render();}});
+        return;
+      }}
+      closeBubbleModal();
+      api("GET","/api/app/stats?days="+n).then(function(res){{
+        S.days=res.days||n;S.customStats=res.stats;S.customChart=res.chart;
+        haptic("ok");render();
+      }}).catch(function(e){{toast(e.message);}});
+    }}
+    document.querySelectorAll("#rng-pre button").forEach(function(b){{
+      b.onclick=function(){{applyDays(Number(b.getAttribute("data-rd")));}};
+    }});
+    document.getElementById("rng-go").onclick=function(){{
+      var v=parseInt((document.getElementById("rng-in").value||"").trim(),10);
+      if(!v||v<1||v>365){{toast("1 – 365");return;}}
+      applyDays(v);
+    }};
+  }}
+
   function confirmSheet(msg,onOk){{
-    openModal('<h3>'+esc(msg)+'</h3><div style="display:flex;gap:9px;margin-top:16px"><button class="btn-main" style="background:linear-gradient(135deg,#f43f5e,#e11d48)" id="c-yes" type="button">'+esc(t("yes"))+'</button><button class="btn-sec" id="c-no" type="button">'+esc(t("cancel"))+'</button></div>');
-    document.getElementById("c-yes").onclick=onOk;
-    document.getElementById("c-no").onclick=closeModal;
+    openBubbleModal('<h3>'+esc(msg)+'</h3><div style="display:flex;gap:9px;margin-top:14px"><button class="btn-main" style="background:linear-gradient(135deg,#f43f5e,#e11d48)" id="c-yes" type="button">'+esc(t("yes"))+'</button><button class="btn-sec" id="c-no" type="button">'+esc(t("cancel"))+'</button></div>');
+    document.getElementById("c-yes").onclick=function(){{closeBubbleModal(onOk);}};
+    document.getElementById("c-no").onclick=function(){{closeBubbleModal();}};
   }}
 
   function openCreateLink(){{
@@ -1998,19 +2164,19 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     return defW?defW.address:null;
   }}
 
-  function openInfoSheet(kind,onBack){{
+  function openInfoSheet(kind,_onBack){{
     var title=t("info_"+kind+"_t"),bullets=t("info_"+kind+"_b");
     if(!Array.isArray(bullets))bullets=[String(bullets||"")];
     var showTv=(kind==="wallet"||kind==="send"||kind==="swap");
     var addr=showTv?activeTonAddr():null;
     var tvBtn=addr?'<button class="btn-sec" id="inf-tv" type="button" style="margin-bottom:8px">'+svgIcon("ext")+'<span>'+esc(t("view_tonviewer"))+' ('+esc(shortAddr(addr))+')</span></button>':"";
-    openModal('<div class="modal-hd"><h3>'+esc(title)+'</h3></div>'
+    openBubbleModal('<h3><span class="info-btn" style="pointer-events:none">i</span><span>'+esc(title)+'</span></h3>'
       +'<ul class="info-list">'+bullets.map(function(b){{return '<li>'+esc(b)+'</li>';}}).join("")+'</ul>'
       +tvBtn
-      +'<button class="btn-main" id="inf-ok" type="button">'+esc(onBack?t("back"):t("close"))+'</button>');
+      +'<button class="btn-main" id="inf-ok" type="button">'+esc(t("close"))+'</button>');
     var tv=document.getElementById("inf-tv");
     if(tv)tv.onclick=function(){{openExternal("https://tonviewer.com/"+encodeURIComponent(addr));}};
-    document.getElementById("inf-ok").onclick=function(){{if(onBack)onBack();else closeModal();}};
+    document.getElementById("inf-ok").onclick=function(){{closeBubbleModal();}};
   }}
 
   function trimDec(n,places){{
@@ -2571,6 +2737,70 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 "public_base": base,
                 "require_verified_recipient": settings.require_verified_recipient,
             },
+        }, headers={"Cache-Control": "no-store"})
+
+    async def api_stats(request: web.Request) -> web.Response:
+        user, _ = await _auth_webapp(request)
+        try:
+            days = int(request.query.get("days", "30"))
+        except ValueError:
+            days = 30
+        days = max(1, min(365, days))
+        now_ts = time.time()
+        g = time.gmtime(now_ts)
+        today_utc = calendar.timegm((g.tm_year, g.tm_mon, g.tm_mday, 0, 0, 0))
+        since_ts = today_utc - (days - 1) * 86400
+        st, income_rows = await asyncio.gather(
+            store.user_analytics(user.telegram_id, since=since_ts),
+            store.user_income(user.telegram_id, since_ts, now_ts + 1),
+        )
+        buckets: dict[int, list[Any]] = {
+            today_utc - i * 86400: [Decimal(0), 0] for i in range(days - 1, -1, -1)
+        }
+        for it in income_rows:
+            ts = float(it.confirmed_at or it.created_at or 0)
+            gt = time.gmtime(ts)
+            day_k = calendar.timegm((gt.tm_year, gt.tm_mon, gt.tm_mday, 0, 0, 0))
+            if day_k not in buckets:
+                continue
+            got = int(it.received_nano if it.received_nano is not None else it.amount_nano)
+            rate = it.usd_rate or ("1" if it.asset in ("USDT_TON", "USDT_TRON") else None)
+            val = usd_value(got, it.asset, rate) if rate is not None else None
+            if val is not None:
+                buckets[day_k][0] += val
+            buckets[day_k][1] += 1
+        all_pts: list[dict[str, Any]] = [
+            {"day": time.strftime("%m-%d", time.gmtime(dk)), "usd": float(buckets[dk][0]), "count": int(buckets[dk][1])}
+            for dk in sorted(buckets)
+        ]
+        # Downsample very wide custom windows (>45 days) cleanly into ~30 buckets so the chart stays crisp.
+        if len(all_pts) > 45:
+            step = max(2, len(all_pts) // 30)
+            chart: list[dict[str, Any]] = []
+            for idx in range(0, len(all_pts), step):
+                chunk = all_pts[idx:idx + step]
+                chart.append({
+                    "day": chunk[-1]["day"],
+                    "usd": round(sum(float(c["usd"]) for c in chunk), 2),
+                    "count": sum(int(c["count"]) for c in chunk),
+                })
+        else:
+            chart = all_pts
+        tot = int(st.get("total_orders") or 0)
+        paid = int(st.get("paid_orders") or 0)
+        by_a = [
+            {"asset": code, "units": int(u), "formatted": format_amount(int(u), code, symbol=True)}
+            for code, u in sorted((st.get("by_asset") or {}).items())
+        ]
+        return web.json_response({
+            "days": days,
+            "stats": {
+                "total_orders": tot,
+                "paid_orders": paid,
+                "conversion_rate": round(paid / tot * 100, 1) if tot else 0.0,
+                "by_asset": by_a,
+            },
+            "chart": chart,
         }, headers={"Cache-Control": "no-store"})
 
     async def api_balances(request: web.Request) -> web.Response:
@@ -3314,6 +3544,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     app.router.add_get("/tonconnect-manifest.json", tonconnect_manifest)
     app.router.add_get("/icon.svg", icon_svg)
     app.router.add_get("/api/app/bootstrap", api_bootstrap)
+    app.router.add_get("/api/app/stats", api_stats)
     app.router.add_get("/api/app/balances", api_balances)
     app.router.add_get("/api/app/wallet-balance", api_wallet_balance)
     app.router.add_get("/api/app/markets", api_markets)

@@ -2011,8 +2011,8 @@ class BotHandlers:
             await self.store.set_show_username(uid, new_val)
             user.show_username = new_val
             await self.store.audit(uid, "user.privacy", "user", str(uid), {"show_username": new_val})
-            msg = (tr("🔓 نام کاربری شما کنار نام مستعار در رسیدها نمایش داده می‌شود.") if new_val
-                   else tr("🔒 هویت تلگرام مخفی شد؛ طرف مقابل فقط نام مستعار شما را می‌بیند."))
+            msg = (tr("🔓 نمایش نام کاربری فعال شد: در رسیدها علاوه بر نام مستعار، یوزرنیم تلگرام شما هم نمایش داده می‌شود.") if new_val
+                   else tr("🔒 حالت محرمانه فعال شد: در رسیدها فقط نام مستعار شما دیده می‌شود و یوزرنیم تلگرامتان مخفی است."))
             await self.notice(cid, msg, alert=False)
             await self.profile(user, cid, mid)
         elif parts[:2] == ["u", "stats"]:
