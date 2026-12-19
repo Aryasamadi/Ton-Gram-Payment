@@ -323,7 +323,8 @@ class Phase2Tests(Base):
         # Direct renderer check
         svg = render_receipt_svg(it, verify_url=f"https://pay.example.com/o/{trk}")
         self.assertIn("<svg", svg)
-        self.assertIn("TonGram Pay", svg)
+        self.assertIn("Ton Gram Payment", svg)
+        self.assertIn("tgp-lbg", svg)
         self.assertIn("CONFIRMED", svg)
         self.assertIn("4 TON", svg)
         self.assertIn(trk, svg)

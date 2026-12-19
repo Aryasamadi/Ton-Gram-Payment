@@ -656,42 +656,41 @@ html[data-theme="dark"]{{
   --sh-sm:0 8px 22px rgba(0,0,0,.28),inset 0 1.5px 0 var(--spec-top);
 }}
 *{{box-sizing:border-box;-webkit-tap-highlight-color:transparent}}
-html,body{{margin:0;padding:0;min-height:100vh;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--tx);overflow-x:hidden}}
+html,body{{margin:0;padding:0;min-height:100vh;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--tx);overflow-x:clip;overscroll-behavior-y:none}}
 body{{
   background:var(--bg-mesh);
-  background-attachment:fixed;
   padding:0 14px calc(98px + env(safe-area-inset-bottom));
 }}
-/* High-definition Gemini-style silky atmospheric blue & white fluid wave mesh (zero hard edges) */
-.bg-scene{{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}}
-.aur{{position:absolute;width:130vmax;height:130vmax;filter:blur(42px);will-change:transform;opacity:.92}}
+/* High-definition Gemini-style silky atmospheric blue & white fluid wave mesh (zero blur jitter, locked 60fps) */
+.bg-scene{{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;contain:strict;transform:translateZ(0)}}
+.aur{{position:absolute;width:130vmax;height:130vmax;will-change:transform;backface-visibility:hidden;opacity:.92}}
 .aur.a1{{top:-48vmax;left:-42vmax;background:var(--aur1);animation:aurA 28s ease-in-out infinite}}
 .aur.a2{{top:-14vmax;right:-52vmax;background:var(--aur2);animation:aurB 34s ease-in-out infinite}}
 .aur.a3{{top:22vmax;left:-38vmax;background:var(--aur3);animation:aurC 31s ease-in-out infinite}}
 .aur.a4{{bottom:-54vmax;right:-36vmax;background:var(--aur4);animation:aurD 38s ease-in-out infinite}}
 @keyframes aurA{{
-  0%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
-  33%{{transform:translate3d(12vmax,8vmax,0) scale(1.12,.94) rotate(12deg)}}
-  66%{{transform:translate3d(-4vmax,14vmax,0) scale(.94,1.08) rotate(-8deg)}}
-  100%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
+  0%{{transform:translate3d(0,0,0) scale(1)}}
+  33%{{transform:translate3d(10vmax,7vmax,0) scale(1.08,.96)}}
+  66%{{transform:translate3d(-4vmax,11vmax,0) scale(.96,1.06)}}
+  100%{{transform:translate3d(0,0,0) scale(1)}}
 }}
 @keyframes aurB{{
-  0%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
-  35%{{transform:translate3d(-14vmax,10vmax,0) scale(1.10,.92) rotate(-14deg)}}
-  70%{{transform:translate3d(-6vmax,-10vmax,0) scale(.95,1.10) rotate(9deg)}}
-  100%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
+  0%{{transform:translate3d(0,0,0) scale(1)}}
+  35%{{transform:translate3d(-11vmax,8vmax,0) scale(1.07,.95)}}
+  70%{{transform:translate3d(-5vmax,-8vmax,0) scale(.96,1.07)}}
+  100%{{transform:translate3d(0,0,0) scale(1)}}
 }}
 @keyframes aurC{{
-  0%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
-  40%{{transform:translate3d(14vmax,-9vmax,0) scale(1.14,.95) rotate(10deg)}}
-  75%{{transform:translate3d(8vmax,8vmax,0) scale(.94,1.06) rotate(-10deg)}}
-  100%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
+  0%{{transform:translate3d(0,0,0) scale(1)}}
+  40%{{transform:translate3d(11vmax,-7vmax,0) scale(1.09,.96)}}
+  75%{{transform:translate3d(6vmax,7vmax,0) scale(.96,1.05)}}
+  100%{{transform:translate3d(0,0,0) scale(1)}}
 }}
 @keyframes aurD{{
-  0%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
-  38%{{transform:translate3d(-11vmax,-10vmax,0) scale(1.09,.93) rotate(-11deg)}}
-  72%{{transform:translate3d(9vmax,-12vmax,0) scale(.95,1.09) rotate(8deg)}}
-  100%{{transform:translate3d(0,0,0) scale(1) rotate(0deg)}}
+  0%{{transform:translate3d(0,0,0) scale(1)}}
+  38%{{transform:translate3d(-9vmax,-8vmax,0) scale(1.07,.95)}}
+  72%{{transform:translate3d(7vmax,-9vmax,0) scale(.96,1.07)}}
+  100%{{transform:translate3d(0,0,0) scale(1)}}
 }}
 .shell{{position:relative;z-index:1;max-width:480px;margin:0 auto;padding-top:12px}}
 .glass{{
@@ -837,7 +836,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .chart-pt{{cursor:pointer;transition:r .15s}}
 .chart-foot{{display:flex;justify-content:space-between;font-size:.69rem;color:var(--mu);margin-top:4px;direction:ltr}}
 /* Live Crypto Market Strip */
-.mkt-strip{{display:flex;gap:8px;overflow-x:auto;padding:2px 1px 4px;scrollbar-width:none}}
+.mkt-strip{{display:flex;gap:8px;overflow-x:auto;padding:2px 1px 4px;scrollbar-width:none;min-height:76px;align-items:stretch}}
 .mkt-strip::-webkit-scrollbar{{display:none}}
 .mkt-tile{{
   flex:0 0 auto;min-width:128px;padding:10px 12px;border-radius:18px;cursor:pointer;
@@ -991,6 +990,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 }}
 .dock{{
   position:relative;display:grid;grid-template-columns:repeat(4,1fr);padding:6px;border-radius:26px;
+  overflow:hidden;contain:layout style;
   background:var(--glass-strong);backdrop-filter:blur(26px) saturate(200%);
   -webkit-backdrop-filter:blur(26px) saturate(200%);
   border:1px solid var(--glass-bd);
@@ -998,7 +998,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 }}
 .dock-pill{{
   position:absolute;top:6px;bottom:6px;width:calc(25% - 3px);border-radius:20px;
-  transition:transform .44s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:0;
+  transition:transform .42s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:0;
   will-change:transform;
 }}
 .dock-pill-in{{
@@ -1008,12 +1008,12 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   box-shadow:0 6px 16px rgba(0,136,232,.16),inset 0 1.5px 0 rgba(255,255,255,.72);
   transform-origin:center center;will-change:transform;
 }}
-.dock-pill.morph .dock-pill-in{{animation:pillSquish .48s cubic-bezier(.34,1.56,.64,1)}}
+.dock-pill.morph .dock-pill-in{{animation:pillSquish .44s cubic-bezier(.34,1.56,.64,1)}}
 @keyframes pillSquish{{
   0%{{transform:scale(1,1)}}
-  28%{{transform:scale(1.42,.68)}}
-  58%{{transform:scale(.86,1.14)}}
-  80%{{transform:scale(1.05,.96)}}
+  30%{{transform:scale(1.24,.80)}}
+  62%{{transform:scale(.92,1.08)}}
+  84%{{transform:scale(1.03,.98)}}
   100%{{transform:scale(1,1)}}
 }}
 .dock button{{
@@ -1106,7 +1106,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   transition:border-color .18s,box-shadow .2s,transform .22s cubic-bezier(.34,1.56,.64,1);
 }}
 .fld input:focus,.fld select:focus{{
-  border-color:var(--ac);box-shadow:0 0 0 3.5px rgba(0,152,234,.20);transform:scale(1.01);
+  border-color:var(--ac);box-shadow:0 0 0 3.5px rgba(0,152,234,.20);
 }}
 .seg{{
   display:flex;gap:5px;padding:4px;border-radius:15px;background:var(--glass-in);
@@ -1746,8 +1746,10 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     var rngLbl=S.days===7?t("d7"):(S.days===30?t("d30"):(S.days===90?t("d90"):(S.days+"D")));
     var rev=st.by_asset.length?st.by_asset.map(function(x){{return x.formatted;}}).join(" · "):"0 TON";
     var recentHtml=d.orders.slice(0,4).map(function(o){{return orderCard(o,false);}}).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>';
-    var balPill=(S.balances&&S.balances.total_usd!=null)
-      ?'<div class="hero-bal-pill" id="go-bal">'+svgIcon("wallet")+'<span>'+esc(t("bal_total"))+': '+esc(fmtUsd(S.balances.total_usd))+'</span></div>'
+    var hasVerHome=d.user&&Number(d.user.verified_wallets||0)>0;
+    var balPillVal=(S.balances&&S.balances.total_usd!=null)?fmtUsd(S.balances.total_usd):"…";
+    var balPill=hasVerHome
+      ?'<div class="hero-bal-pill" id="go-bal">'+svgIcon("wallet")+'<span>'+esc(t("bal_total"))+': '+esc(balPillVal)+'</span></div>'
       :"";
 
     var v0='<section class="view '+(S.tab===0?"on":"")+'">'
@@ -1858,9 +1860,12 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'</div>'
       +'</section>';
 
+    var _prevY=window.scrollY||0,_ms=document.getElementById("mkt-strip"),_prevMX=_ms?_ms.scrollLeft:0;
     document.getElementById("app-root").innerHTML=v0+v1+v2+v3;
+    var _ms2=document.getElementById("mkt-strip");if(_ms2&&_prevMX)_ms2.scrollLeft=_prevMX;
     bindActions(pts);
     syncBackButton();
+    if(_prevY>0&&Math.abs((window.scrollY||0)-_prevY)>2)window.scrollTo(0,_prevY);
   }}
 
   function bindMarketActions(){{
@@ -2503,7 +2508,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
           S.markets=j.items;
           var strip=document.getElementById("mkt-strip");
           if(strip){{
+            var _sx=strip.scrollLeft;
             strip.innerHTML=S.markets.map(marketTileHtml).join("");
+            if(_sx)strip.scrollLeft=_sx;
             bindMarketActions();
           }}
         }}
@@ -2515,16 +2522,18 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     S.balLoading=true;
     api("GET","/api/app/balances"+(force?"?force=1":"")).then(function(b){{
       S.balances=b;S.balLoading=false;
-      if(S.data&&!S.modalOpen)render();
+      if(S.data&&!S.modalOpen&&!S.bubbleOpen)render();
     }}).catch(function(){{S.balLoading=false;}});
   }}
 
+  var _lastSync=0;
   function loadBootstrap(){{
     if(!S.initData){{renderGuest();return;}}
+    _lastSync=Date.now();
     api("GET","/api/app/bootstrap").then(function(d){{
       S.data=d;
       if(d.user&&d.user.language&&I18N[d.user.language]){{S.lang=d.user.language;syncLangUI();}}
-      if(!S.modalOpen)render();
+      if(!S.modalOpen&&!S.bubbleOpen)render();
       if(!S.balances)loadBalances(false);
     }}).catch(function(e){{
       toast(e.message);
@@ -2532,9 +2541,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }});
   }}
 
-  // Automatically re-sync whenever returning from Bot chat to Mini App so cleared history/orders update immediately.
+  // Automatically re-sync when returning from Bot chat (debounced so brief focus changes never cause jumps).
   document.addEventListener("visibilitychange",function(){{
-    if(!document.hidden&&S.initData){{loadBootstrap();}}
+    if(!document.hidden&&S.initData&&!S.modalOpen&&!S.bubbleOpen&&(Date.now()-_lastSync>5000)){{loadBootstrap();}}
   }});
 
   syncLangUI();
