@@ -3,6 +3,6 @@ pytest==8.3.5
 pytest-cov==7.1.0
 ruff==0.17.6
 mypy==2.4.1
-bandit==1.8.3
+bandit==1.9.4
 pip-audit==2.10.1
 coverage==7.10.7
