@@ -86,6 +86,7 @@ LOGO_SVG = (
 )
 
 _SEC_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": (
