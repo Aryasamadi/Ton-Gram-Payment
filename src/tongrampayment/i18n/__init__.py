@@ -13,9 +13,9 @@ from typing import Any
 
 from . import ar, en, ru
 
-LANGS = ("fa", "en", "ru", "ar")
+LANGS = ("en", "ru", "ar", "fa")
 DEFAULT = "fa"
-NAMES = {"fa": "🇮🇷 فارسی", "en": "🇬🇧 English", "ru": "🇷🇺 Русский", "ar": "🇸🇦 العربية"}
+NAMES = {"en": "🇬🇧 English", "ru": "🇷🇺 Русский", "ar": "🇸🇦 العربية", "fa": "🇮🇷 فارسی"}
 RTL = frozenset({"fa", "ar"})
 _ZW = str.maketrans("", "", "\u200c\u200f\u200e")
 

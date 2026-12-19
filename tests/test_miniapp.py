@@ -126,7 +126,7 @@ class MiniAppRoutesAndBotUxTests(Base):
         init_u1 = _sign_init_data(self.s.bot_token, {"id": 1, "first_name": "Payer1"})
 
         async with TestClient(TestServer(app)) as client:
-            # 1. GET /app renders liquid-glass dashboard HTML with Telegram WebApp SDK, aurora bg & BackButton
+            # 1. GET /app renders liquid-glass dashboard HTML with fluid waves (no grid), BackButton & EN-RU-AR-FA order
             r = await client.get("/app?lang=fa")
             self.assertEqual(r.status, 200)
             body = await r.text()
@@ -136,15 +136,21 @@ class MiniAppRoutesAndBotUxTests(Base):
             self.assertIn("lang-menu", body)
             self.assertIn("back-btn", body)
             self.assertIn("BackButton", body)
-            self.assertIn("bg-grid", body)
+            self.assertIn("bg-waves", body)
+            self.assertNotIn("bg-grid", body)
+            self.assertLess(body.index('data-lang="en"'), body.index('data-lang="ru"'))
+            self.assertLess(body.index('data-lang="ru"'), body.index('data-lang="ar"'))
+            self.assertLess(body.index('data-lang="ar"'), body.index('data-lang="fa"'))
 
-            # 1b. /p/{code} and /o/{tracking} carry Back button & preserve from=app on order submit
+            # 1b. /p/{code} and /o/{tracking} carry Back button, fluid waves (no grid), & preserve from=app
             rp = await client.get(f"/p/{link.code}?lang=fa&from=app")
             self.assertEqual(rp.status, 200)
             p_html = await rp.text()
             self.assertIn("back-btn show", p_html)
             self.assertIn("BackButton", p_html)
             self.assertIn("goBack()", p_html)
+            self.assertIn("bg-waves", p_html)
+            self.assertNotIn("bg-grid", p_html)
             r_sub = await client.post(f"/p/{link.code}/order?lang=fa&from=app",
                                       data={"payer": "MiniAppUser"}, allow_redirects=False)
             self.assertEqual(r_sub.status, 302)
@@ -161,12 +167,14 @@ class MiniAppRoutesAndBotUxTests(Base):
             r_bad = await client.get("/api/app/bootstrap", headers={"X-Telegram-Init-Data": init_u2 + "x"})
             self.assertEqual(r_bad.status, 401)
 
-            # 3. Valid bootstrap returns strictly scoped data for user 2 (no secrets)
+            # 3. Valid bootstrap returns strictly scoped data + 7d/30d revenue chart buckets (no secrets)
             r_b2 = await client.get("/api/app/bootstrap", headers={"X-Telegram-Init-Data": init_u2})
             self.assertEqual(r_b2.status, 200)
             b2 = await r_b2.json()
             self.assertEqual(b2["user"]["telegram_id"], 2)
             self.assertEqual(len(b2["links"]), 1)
+            self.assertEqual(len(b2["chart_7d"]), 7)
+            self.assertEqual(len(b2["chart_30d"]), 30)
             self.assertNotIn("key_hash", json.dumps(b2))
             self.assertNotIn("key_enc", json.dumps(b2))
             self.assertNotIn("webhook_secret", json.dumps(b2))
@@ -235,11 +243,15 @@ class MiniAppRoutesAndBotUxTests(Base):
             self.assertEqual(r_can.status, 200)
             self.assertEqual((await r_can.json())["status"], "expired")
 
-            # 7. Language preference update
+            # 7. Language preference update & markets endpoint
             r_lg = await client.post("/api/app/language", headers={"X-Telegram-Init-Data": init_u1},
                                      json={"language": "en"})
             self.assertEqual(r_lg.status, 200)
             self.assertEqual((await self.store.get_user(1)).language, "en")
+
+            r_mk = await client.get("/api/app/markets")
+            self.assertEqual(r_mk.status, 200)
+            self.assertIn("items", await r_mk.json())
 
     async def test_bot_checkout_status_keeps_pay_options_and_manual_cancel_without_history_delete(self):
         _, link = await self.make_receiver()
@@ -273,31 +285,72 @@ class MiniAppRoutesAndBotUxTests(Base):
         await self.cb(1, f"pay:canok:{it.tracking_code}")
         self.assertEqual((await self.store.get_intent(it.id)).status, "expired")
 
-    async def test_bot_link_view_hides_redundant_web_url_and_api_key_eye_toggle(self):
+    async def test_bot_link_view_direct_api_tokens_optional_name_language_picker_and_live_rates(self):
+        import httpx
+        from tongrampayment.services.prices import PriceService
+
         _, link = await self.make_receiver()
         self.bot.s = replace(self.bot.s, webhook_public_url="https://pay.example.com")
 
-        # Link detail screen omits redundant "لینک وب" text line (button already opens it)
+        # 1. Link detail screen omits redundant "لینک وب" text line (button already opens it)
         await self.cb(2, f"l:v:{link.id}")
         self.assertNotIn("لینک وب", self.api.last_text())
         self.assertIn("https://pay.example.com/p/", json.dumps(self.api.sent[-1][2], ensure_ascii=False))
 
-        # Merchant API key eye reveal & hide toggle in bot
+        # 2. Bot API keys: optional name prompt -> skip or custom name -> plaintext visible directly (no show/hide buttons)
         await self.cb(2, "api:menu")
         await self.cb(2, "api:new")
+        self.assertIn("api:newskip", json.dumps(self.api.sent[-1][2], ensure_ascii=False))
+        await self.text(2, "My Shop")
         created_txt = self.api.last_text()
         self.assertIn("tgp_live_", created_txt)
-        self.assertIn("🙈", json.dumps(self.api.sent[-1][2], ensure_ascii=False))
-        keys = await self.store.list_api_keys(2)
-        self.assertEqual(len(keys), 1)
-        self.assertIsNotNone(keys[0].key_enc)
+        self.assertIn("My Shop", created_txt)
+        mk_str = json.dumps(self.api.sent[-1][2], ensure_ascii=False)
+        self.assertNotIn("👁", mk_str)
+        self.assertNotIn("🙈", mk_str)
+        self.assertNotIn("api:show:", mk_str)
 
-        # Returning to api:menu hides plaintext and shows eye reveal button
+        # Returning to api:menu STILL shows full plaintext directly
         await self.cb(2, "api:menu")
-        hidden_txt = self.api.last_text()
-        self.assertIn("••••", hidden_txt)
-        self.assertIn(f"api:show:{keys[0].id}", json.dumps(self.api.sent[-1][2], ensure_ascii=False))
+        self.assertIn("tgp_live_", self.api.last_text())
+        self.assertIn("My Shop", self.api.last_text())
 
-        # Clicking eye button reveals exact plaintext key again
-        await self.cb(2, f"api:show:{keys[0].id}")
-        self.assertEqual(self.api.last_text(), created_txt)
+        # Skip button creates a second key with default label
+        await self.cb(2, "api:new")
+        await self.cb(2, "api:newskip")
+        self.assertEqual(len(await self.store.list_api_keys(2)), 2)
+
+        # 3. Initial language picker has English-only title and EN, RU, AR, FA button order
+        await self.text(77, "/start")
+        picker_txt = self.api.last_text()
+        self.assertIn("Choose your language", picker_txt)
+        self.assertNotIn("زبان را انتخاب کنید", picker_txt)
+        self.assertNotIn("Выберите язык", picker_txt)
+        self.assertNotIn("اختر اللغة", picker_txt)
+        rows = self.api.sent[-1][2]["inline_keyboard"]
+        cb_order = [b["callback_data"] for r in rows for b in r]
+        self.assertEqual(cb_order, ["lg:set:en", "lg:set:ru", "lg:set:ar", "lg:set:fa"])
+
+        # 4. Live crypto rates screen in bot & /api/app/markets with mocked Binance ticker
+        def _mkt_handler(req: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=[
+                {"symbol": "TONUSDT", "lastPrice": "5.42", "priceChangePercent": "3.15", "highPrice": "5.6", "lowPrice": "5.1"},
+                {"symbol": "TRXUSDT", "lastPrice": "0.241", "priceChangePercent": "-1.20", "highPrice": "0.25", "lowPrice": "0.23"},
+                {"symbol": "BTCUSDT", "lastPrice": "94200.5", "priceChangePercent": "2.40", "highPrice": "95000", "lowPrice": "91000"},
+                {"symbol": "ETHUSDT", "lastPrice": "3450.0", "priceChangePercent": "1.10", "highPrice": "3500", "lowPrice": "3380"},
+                {"symbol": "SOLUSDT", "lastPrice": "185.2", "priceChangePercent": "4.55", "highPrice": "190", "lowPrice": "175"},
+                {"symbol": "BNBUSDT", "lastPrice": "640.0", "priceChangePercent": "0.50", "highPrice": "650", "lowPrice": "630"},
+            ])
+
+        ps = PriceService(client=httpx.AsyncClient(transport=httpx.MockTransport(_mkt_handler)))
+        self.engine.prices = ps
+        try:
+            await self.cb(2, "m:rates")
+            rates_txt = self.api.last_text()
+            self.assertIn("TON", rates_txt)
+            self.assertIn("BTC", rates_txt)
+            self.assertIn("$5.42", rates_txt)
+            self.assertIn("+3.15%", rates_txt)
+            self.assertIn("-1.20%", rates_txt)
+        finally:
+            await ps.aclose()

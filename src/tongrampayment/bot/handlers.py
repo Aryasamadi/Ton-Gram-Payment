@@ -88,9 +88,8 @@ MAX_MEMBER_CACHE = 5000
 # Balance shown as «—» (unknown) when a wallet could not be read in time (v2.0.0).
 _UNREAD_BALANCE: dict[str, dict[str, int | None]] = {"ton": {"TON": None, "USDT_TON": None},
                                                      "tron": {"TRX": None, "USDT_TRON": None}}
-# Shown in all four languages because the user has not chosen one yet.
-LANG_PROMPT = ("🌐 <b>زبان را انتخاب کنید</b>\n<b>Choose your language</b>\n"
-               "<b>Выберите язык</b>\n<b>اختر اللغة</b>")
+# Single clean English title for the language picker; buttons follow EN, RU, AR, FA order.
+LANG_PROMPT = "🌐 <b>Choose your language</b>"
 # Per-update callback context (v1.3.2). While a button press is handled, short notices go into the
 # callback answer (toast at the top of the chat, or a popup) instead of new chat messages. A context
 # variable, not an attribute: concurrent updates each see their own.
@@ -440,6 +439,8 @@ class BotHandlers:
             await self.link_return_url_save(user, cid, text, int(data["link_id"]))
         elif state == "await_link_max_uses":
             await self.link_max_uses_save(user, cid, text, int(data["link_id"]))
+        elif state == "await_api_key_label":
+            await self.api_key_label_entered(user, cid, text)
         else:
             await self.home(user, cid, None)
 
@@ -513,6 +514,8 @@ class BotHandlers:
             await self.new_link(user, cid, None)
         elif cmd == "/payments":
             await self.payments(user, cid, None)
+        elif cmd == "/rates":
+            await self.live_rates(user, cid, None)
         else:
             await self.send(cid, tr("دستور ناشناخته است. راهنما: /help"), kb(back("m:home", tr("🏠 منوی اصلی"))))
 
@@ -524,6 +527,39 @@ class BotHandlers:
         )
         links = sum(1 for x in user_links if x.status == "active")
         await self.show(cid, mid, T.home_text(user, income, open_count, links), kb(*home_rows()))
+
+    async def live_rates(self, user: User, cid: int, mid: int | None, *, force: bool = False) -> None:
+        items: list[dict[str, Any]] = []
+        if self.engine.prices is not None:
+            try:
+                items = await asyncio.wait_for(self.engine.prices.market_snapshot(force=force), 3.0)
+            except TimeoutError:
+                items = []
+        lines = [tr("📈 <b>نرخ لحظه‌ای ارزهای دیجیتال</b>"), ""]
+        if not items:
+            lines.append(tr("⏳ دریافت قیمت لحظه‌ای ممکن نشد؛ کمی بعد دوباره تلاش کنید."))
+        else:
+            def _fmt_row(it: dict[str, Any]) -> str:
+                p = float(it["price"])
+                p_str = f"${p:,.2f}" if p >= 1 else f"${p:,.4f}"
+                chg = float(it.get("change_24h") or 0.0)
+                dot = "🟢" if chg > 0 else ("🔴" if chg < 0 else "⚪")
+                sign = "+" if chg > 0 else ""
+                return f"{dot} <b>{T.e(it['symbol'])}</b> — <code>{p_str}</code>  ({sign}{chg:.2f}%)"
+
+            sup = [x for x in items if x.get("supported")]
+            maj = [x for x in items if not x.get("supported")]
+            if sup:
+                lines.append(tr("💎 <b>ارزهای پشتیبانی‌شده در درگاه</b>"))
+                lines.extend(_fmt_row(x) for x in sup)
+                lines.append("")
+            if maj:
+                lines.append(tr("🌐 <b>ارزهای اصلی بازار</b>"))
+                lines.extend(_fmt_row(x) for x in maj)
+        await self.show(cid, mid, "\n".join(lines), kb(
+            [btn(tr("🔄 بروزرسانی"), "m:rates:r")],
+            back(),
+        ))
 
     async def today_income(self, uid: int) -> str:
         """v1.8.0: today's (UTC) confirmed income, per currency, with the USD value at payment time."""
@@ -1052,7 +1088,7 @@ class BotHandlers:
         ]
         await self.show(cid, mid, "\n".join(lines), kb(*rows))
 
-    async def api_keys_menu(self, user: User, cid: int, mid: int | None, *, reveal_id: int | None = None) -> None:
+    async def api_keys_menu(self, user: User, cid: int, mid: int | None) -> None:
         keys = await self.store.list_api_keys(user.telegram_id)
         base = f"{self.s.webhook_public_url.rstrip('/')}/api/v1" if self.s.webhook_public_url else "/api/v1"
         lines = [tr("🔑 <b>کلیدهای API فروشگاه</b>"),
@@ -1060,23 +1096,17 @@ class BotHandlers:
         rows = []
         if keys:
             for k in keys:
-                shown = None
-                if reveal_id == k.id and k.key_enc and self.box is not None:
+                shown = k.key_hint
+                if k.key_enc and self.box is not None:
                     try:
                         shown = self.box.decrypt(k.key_enc, f"merchant-api-key:{user.telegram_id}")
                     except Exception:  # noqa: BLE001
-                        shown = None
-                if shown:
-                    lines.append(f"• <code>{T.e(shown)}</code> · {T.day(k.created_at)}")
-                    eye_btn = btn(tr("🙈 مخفی"), "api:menu")
-                else:
-                    lines.append(f"• <code>{T.e(k.key_hint)}</code> · {T.day(k.created_at)}")
-                    eye_btn = btn(tr("👁 نمایش"), f"api:show:{k.id}")
-                if k.key_enc:
-                    row = [eye_btn, btn(tr("🗑 لغو"), f"api:revc:{k.id}")]
-                else:
-                    row = [btn(tr("🗑 لغو {p0}", p0=k.key_hint), f"api:revc:{k.id}")]
-                rows.append(row)
+                        shown = k.key_hint
+                lbl = (k.label or "").strip()
+                show_lbl = lbl if lbl and lbl != "default" else k.key_hint
+                title_part = f"<b>{T.e(lbl)}</b> · " if lbl and lbl != "default" else ""
+                lines.append(f"• {title_part}{T.day(k.created_at)}\n<code>{T.e(shown)}</code>")
+                rows.append([btn(tr("🗑 لغو {p0}", p0=show_lbl[:24]), f"api:revc:{k.id}")])
         else:
             lines.append(tr("هنوز کلید API نساخته‌اید."))
         lines.append("\n" + tr("<blockquote>هدر احراز هویت: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>"))
@@ -1085,16 +1115,35 @@ class BotHandlers:
         rows.append(back("u:me", tr("‹ پروفایل من")))
         await self.show(cid, mid, "\n".join(lines), kb(*rows))
 
-    async def api_key_create(self, user: User, cid: int, mid: int | None) -> None:
+    async def api_key_create_prompt(self, user: User, cid: int, mid: int | None) -> None:
         if len(await self.store.list_api_keys(user.telegram_id)) >= 5:
             await self.notice(cid, tr("حداکثر ۵ کلید API فعال می‌توانید داشته باشید."))
             return
+        await self.store.set_user_state(user.telegram_id, "await_api_key_label", {}, ttl=900)
+        await self.show(
+            cid, mid,
+            tr("🔑 <b>نام کلید API جدید (اختیاری)</b>\n\n"
+               "یک نام دلخواه برای این کلید بفرستید (مثلاً <code>فروشگاه اصلی</code>) یا دکمهٔ «رد کردن» را بزنید."),
+            kb([btn(tr("⏭ رد کردن"), "api:newskip")], back("api:menu", tr("✖️ انصراف"))),
+        )
+
+    async def api_key_label_entered(self, user: User, cid: int, text: str) -> None:
+        raw_lbl = re.sub(r"[\x00-\x1f<>]", "", text.strip())[:40].strip()
+        label = raw_lbl or "default"
+        await self.api_key_create(user, cid, None, label=label)
+
+    async def api_key_create(self, user: User, cid: int, mid: int | None, *, label: str = "default") -> None:
+        await self.store.set_user_state(user.telegram_id, None)
+        if len(await self.store.list_api_keys(user.telegram_id)) >= 5:
+            await self.notice(cid, tr("حداکثر ۵ کلید API فعال می‌توانید داشته باشید."))
+            return
+        clean_lbl = re.sub(r"[\x00-\x1f<>]", "", (label or "").strip())[:40].strip() or "default"
         raw, key_hash, hint = generate_api_key()
         key_enc = self.box.encrypt(raw, f"merchant-api-key:{user.telegram_id}") if self.box is not None else None
-        k = await self.store.create_api_key(user.telegram_id, "default", key_hash, hint, key_enc=key_enc)
-        await self.store.audit(user.telegram_id, "api_key.create", "api_key", str(k.id))
+        k = await self.store.create_api_key(user.telegram_id, clean_lbl, key_hash, hint, key_enc=key_enc)
+        await self.store.audit(user.telegram_id, "api_key.create", "api_key", str(k.id), {"label": clean_lbl})
         await self.notice(cid, tr("✅ کلید API ساخته شد."), alert=False)
-        await self.api_keys_menu(user, cid, mid, reveal_id=k.id)
+        await self.api_keys_menu(user, cid, mid)
 
     async def api_key_revoke(self, user: User, cid: int, mid: int | None, key_id: int) -> None:
         ok = await self.store.revoke_api_key(user.telegram_id, key_id)
@@ -1785,6 +1834,10 @@ class BotHandlers:
         if data == "m:home":
             await self.store.set_pending_link(uid, None)  # the payer chose the menu: do not resume the link later
             await self.home(user, cid, mid)
+        elif data == "m:rates":
+            await self.live_rates(user, cid, mid)
+        elif data == "m:rates:r":
+            await self.live_rates(user, cid, mid, force=True)
         elif data == "u:me":
             await self.profile(user, cid, mid)
         elif parts[:2] == ["u", "stats"]:
@@ -1924,11 +1977,12 @@ class BotHandlers:
             await self.notice(cid, tr("♾ سقف ظرفیت حذف شد.") if ok else tr("لینک یافت نشد."), alert=not ok)
             await self.link_options_menu(user, cid, mid, int(parts[2]))
         elif data == "api:menu":
+            await self.store.set_user_state(uid, None)
             await self.api_keys_menu(user, cid, mid)
-        elif parts[:2] == ["api", "show"]:
-            await self.api_keys_menu(user, cid, mid, reveal_id=int(parts[2]))
         elif data == "api:new":
-            await self.api_key_create(user, cid, mid)
+            await self.api_key_create_prompt(user, cid, mid)
+        elif data == "api:newskip":
+            await self.api_key_create(user, cid, mid, label="default")
         elif parts[:2] == ["api", "revc"]:
             await self.show(cid, mid, tr("⚠️ آیا از لغو دائمی این کلید API مطمئن هستید؟ سایت‌هایی که از این کلید استفاده می‌کنند قطع می‌شوند."),
                             kb([btn(tr("🗑 بله، لغو شود"), f"api:rev:{parts[2]}")], back("api:menu", tr("✖️ انصراف"))))

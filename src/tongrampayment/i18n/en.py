@@ -1723,4 +1723,24 @@ T: dict[str, str] = {
         "🗑 Revoke",
     "<blockquote>هدر احراز هویت: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>":
         "<blockquote>Auth header: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>",
+    "نرخ لحظه‌ای ارزها":
+        "Live crypto prices",
+    "📈 نرخ لحظه‌ای ارزها":
+        "📈 Live Crypto Prices",
+    "📈 <b>نرخ لحظه‌ای ارزهای دیجیتال</b>":
+        "📈 <b>Live Crypto Market Prices</b>",
+    "⏳ دریافت قیمت لحظه‌ای ممکن نشد؛ کمی بعد دوباره تلاش کنید.":
+        "⏳ Could not fetch live prices right now; please try again shortly.",
+    "💎 <b>ارزهای پشتیبانی‌شده در درگاه</b>":
+        "💎 <b>Supported Gateway Assets</b>",
+    "🌐 <b>ارزهای اصلی بازار</b>":
+        "🌐 <b>Major Cryptocurrencies</b>",
+    "🔄 بروزرسانی":
+        "🔄 Refresh",
+    ("🔑 <b>نام کلید API جدید (اختیاری)</b>\n\n"
+     "یک نام دلخواه برای این کلید بفرستید (مثلاً <code>فروشگاه اصلی</code>) یا دکمهٔ «رد کردن» را بزنید."):
+        ("🔑 <b>New API Key Name (Optional)</b>\n\n"
+         "Send a custom name for this key (e.g. <code>Main Store</code>) or tap Skip."),
+    "⏭ رد کردن":
+        "⏭ Skip",
 }

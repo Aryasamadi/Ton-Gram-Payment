@@ -47,4 +47,5 @@ def home_rows() -> list[list[dict[str, Any]]]:
     return [
         [btn(tr("👛 کیف پول‌های من"), "w:list"), btn(tr("🔗 لینک‌های پرداخت"), "l:list")],
         [btn(tr("🧾 تاریخچهٔ پرداخت‌ها"), "pm:list"), btn(tr("👤 پروفایل من"), "u:me")],
+        [btn(tr("📈 نرخ لحظه‌ای ارزها"), "m:rates")],
     ]

@@ -19,6 +19,7 @@ from ..assets import get_asset
 log = logging.getLogger(__name__)
 
 CACHE_SECONDS = 60
+MARKET_CACHE_SECONDS = 30
 # v2.0.0: after every source failed, do not ask again for this long. Without it each screen that shows a USD
 # value re-tried both sources in turn (8 s timeout each), so one rate-limited source delayed every reply.
 FAIL_BACKOFF_SECONDS = 30
@@ -26,13 +27,26 @@ STABLE = frozenset({"USDT_TON", "USDT_TRON"})
 _COINGECKO_IDS = {"TON": "the-open-network", "TRX": "tron"}
 _BINANCE_SYMBOLS = {"TON": "TONUSDT", "TRX": "TRXUSDT"}
 
+# Supported gateway assets + flagship market benchmarks (display order).
+MARKET_COINS: tuple[tuple[str, str, str, str, bool], ...] = (
+    ("TON", "Toncoin", "TONUSDT", "the-open-network", True),
+    ("TRX", "TRON", "TRXUSDT", "tron", True),
+    ("USDT", "Tether", "", "tether", True),
+    ("BTC", "Bitcoin", "BTCUSDT", "bitcoin", False),
+    ("ETH", "Ethereum", "ETHUSDT", "ethereum", False),
+    ("SOL", "Solana", "SOLUSDT", "solana", False),
+    ("BNB", "BNB", "BNBUSDT", "binancecoin", False),
+)
+
 
 class PriceService:
     def __init__(self, *, client: httpx.AsyncClient | None = None, clock: Callable[[], float] = time.time) -> None:
-        self._client = client or httpx.AsyncClient(timeout=1.8)
+        self._client = client or httpx.AsyncClient(timeout=2.2)
         self._clock = clock
         self._cache: dict[str, tuple[float, Decimal]] = {}
         self._failed_at: dict[str, float] = {}
+        self._market_cache: tuple[float, list[dict[str, Any]]] | None = None
+        self._market_failed_at: float = float("-inf")
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -55,6 +69,94 @@ class PriceService:
             return rate
         self._failed_at[asset] = now
         return stale
+
+    async def market_snapshot(self, *, force: bool = False) -> list[dict[str, Any]]:
+        """Live USD prices + 24h change for gateway assets and major cryptos (cached 30s, zero API key)."""
+        now = self._clock()
+        if not force and self._market_cache and now - self._market_cache[0] < MARKET_CACHE_SECONDS:
+            return self._market_cache[1]
+        stale = self._market_cache[1] if self._market_cache and now - self._market_cache[0] < 600 else []
+        if not force and now - self._market_failed_at < FAIL_BACKOFF_SECONDS:
+            return stale
+        items = await self._market_binance() or await self._market_coingecko()
+        if items:
+            self._market_cache = (now, items)
+            self._market_failed_at = float("-inf")
+            for row in items:
+                if row["symbol"] in _BINANCE_SYMBOLS and row.get("price"):
+                    p = _positive(row["price"])
+                    if p is not None:
+                        self._cache[row["symbol"]] = (now, p)
+            return items
+        self._market_failed_at = now
+        return stale
+
+    async def _market_binance(self) -> list[dict[str, Any]] | None:
+        syms = [b for _, _, b, _, _ in MARKET_COINS if b]
+        encoded = "%5B" + ",".join(f"%22{s}%22" for s in syms) + "%5D"
+        data = await self._get(f"https://api.binance.com/api/v3/ticker/24hr?symbols={encoded}")
+        if not isinstance(data, list) or not data:
+            return None
+        by_sym = {str(x.get("symbol") or ""): x for x in data if isinstance(x, dict)}
+        out: list[dict[str, Any]] = []
+        for sym, name, bsym, _, supported in MARKET_COINS:
+            if sym == "USDT":
+                out.append({
+                    "symbol": sym, "name": name, "supported": supported,
+                    "price": 1.0, "change_24h": 0.0, "high_24h": 1.0, "low_24h": 1.0,
+                })
+                continue
+            row = by_sym.get(bsym)
+            if not row:
+                continue
+            price = _positive(row.get("lastPrice"))
+            if price is None:
+                continue
+            try:
+                chg = round(float(row.get("priceChangePercent") or 0.0), 2)
+            except (ValueError, TypeError):
+                chg = 0.0
+            hi = _positive(row.get("highPrice"))
+            lo = _positive(row.get("lowPrice"))
+            out.append({
+                "symbol": sym, "name": name, "supported": supported,
+                "price": float(price), "change_24h": chg,
+                "high_24h": float(hi) if hi else None,
+                "low_24h": float(lo) if lo else None,
+            })
+        return out if len(out) >= 3 else None
+
+    async def _market_coingecko(self) -> list[dict[str, Any]] | None:
+        ids = ",".join(cid for _, _, _, cid, _ in MARKET_COINS)
+        data = await self._get(
+            f"https://api.coingecko.com/api/v3/simple/price?ids={ids}&vs_currencies=usd&include_24hr_change=true"
+        )
+        if not isinstance(data, dict) or not data:
+            return None
+        out: list[dict[str, Any]] = []
+        for sym, name, _, cid, supported in MARKET_COINS:
+            if sym == "USDT":
+                out.append({
+                    "symbol": sym, "name": name, "supported": supported,
+                    "price": 1.0, "change_24h": 0.0, "high_24h": 1.0, "low_24h": 1.0,
+                })
+                continue
+            rec = data.get(cid)
+            if not isinstance(rec, dict):
+                continue
+            price = _positive(rec.get("usd"))
+            if price is None:
+                continue
+            try:
+                chg = round(float(rec.get("usd_24h_change") or 0.0), 2)
+            except (ValueError, TypeError):
+                chg = 0.0
+            out.append({
+                "symbol": sym, "name": name, "supported": supported,
+                "price": float(price), "change_24h": chg,
+                "high_24h": None, "low_24h": None,
+            })
+        return out if len(out) >= 3 else None
 
     async def _get(self, url: str) -> Any:
         try:

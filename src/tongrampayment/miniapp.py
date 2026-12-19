@@ -10,11 +10,14 @@ Security model:
 # ruff: noqa: E501
 from __future__ import annotations
 
+import asyncio
+import calendar
 import hashlib
 import hmac
 import json
 import logging
 import time
+from decimal import Decimal
 from typing import Any
 from urllib.parse import parse_qsl
 
@@ -29,6 +32,7 @@ from .payments.engine import PaymentEngine, PaymentError
 from .payments.states import OPEN, label as status_label
 from .security.crypto import CryptoError, SecretBox
 from .security.ratelimit import RateLimiter
+from .services.prices import usd_value
 from .services.qr import qr_svg
 from .services.webhooks import WebhookUrlError, validate_webhook_url
 from .store.base import DuplicateError, Store
@@ -148,40 +152,10 @@ def _public_base(settings: Settings) -> str | None:
 
 
 def _miniapp_html(lang: str, bot_username: str | None) -> str:
-    """Build the liquid-glass Telegram Mini App SPA HTML (rich white & TON-blue theme, Back nav, Eye reveal)."""
+    """Build the liquid-glass Telegram Mini App SPA HTML (calm fluid waves, revenue chart, live markets, Back nav)."""
     direction = "rtl" if lang in RTL else "ltr"
     bot_url = f"https://t.me/{bot_username}" if bot_username else "https://t.me"
     i18n_js = {
-        "fa": {
-            "brand": "Ton Gram", "sub": "درگاه غیرمتمرکز پرداخت",
-            "t_home": "خانه", "t_links": "لینک‌ها", "t_orders": "سفارش‌ها", "t_more": "کیف پول",
-            "welcome": "خوش آمدید", "verified": "تأییدشده", "unverified": "تأییدنشده",
-            "rev_30": "عملکرد ۳۰ روزه", "rev_7": "عملکرد ۷ روزه",
-            "d7": "۷ روز", "d30": "۳۰ روز",
-            "orders": "سفارش‌ها", "paid": "موفق", "conv": "نرخ تبدیل",
-            "create_link": "ساخت لینک پرداخت", "new_link": "لینک جدید",
-            "recent": "آخرین سفارش‌ها", "view_all": "همه",
-            "no_orders": "هنوز سفارشی ثبت نشده است.", "no_links": "هنوز لینک پرداختی نساخته‌اید.",
-            "no_wallets": "هنوز کیف پولی ثبت نکرده‌اید. از ربات کیف پول خود را اضافه و تأیید کنید.",
-            "asset": "ارز دریافتی", "wallet": "کیف پول مقصد", "mode": "نوع مبلغ",
-            "m_fixed": "مبلغ ثابت", "m_usd": "قیمت دلاری", "m_open": "مبلغ آزاد",
-            "amount": "مبلغ", "usd_amt": "مبلغ به دلار (USD)", "title": "عنوان (اختیاری)",
-            "return_url": "آدرس بازگشت HTTPS (اختیاری)", "max_uses": "سقف ظرفیت فروش (اختیاری)",
-            "save_create": "ایجاد لینک پرداخت", "cancel": "انصراف", "close": "بستن",
-            "copy": "کپی", "copied": "کپی شد ✓", "qr": "کد QR", "open_pay": "صفحه پرداخت",
-            "pause": "توقف", "activate": "فعال", "del": "حذف",
-            "active": "فعال", "disabled": "متوقف",
-            "f_all": "همه", "f_paid": "موفق", "f_open": "باز",
-            "cancel_ord": "لغو", "cancelled": "سفارش لغو شد", "explorer": "اکسپلورر",
-            "wallets_sec": "کیف پول‌های متصل", "default": "پیش‌فرض",
-            "api_sec": "کلیدهای API فروشگاه", "new_key": "کلید جدید",
-            "key_created": "کلید API ساخته شد و هر زمان با آیکون چشم قابل مشاهده است.",
-            "embed_sec": "کد پرداخت یک‌خطی برای سایت", "copy_code": "کپی کد",
-            "need_tg": "برای مشاهده حساب شخصی، این صفحه را از دکمه منوی داخل ربات تلگرام باز کنید.",
-            "open_bot": "باز کردن در تلگرام", "confirm_del_link": "این لینک حذف شود؟",
-            "confirm_cancel_ord": "این سفارش باز لغو شود؟", "confirm_rev_key": "این کلید API لغو شود؟",
-            "yes": "بله، انجام شود", "seats": "ظرفیت", "back": "بازگشت",
-        },
         "en": {
             "brand": "Ton Gram", "sub": "Non-custodial Crypto Gateway",
             "t_home": "Home", "t_links": "Links", "t_orders": "Orders", "t_more": "Wallets",
@@ -189,6 +163,10 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "rev_30": "30-Day Overview", "rev_7": "7-Day Overview",
             "d7": "7D", "d30": "30D",
             "orders": "Orders", "paid": "Confirmed", "conv": "Conversion",
+            "chart_title": "Revenue Trend", "chart_empty": "No confirmed revenue in this period yet",
+            "mkt_title": "Live Market", "mkt_all": "Markets", "mkt_gw": "Gateway Assets",
+            "mkt_maj": "Major Cryptocurrencies", "mkt_conv": "Quick Converter",
+            "mkt_err": "Live prices unavailable right now",
             "create_link": "Create Payment Link", "new_link": "New Link",
             "recent": "Recent Orders", "view_all": "All",
             "no_orders": "No orders yet.", "no_links": "No payment links yet.",
@@ -205,12 +183,13 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "cancel_ord": "Cancel", "cancelled": "Order cancelled", "explorer": "Explorer",
             "wallets_sec": "Connected Wallets", "default": "Default",
             "api_sec": "Merchant API Keys", "new_key": "New Key",
-            "key_created": "API key created. Use the eye icon anytime to reveal or hide it.",
+            "key_name": "Key Name (optional)", "key_ph": "Main Store", "create_key": "Create Key",
+            "key_created": "API key created. Tap the eye icon anytime to view or hide it.",
             "embed_sec": "One-Line Website Checkout", "copy_code": "Copy Snippet",
             "need_tg": "Open this app from the Menu button inside Telegram to access your account.",
             "open_bot": "Open in Telegram", "confirm_del_link": "Delete this payment link?",
             "confirm_cancel_ord": "Cancel this open order?", "confirm_rev_key": "Revoke this API key?",
-            "yes": "Confirm", "seats": "Seats", "back": "Back",
+            "yes": "Confirm", "seats": "Seats", "back": "Back", "paid_lbl": "paid",
         },
         "ru": {
             "brand": "Ton Gram", "sub": "Некастодиальный криптошлюз",
@@ -219,6 +198,10 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "rev_30": "За 30 дней", "rev_7": "За 7 дней",
             "d7": "7Д", "d30": "30Д",
             "orders": "Заказы", "paid": "Оплачено", "conv": "Конверсия",
+            "chart_title": "График дохода", "chart_empty": "За этот период пока нет подтверждённого дохода",
+            "mkt_title": "Курсы онлайн", "mkt_all": "Рынок", "mkt_gw": "Валюты шлюза",
+            "mkt_maj": "Основные криптовалюты", "mkt_conv": "Конвертер",
+            "mkt_err": "Курсы временно недоступны",
             "create_link": "Создать ссылку", "new_link": "Создать",
             "recent": "Последние заказы", "view_all": "Все",
             "no_orders": "Заказов пока нет.", "no_links": "Платёжных ссылок пока нет.",
@@ -235,12 +218,13 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "cancel_ord": "Отмена", "cancelled": "Заказ отменён", "explorer": "Обозреватель",
             "wallets_sec": "Подключённые кошельки", "default": "Основной",
             "api_sec": "API-ключи магазина", "new_key": "Новый ключ",
+            "key_name": "Название ключа (необяз.)", "key_ph": "Основной магазин", "create_key": "Создать ключ",
             "key_created": "Ключ создан. Нажмите на иконку глаза, чтобы показать или скрыть его.",
             "embed_sec": "Кнопка оплаты для сайта", "copy_code": "Копировать код",
             "need_tg": "Откройте это окно через кнопку меню внутри Telegram.",
             "open_bot": "Открыть в Telegram", "confirm_del_link": "Удалить эту ссылку?",
             "confirm_cancel_ord": "Отменить этот заказ?", "confirm_rev_key": "Отозвать API-ключ?",
-            "yes": "Подтвердить", "seats": "Лимит", "back": "Назад",
+            "yes": "Подтвердить", "seats": "Лимит", "back": "Назад", "paid_lbl": "опл.",
         },
         "ar": {
             "brand": "Ton Gram", "sub": "بوابة دفع لامركزية",
@@ -248,29 +232,69 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "welcome": "مرحباً", "verified": "موثّق", "unverified": "غير موثّق",
             "rev_30": "أداء ٣٠ يوماً", "rev_7": "أداء ٧ أيام",
             "d7": "٧ أيام", "d30": "٣٠ يوماً",
-            "orders": "الطلبات", "paid": "المؤكدة", "conv": "التحويل",
-            "create_link": "إنشاء رابط دفع", "new_link": "جديد",
+            "orders": "الطلبات", "paid": "مؤكّد", "conv": "التحويل",
+            "chart_title": "مخطط الإيرادات", "chart_empty": "لا توجد إيرادات مؤكدة في هذه الفترة بعد",
+            "mkt_title": "الأسعار المباشرة", "mkt_all": "السوق", "mkt_gw": "عملات البوابة",
+            "mkt_maj": "العملات الرقمية الرئيسية", "mkt_conv": "محوّل سريع",
+            "mkt_err": "تعذّر جلب الأسعار المباشرة حالياً",
+            "create_link": "إنشاء رابط دفع", "new_link": "رابط جديد",
             "recent": "أحدث الطلبات", "view_all": "الكل",
-            "no_orders": "لا توجد طلبات بعد.", "no_links": "لا توجد روابط دفع بعد.",
-            "no_wallets": "لا توجد محافظ بعد. أضف محفظتك ووثّقها من البوت.",
+            "no_orders": "لا توجد طلبات بعد.", "no_links": "لم تنشئ روابط دفع بعد.",
+            "no_wallets": "لا توجد محافظ. أضف محفظتك ووثّقها من البوت.",
             "asset": "العملة", "wallet": "المحفظة المستلمة", "mode": "نوع المبلغ",
-            "m_fixed": "ثابت", "m_usd": "بالدولار", "m_open": "مفتوح",
-            "amount": "المبلغ", "usd_amt": "السعر بالدولار", "title": "العنوان (اختياري)",
-            "return_url": "رابط العودة HTTPS (اختياري)", "max_uses": "الحد الأقصى (اختياري)",
+            "m_fixed": "مبلغ ثابت", "m_usd": "سعر بالدولار", "m_open": "مبلغ حر",
+            "amount": "المبلغ", "usd_amt": "السعر بالدولار (USD)", "title": "العنوان (اختياري)",
+            "return_url": "رابط العودة HTTPS (اختياري)", "max_uses": "الحد الأقصى للطلبات (اختياري)",
             "save_create": "إنشاء الرابط", "cancel": "إلغاء", "close": "إغلاق",
             "copy": "نسخ", "copied": "تم النسخ ✓", "qr": "QR", "open_pay": "صفحة الدفع",
             "pause": "إيقاف", "activate": "تفعيل", "del": "حذف",
             "active": "نشط", "disabled": "متوقف",
-            "f_all": "الكل", "f_paid": "مؤكد", "f_open": "مفتوح",
+            "f_all": "الكل", "f_paid": "مؤكّد", "f_open": "مفتوح",
             "cancel_ord": "إلغاء", "cancelled": "تم إلغاء الطلب", "explorer": "المستكشف",
             "wallets_sec": "المحافظ المتصلة", "default": "افتراضي",
             "api_sec": "مفاتيح API للمتجر", "new_key": "مفتاح جديد",
-            "key_created": "تم إنشاء المفتاح. اضغط على أيقونة العين لإظهاره أو إخفائه في أي وقت.",
-            "embed_sec": "كود دفع بسطر واحد لموقعك", "copy_code": "نسخ الكود",
+            "key_name": "اسم المفتاح (اختياري)", "key_ph": "المتجر الرئيسي", "create_key": "إنشاء المفتاح",
+            "key_created": "تم إنشاء المفتاح. اضغط على أيقونة العين لعرضه أو إخفائه.",
+            "embed_sec": "كود الدفع لموقعك", "copy_code": "نسخ الكود",
             "need_tg": "افتح هذه الصفحة من زر القائمة داخل تيليجرام للوصول إلى حسابك.",
             "open_bot": "فتح في تيليجرام", "confirm_del_link": "حذف رابط الدفع هذا؟",
             "confirm_cancel_ord": "إلغاء هذا الطلب المفتوح؟", "confirm_rev_key": "إلغاء مفتاح API؟",
-            "yes": "تأكيد", "seats": "السعة", "back": "رجوع",
+            "yes": "تأكيد", "seats": "السعة", "back": "رجوع", "paid_lbl": "مؤكد",
+        },
+        "fa": {
+            "brand": "Ton Gram", "sub": "درگاه غیرمتمرکز پرداخت",
+            "t_home": "خانه", "t_links": "لینک‌ها", "t_orders": "سفارش‌ها", "t_more": "کیف پول",
+            "welcome": "خوش آمدید", "verified": "تأییدشده", "unverified": "تأییدنشده",
+            "rev_30": "عملکرد ۳۰ روزه", "rev_7": "عملکرد ۷ روزه",
+            "d7": "۷ روز", "d30": "۳۰ روز",
+            "orders": "سفارش‌ها", "paid": "موفق", "conv": "نرخ تبدیل",
+            "chart_title": "نمودار درآمد", "chart_empty": "در این بازه هنوز درآمد تأییدشده‌ای ثبت نشده است",
+            "mkt_title": "قیمت لحظه‌ای بازار", "mkt_all": "بازار زنده", "mkt_gw": "ارزهای درگاه",
+            "mkt_maj": "ارزهای اصلی بازار", "mkt_conv": "مبدل سریع",
+            "mkt_err": "دریافت قیمت لحظه‌ای فعلاً ممکن نشد",
+            "create_link": "ساخت لینک پرداخت", "new_link": "لینک جدید",
+            "recent": "آخرین سفارش‌ها", "view_all": "همه",
+            "no_orders": "هنوز سفارشی ثبت نشده است.", "no_links": "هنوز لینک پرداختی نساخته‌اید.",
+            "no_wallets": "هنوز کیف پولی ثبت نکرده‌اید. از ربات کیف پول خود را اضافه و تأیید کنید.",
+            "asset": "ارز دریافتی", "wallet": "کیف پول مقصد", "mode": "نوع مبلغ",
+            "m_fixed": "مبلغ ثابت", "m_usd": "قیمت دلاری", "m_open": "مبلغ آزاد",
+            "amount": "مبلغ", "usd_amt": "مبلغ به دلار (USD)", "title": "عنوان (اختیاری)",
+            "return_url": "آدرس بازگشت HTTPS (اختیاری)", "max_uses": "سقف ظرفیت فروش (اختیاری)",
+            "save_create": "ایجاد لینک پرداخت", "cancel": "انصراف", "close": "بستن",
+            "copy": "کپی", "copied": "کپی شد ✓", "qr": "کد QR", "open_pay": "صفحه پرداخت",
+            "pause": "توقف", "activate": "فعال", "del": "حذف",
+            "active": "فعال", "disabled": "متوقف",
+            "f_all": "همه", "f_paid": "موفق", "f_open": "باز",
+            "cancel_ord": "لغو", "cancelled": "سفارش لغو شد", "explorer": "اکسپلورر",
+            "wallets_sec": "کیف پول‌های متصل", "default": "پیش‌فرض",
+            "api_sec": "کلیدهای API فروشگاه", "new_key": "کلید جدید",
+            "key_name": "نام کلید (اختیاری)", "key_ph": "فروشگاه اصلی", "create_key": "ساخت کلید",
+            "key_created": "کلید API ساخته شد و هر زمان با آیکون چشم قابل مشاهده است.",
+            "embed_sec": "کد پرداخت یک‌خطی برای سایت", "copy_code": "کپی کد",
+            "need_tg": "برای مشاهده حساب شخصی، این صفحه را از دکمه منوی داخل ربات تلگرام باز کنید.",
+            "open_bot": "باز کردن در تلگرام", "confirm_del_link": "این لینک حذف شود؟",
+            "confirm_cancel_ord": "این سفارش باز لغو شود؟", "confirm_rev_key": "این کلید API لغو شود؟",
+            "yes": "بله، انجام شود", "seats": "ظرفیت", "back": "بازگشت", "paid_lbl": "موفق",
         },
     }
 
@@ -284,15 +308,15 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
 <style>
 :root{{
   --bg-mesh:
-    radial-gradient(120% 80% at 10% -10%, rgba(0,152,234,.42) 0%, rgba(56,189,248,.16) 38%, transparent 66%),
-    radial-gradient(100% 90% at 95% 18%, rgba(37,99,235,.28) 0%, rgba(125,211,252,.22) 40%, transparent 70%),
-    radial-gradient(110% 80% at 50% 105%, rgba(0,168,255,.32) 0%, rgba(224,242,254,.55) 45%, transparent 78%),
-    linear-gradient(160deg,#ffffff 0%,#e8f4ff 48%,#d2eaff 100%);
-  --grid-col:rgba(0,120,220,.055);
-  --orb1:rgba(0,152,234,.42);--orb2:rgba(56,189,248,.46);--orb3:rgba(255,255,255,.88);--orb4:rgba(37,99,235,.32);
-  --glass:rgba(255,255,255,.54);--glass-strong:rgba(255,255,255,.74);--glass-in:rgba(255,255,255,.68);
-  --glass-bd:rgba(255,255,255,.92);--glass-edge:rgba(0,140,235,.22);
-  --spec-top:rgba(255,255,255,.96);--spec-bot:rgba(0,120,225,.14);
+    radial-gradient(120% 80% at 10% -10%, rgba(0,152,234,.40) 0%, rgba(56,189,248,.16) 40%, transparent 68%),
+    radial-gradient(100% 90% at 95% 18%, rgba(37,99,235,.26) 0%, rgba(125,211,252,.22) 42%, transparent 72%),
+    radial-gradient(110% 80% at 50% 105%, rgba(0,168,255,.30) 0%, rgba(224,242,254,.55) 45%, transparent 78%),
+    linear-gradient(160deg,#ffffff 0%,#eaf5ff 48%,#d2eaff 100%);
+  --orb1:rgba(0,152,234,.40);--orb2:rgba(56,189,248,.44);--orb3:rgba(255,255,255,.92);--orb4:rgba(37,99,235,.28);
+  --wave1:rgba(0,152,234,.11);--wave2:rgba(255,255,255,.45);
+  --glass:rgba(255,255,255,.56);--glass-strong:rgba(255,255,255,.78);--glass-in:rgba(255,255,255,.72);
+  --glass-bd:rgba(255,255,255,.94);--glass-edge:rgba(0,140,235,.22);
+  --spec-top:rgba(255,255,255,.96);--spec-bot:rgba(0,120,225,.12);
   --tx:#081c38;--mu:#446182;--ac:#0084e6;--ac2:#00b0ff;--actx:#ffffff;
   --ok:#059669;--wn:#d97706;--er:#e11d48;
   --sh:0 16px 42px rgba(0,104,214,.14),0 2px 10px rgba(8,28,56,.05),inset 0 1.5px 0 var(--spec-top),inset 0 -1px 0 var(--spec-bot);
@@ -300,13 +324,13 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
 }}
 html[data-theme="dark"]{{
   --bg-mesh:
-    radial-gradient(110% 80% at 10% -10%, rgba(0,168,255,.42) 0%, rgba(0,120,230,.18) 42%, transparent 70%),
-    radial-gradient(95% 85% at 95% 22%, rgba(56,189,248,.32) 0%, rgba(30,64,175,.24) 45%, transparent 74%),
-    radial-gradient(120% 80% at 40% 108%, rgba(14,165,233,.34) 0%, transparent 72%),
+    radial-gradient(110% 80% at 10% -10%, rgba(0,168,255,.40) 0%, rgba(0,120,230,.18) 42%, transparent 70%),
+    radial-gradient(95% 85% at 95% 22%, rgba(56,189,248,.30) 0%, rgba(30,64,175,.24) 45%, transparent 74%),
+    radial-gradient(120% 80% at 40% 108%, rgba(14,165,233,.32) 0%, transparent 72%),
     linear-gradient(160deg,#041022 0%,#081c3a 48%,#0c2a56 100%);
-  --grid-col:rgba(125,211,252,.055);
-  --orb1:rgba(0,168,255,.34);--orb2:rgba(56,189,248,.28);--orb3:rgba(148,210,255,.16);--orb4:rgba(37,99,235,.32);
-  --glass:rgba(12,32,64,.50);--glass-strong:rgba(16,42,82,.72);--glass-in:rgba(10,28,56,.62);
+  --orb1:rgba(0,168,255,.32);--orb2:rgba(56,189,248,.26);--orb3:rgba(148,210,255,.15);--orb4:rgba(37,99,235,.30);
+  --wave1:rgba(56,189,248,.10);--wave2:rgba(148,210,255,.07);
+  --glass:rgba(12,32,64,.52);--glass-strong:rgba(16,42,82,.74);--glass-in:rgba(10,28,56,.64);
   --glass-bd:rgba(165,220,255,.28);--glass-edge:rgba(56,189,248,.30);
   --spec-top:rgba(210,240,255,.26);--spec-bot:rgba(0,0,0,.34);
   --tx:#f2f8ff;--mu:#9dc0e6;--ac:#29b6ff;--ac2:#0098ea;--actx:#ffffff;
@@ -321,24 +345,50 @@ body{{
   background-attachment:fixed;
   padding:0 14px calc(98px + env(safe-area-inset-bottom));
 }}
-/* Rich animated white & blue aurora backdrop with subtle crystal lattice */
+/* Calm, organic multi-directional fluid aurora waves (no grid/squares) */
 .bg-scene{{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}}
-.bg-grid{{
-  position:absolute;inset:0;
-  background-image:linear-gradient(var(--grid-col) 1px,transparent 1px),linear-gradient(90deg,var(--grid-col) 1px,transparent 1px);
-  background-size:34px 34px;
-  mask-image:radial-gradient(ellipse 90% 80% at 50% 35%,#000 40%,transparent 100%);
-  -webkit-mask-image:radial-gradient(ellipse 90% 80% at 50% 35%,#000 40%,transparent 100%);
-}}
-.orb{{position:absolute;border-radius:50%;filter:blur(54px);will-change:transform;animation:drift 13s ease-in-out infinite alternate}}
-.orb.o1{{width:310px;height:310px;top:-95px;left:-80px;background:var(--orb1)}}
-.orb.o2{{width:280px;height:280px;top:30%;right:-90px;background:var(--orb2);animation-delay:-3.5s}}
-.orb.o3{{width:250px;height:250px;top:52%;left:-50px;background:var(--orb3);animation-delay:-6.5s}}
-.orb.o4{{width:270px;height:270px;bottom:-80px;right:10%;background:var(--orb4);animation-delay:-9.5s}}
-@keyframes drift{{
+.orb{{position:absolute;border-radius:50%;filter:blur(62px);will-change:transform}}
+.orb.o1{{width:340px;height:340px;top:-110px;left:-90px;background:var(--orb1);animation:waveA 23s ease-in-out infinite}}
+.orb.o2{{width:300px;height:300px;top:24%;right:-100px;background:var(--orb2);animation:waveB 29s ease-in-out infinite}}
+.orb.o3{{width:280px;height:280px;top:50%;left:-70px;background:var(--orb3);animation:waveC 31s ease-in-out infinite}}
+.orb.o4{{width:310px;height:310px;bottom:-100px;right:6%;background:var(--orb4);animation:waveD 37s ease-in-out infinite}}
+.bg-waves{{position:absolute;inset:0;width:100%;height:100%;opacity:.95}}
+.bg-waves .w1{{fill:var(--wave1);transform-origin:center;animation:ribbon1 22s ease-in-out infinite alternate}}
+.bg-waves .w2{{fill:var(--wave2);transform-origin:center;animation:ribbon2 27s ease-in-out infinite alternate}}
+@keyframes waveA{{
   0%{{transform:translate3d(0,0,0) scale(1)}}
-  50%{{transform:translate3d(18px,-14px,0) scale(1.09)}}
-  100%{{transform:translate3d(-14px,22px,0) scale(.96)}}
+  28%{{transform:translate3d(42px,26px,0) scale(1.08)}}
+  61%{{transform:translate3d(-18px,54px,0) scale(.95)}}
+  83%{{transform:translate3d(24px,-16px,0) scale(1.04)}}
+  100%{{transform:translate3d(0,0,0) scale(1)}}
+}}
+@keyframes waveB{{
+  0%{{transform:translate3d(0,0,0) scale(1)}}
+  33%{{transform:translate3d(-46px,32px,0) scale(1.09)}}
+  67%{{transform:translate3d(-16px,-38px,0) scale(.94)}}
+  100%{{transform:translate3d(0,0,0) scale(1)}}
+}}
+@keyframes waveC{{
+  0%{{transform:translate3d(0,0,0) scale(1)}}
+  35%{{transform:translate3d(38px,-34px,0) scale(1.1)}}
+  72%{{transform:translate3d(52px,24px,0) scale(.96)}}
+  100%{{transform:translate3d(0,0,0) scale(1)}}
+}}
+@keyframes waveD{{
+  0%{{transform:translate3d(0,0,0) scale(1)}}
+  40%{{transform:translate3d(-38px,-28px,0) scale(1.07)}}
+  75%{{transform:translate3d(26px,-42px,0) scale(.95)}}
+  100%{{transform:translate3d(0,0,0) scale(1)}}
+}}
+@keyframes ribbon1{{
+  0%{{transform:translate3d(-3%,0,0) scaleY(1)}}
+  50%{{transform:translate3d(3%,-14px,0) scaleY(1.06)}}
+  100%{{transform:translate3d(-2%,12px,0) scaleY(.96)}}
+}}
+@keyframes ribbon2{{
+  0%{{transform:translate3d(3%,8px,0) scaleY(1)}}
+  50%{{transform:translate3d(-3%,-12px,0) scaleY(1.05)}}
+  100%{{transform:translate3d(2%,10px,0) scaleY(.97)}}
 }}
 .shell{{position:relative;z-index:1;max-width:480px;margin:0 auto;padding-top:12px}}
 .glass{{
@@ -358,7 +408,7 @@ body{{
   border:1px solid var(--glass-bd);background:var(--glass-strong);color:var(--tx);cursor:pointer;
   box-shadow:var(--sh-sm);transition:transform .2s cubic-bezier(.34,1.56,.64,1),background .18s;flex-shrink:0;
 }}
-.back-btn.show{{display:inline-flex;animation:pop .22s cubic-bezier(.34,1.56,.64,1)}}
+.back-btn.show{{display:inline-flex}}
 .back-btn:active{{transform:scale(.88)}}
 html[dir="rtl"] .back-btn svg{{transform:rotate(180deg)}}
 .brand{{display:flex;align-items:center;gap:9px;min-width:0}}
@@ -381,7 +431,7 @@ html[dir="rtl"] .back-btn svg{{transform:rotate(180deg)}}
   -webkit-backdrop-filter:blur(30px) saturate(210%);
   border:1px solid var(--glass-bd);box-shadow:var(--sh);
   transform-origin:top right;
-  animation:pop .22s cubic-bezier(.34,1.56,.64,1);
+  animation:pop .18s cubic-bezier(.22,1,.36,1);
 }}
 html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .lang-menu.open{{display:flex}}
@@ -392,10 +442,11 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 }}
 .lang-opt:active{{transform:scale(.96)}}
 .lang-opt:hover,.lang-opt.on{{background:rgba(0,152,234,.16);color:var(--ac)}}
-@keyframes pop{{0%{{opacity:0;transform:translateY(-8px) scale(.92)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
+@keyframes pop{{0%{{opacity:0;transform:translateY(-6px) scale(.95)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
+/* Instant crisp tab switching — no dim/dark flash */
 .view{{display:none}}
-.view.on{{display:block;animation:viewIn .32s cubic-bezier(.22,1,.36,1)}}
-@keyframes viewIn{{0%{{opacity:0;transform:translateY(14px) scale(.985)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
+.view.on{{display:block;animation:tabGlide .16s cubic-bezier(.22,1,.36,1)}}
+@keyframes tabGlide{{0%{{opacity:.94;transform:translateY(4px)}}100%{{opacity:1;transform:translateY(0)}}}}
 .card{{border-radius:24px;padding:18px;margin-bottom:13px}}
 .hero{{
   background:linear-gradient(135deg,rgba(0,168,255,.88) 0%,rgba(0,118,230,.92) 55%,rgba(0,82,204,.94) 100%);
@@ -420,7 +471,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .pill-sw button{{
   border:0;background:transparent;color:rgba(255,255,255,.88);padding:5px 11px;
   border-radius:999px;font-size:.74rem;font-weight:800;cursor:pointer;
-  transition:all .24s cubic-bezier(.34,1.56,.64,1);
+  transition:all .2s cubic-bezier(.34,1.56,.64,1);
 }}
 .pill-sw button.on{{background:#fff;color:#0072d6;box-shadow:0 4px 12px rgba(0,0,0,.14)}}
 .hero-amt{{font-size:1.68rem;font-weight:800;letter-spacing:-.02em;margin:4px 0 12px;direction:ltr;text-align:start;position:relative;z-index:1}}
@@ -431,6 +482,45 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 }}
 .stat-box small{{display:block;font-size:.7rem;opacity:.88;margin-bottom:2px}}
 .stat-box b{{font-size:1.08rem;font-weight:800}}
+/* Revenue Chart Card */
+.chart-card{{padding:15px 16px 13px}}
+.chart-hd{{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}}
+.chart-hd b{{font-size:.9rem;font-weight:800}}
+.chart-readout{{
+  font-size:.74rem;font-weight:800;color:var(--ac);background:rgba(0,152,234,.13);
+  border:1px solid rgba(0,152,234,.18);padding:4px 10px;border-radius:999px;direction:ltr;
+}}
+.chart-svg{{width:100%;height:122px;display:block;overflow:visible}}
+.chart-pt{{cursor:pointer;transition:r .15s}}
+.chart-foot{{display:flex;justify-content:space-between;font-size:.69rem;color:var(--mu);margin-top:4px;direction:ltr}}
+/* Live Crypto Market Strip */
+.mkt-strip{{display:flex;gap:8px;overflow-x:auto;padding:2px 1px 4px;scrollbar-width:none}}
+.mkt-strip::-webkit-scrollbar{{display:none}}
+.mkt-tile{{
+  flex:0 0 auto;min-width:116px;padding:10px 12px;border-radius:18px;cursor:pointer;
+  background:var(--glass-strong);border:1px solid var(--glass-bd);box-shadow:var(--sh-sm);
+  transition:transform .18s cubic-bezier(.34,1.56,.64,1);
+}}
+.mkt-tile:active{{transform:scale(.95)}}
+.mkt-top{{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px}}
+.mkt-sym{{font-size:.82rem;font-weight:900;letter-spacing:.01em}}
+.mkt-chg{{font-size:.69rem;font-weight:800;padding:2px 6px;border-radius:999px;direction:ltr}}
+.mkt-chg.up{{background:rgba(5,150,105,.15);color:var(--ok)}}
+.mkt-chg.dn{{background:rgba(225,29,72,.13);color:var(--er)}}
+.mkt-chg.fl{{background:rgba(100,116,139,.14);color:var(--mu)}}
+.mkt-px{{font-size:.92rem;font-weight:800;direction:ltr;text-align:start}}
+.mkt-row{{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;
+  border-radius:16px;background:var(--glass-in);border:1px solid var(--glass-bd);margin-bottom:8px;
+}}
+.mkt-row .l{{display:flex;align-items:center;gap:9px;min-width:0}}
+.mkt-badge{{
+  width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;
+  font-size:.72rem;font-weight:900;background:linear-gradient(135deg,rgba(0,176,255,.22),rgba(0,120,230,.12));
+  color:var(--ac);border:1px solid var(--glass-edge);flex-shrink:0;
+}}
+.mkt-row .r{{text-align:end;direction:ltr}}
+.mkt-hl{{font-size:.68rem;color:var(--mu);margin-top:2px}}
 .sec-hd{{display:flex;align-items:center;justify-content:space-between;margin:14px 4px 9px}}
 .sec-hd h2{{margin:0;font-size:.94rem;font-weight:800}}
 .sec-hd button{{
@@ -442,10 +532,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .item{{
   border-radius:20px;padding:13px 14px;margin-bottom:10px;
   display:flex;flex-direction:column;gap:10px;
-  animation:cardRise .32s cubic-bezier(.22,1,.36,1) both;
-  transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s;
+  transition:transform .18s cubic-bezier(.34,1.56,.64,1),box-shadow .18s;
 }}
-@keyframes cardRise{{0%{{opacity:0;transform:translateY(10px) scale(.98)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
 .item-top{{display:flex;align-items:center;justify-content:space-between;gap:10px}}
 .item-l{{display:flex;align-items:center;gap:10px;min-width:0;flex:1}}
 .av{{
@@ -490,7 +578,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .fbtn{{
   flex:1;padding:8px 10px;border-radius:13px;border:0;background:transparent;
   color:var(--mu);font-size:.8rem;font-weight:800;cursor:pointer;
-  transition:all .24s cubic-bezier(.34,1.56,.64,1);
+  transition:all .2s cubic-bezier(.34,1.56,.64,1);
 }}
 .fbtn.on{{
   background:linear-gradient(135deg,var(--ac2),var(--ac));color:#fff;
@@ -521,7 +609,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   transition:transform .18s cubic-bezier(.34,1.56,.64,1);
 }}
 .btn-sec:active{{transform:scale(.96)}}
-.empty{{text-align:center;padding:28px 16px;color:var(--mu);font-size:.86rem;line-height:1.6}}
+.empty{{text-align:center;padding:26px 16px;color:var(--mu);font-size:.86rem;line-height:1.6}}
 .codebox{{
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.78rem;direction:ltr;text-align:left;
   word-break:break-all;background:var(--glass-in);border:1px solid var(--glass-edge);
@@ -556,32 +644,32 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   background:linear-gradient(135deg,rgba(0,176,255,.26),rgba(0,124,232,.16));
   border:1px solid rgba(0,152,234,.36);
   box-shadow:0 6px 16px rgba(0,136,232,.16),inset 0 1.5px 0 rgba(255,255,255,.72);
-  transition:transform .42s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:0;
+  transition:transform .36s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:0;
 }}
 .dock button{{
   position:relative;z-index:1;border:0;background:transparent;color:var(--mu);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   padding:8px 4px;border-radius:20px;font-size:.7rem;font-weight:800;cursor:pointer;
-  transition:color .22s,transform .18s;
+  transition:color .18s,transform .15s;
 }}
 .dock button:active{{transform:scale(.92)}}
 .dock button.on{{color:var(--ac)}}
-.dock button svg{{width:20px;height:20px;transition:transform .32s cubic-bezier(.34,1.56,.64,1)}}
-.dock button.on svg{{transform:translateY(-2px) scale(1.12)}}
+.dock button svg{{width:20px;height:20px;transition:transform .28s cubic-bezier(.34,1.56,.64,1)}}
+.dock button.on svg{{transform:translateY(-2px) scale(1.1)}}
 /* Frosted Glass Modal / Sheet */
 .modal-bg{{
   position:fixed;inset:0;background:rgba(4,16,34,.42);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
   display:none;align-items:flex-end;justify-content:center;z-index:85;padding:12px;
 }}
-.modal-bg.open{{display:flex;animation:bgFade .2s ease}}
+.modal-bg.open{{display:flex;animation:bgFade .18s ease}}
 @keyframes bgFade{{0%{{opacity:0}}100%{{opacity:1}}}}
 .sheet{{
   width:100%;max-width:460px;max-height:88vh;overflow-y:auto;border-radius:28px;padding:22px 20px;
   background:var(--glass-strong);backdrop-filter:blur(34px) saturate(210%);
   -webkit-backdrop-filter:blur(34px) saturate(210%);border:1px solid var(--glass-bd);box-shadow:var(--sh);
-  animation:sheetUp .32s cubic-bezier(.22,1,.36,1);
+  animation:sheetUp .26s cubic-bezier(.22,1,.36,1);
 }}
-@keyframes sheetUp{{0%{{opacity:0;transform:translateY(38px) scale(.96)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
+@keyframes sheetUp{{0%{{opacity:0;transform:translateY(28px) scale(.97)}}100%{{opacity:1;transform:translateY(0) scale(1)}}}}
 .sheet h3{{margin:0 0 14px;font-size:1.05rem;font-weight:800}}
 .fld{{margin-bottom:12px}}
 .fld label{{display:block;font-size:.76rem;font-weight:800;color:var(--mu);margin-bottom:5px}}
@@ -590,7 +678,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   background:var(--glass-in);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   color:var(--tx);font-size:.94rem;outline:none;
   box-shadow:inset 0 1.5px 4px rgba(0,80,160,.06),0 2px 8px rgba(0,104,214,.05);
-  transition:border-color .18s,box-shadow .18s,transform .15s;
+  transition:border-color .18s,box-shadow .18s;
 }}
 .fld input:focus,.fld select:focus{{
   border-color:var(--ac);box-shadow:0 0 0 3.5px rgba(0,152,234,.20);
@@ -602,7 +690,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .seg button{{
   flex:1;padding:9px 8px;border-radius:11px;border:0;background:transparent;
   color:var(--mu);font-size:.78rem;font-weight:800;cursor:pointer;
-  transition:all .22s cubic-bezier(.34,1.56,.64,1);
+  transition:all .2s cubic-bezier(.34,1.56,.64,1);
 }}
 .seg button.on{{
   background:linear-gradient(135deg,var(--ac2),var(--ac));color:#fff;
@@ -615,7 +703,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   background:rgba(8,28,56,.88);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
   border:1px solid rgba(255,255,255,.22);color:#fff;padding:10px 18px;border-radius:999px;
   font-size:.82rem;font-weight:700;z-index:120;opacity:0;
-  transition:all .28s cubic-bezier(.34,1.56,.64,1);pointer-events:none;
+  transition:all .26s cubic-bezier(.34,1.56,.64,1);pointer-events:none;
   box-shadow:0 12px 28px rgba(0,0,0,.24);
 }}
 .toast.show{{transform:translateX(-50%) translateY(0);opacity:1}}
@@ -626,7 +714,13 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 </style>
 </head>
 <body>
-<div class="bg-scene"><div class="bg-grid"></div><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span><span class="orb o4"></span></div>
+<div class="bg-scene">
+  <span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span><span class="orb o4"></span>
+  <svg class="bg-waves" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
+    <path class="w1" d="M-120,240 C240,120 480,360 860,220 C1180,100 1340,260 1560,180 L1560,960 L-120,960 Z"/>
+    <path class="w2" d="M-120,560 C280,440 580,680 960,520 C1220,410 1380,580 1560,480 L1560,960 L-120,960 Z"/>
+  </svg>
+</div>
 <div class="shell">
   <header class="topbar glass">
     <div class="brand-wrap">
@@ -644,16 +738,16 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
         </svg>
-        <span id="lang-code">FA</span>
+        <span id="lang-code">EN</span>
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
           <path d="M6 9l6 6 6-6"/>
         </svg>
       </button>
       <div class="lang-menu" id="lang-menu">
-        <button class="lang-opt" data-lang="fa"><span>فارسی</span><span>FA</span></button>
         <button class="lang-opt" data-lang="en"><span>English</span><span>EN</span></button>
         <button class="lang-opt" data-lang="ru"><span>Русский</span><span>RU</span></button>
         <button class="lang-opt" data-lang="ar"><span>العربية</span><span>AR</span></button>
+        <button class="lang-opt" data-lang="fa"><span>فارسی</span><span>FA</span></button>
       </div>
     </div>
   </header>
@@ -708,6 +802,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     days:30,
     orderFilter:"all",
     data:null,
+    markets:[],
     revealed:{{}},
     modalOpen:false,
     initData:(tg&&tg.initData)||""
@@ -723,11 +818,12 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   applyTheme();
   document.getElementById("theme-btn").onclick=function(){{isDark=!isDark;haptic("tap");applyTheme();}};
 
-  function t(k){{var d=I18N[S.lang]||I18N.fa;return d[k]||I18N.en[k]||k;}}
+  function t(k){{var d=I18N[S.lang]||I18N.en;return d[k]||I18N.en[k]||k;}}
   function esc(s){{return String(s==null?"":s).replace(/[&<>"']/g,function(c){{return{{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c];}});}}
   function haptic(k){{if(!tg||!tg.HapticFeedback)return;if(k==="ok")tg.HapticFeedback.notificationOccurred("success");else if(k==="sel")tg.HapticFeedback.selectionChanged();else tg.HapticFeedback.impactOccurred("light");}}
   function toast(m){{var el=document.getElementById("toast");el.textContent=m;el.classList.add("show");clearTimeout(el._tm);el._tm=setTimeout(function(){{el.classList.remove("show");}},2000);}}
   function copyText(v){{if(navigator.clipboard)navigator.clipboard.writeText(v);haptic("tap");toast(t("copied"));}}
+  function fmtUsd(v){{var n=Number(v||0);return "$"+(n>=1000?n.toLocaleString(undefined,{{maximumFractionDigits:2}}):(n>=1?n.toFixed(2):n.toFixed(4)));}}
 
   function syncBackButton(){{
     var need=S.modalOpen||S.tab!==0;
@@ -787,6 +883,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     pill.style.transform="translateX("+(rtl?-S.tab*100:S.tab*100)+"%)";
   }}
   function setTab(i){{
+    if(S.tab===i)return;
     S.tab=i;haptic("sel");
     document.querySelectorAll("#dock button").forEach(function(b){{b.classList.toggle("on",Number(b.getAttribute("data-tab"))===i);}});
     document.querySelectorAll(".view").forEach(function(v,idx){{v.classList.toggle("on",idx===i);}});
@@ -817,31 +914,111 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       eye:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
       eyeOff:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
       wallet:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/></svg>',
-      link:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
+      link:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+      refresh:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>'
     }};
     return m[name]||"";
   }}
 
-  function orderCard(o,idx){{
+  function buildChartCard(pts){{
+    pts=pts||[];
+    var total=pts.reduce(function(a,p){{return a+(Number(p.usd)||0);}},0);
+    var maxV=pts.reduce(function(m,p){{return Math.max(m,Number(p.usd)||0);}},0);
+    var W=320,H=108,PX=10,PY=12,n=pts.length||7;
+    var step=n>1?(W-PX*2)/(n-1):0;
+    var coords=[];
+    for(var i=0;i<n;i++){{
+      var p=pts[i]||{{day:"",usd:0,count:0}};
+      var x=PX+i*step;
+      var y=maxV>0?(H-PY-(Number(p.usd||0)/maxV)*(H-PY*2)):(H-PY-4);
+      coords.push({{x:x,y:y,p:p}});
+    }}
+    var line="",area="";
+    if(coords.length){{
+      line="M "+coords[0].x.toFixed(1)+" "+coords[0].y.toFixed(1);
+      for(var j=1;j<coords.length;j++){{
+        var prev=coords[j-1],cur=coords[j],mx=((prev.x+cur.x)/2).toFixed(1);
+        line+=" C "+mx+" "+prev.y.toFixed(1)+", "+mx+" "+cur.y.toFixed(1)+", "+cur.x.toFixed(1)+" "+cur.y.toFixed(1);
+      }}
+      area=line+" L "+coords[coords.length-1].x.toFixed(1)+" "+(H-4)+" L "+coords[0].x.toFixed(1)+" "+(H-4)+" Z";
+    }}
+    var dots=coords.map(function(c,idx){{
+      var showDot=coords.length<=10||Number(c.p.usd)>0||idx===coords.length-1;
+      return '<circle class="chart-pt" data-ci="'+idx+'" cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="'+(showDot?3.8:2.2)+'" fill="'+(Number(c.p.usd)>0?"#0084e6":"rgba(0,132,230,.35)")+'" stroke="#fff" stroke-width="1.6"/>';
+    }}).join("");
+    var firstDay=pts.length?pts[0].day:"",midDay=pts.length?pts[Math.floor(pts.length/2)].day:"",lastDay=pts.length?pts[pts.length-1].day:"";
+    return '<div class="card glass chart-card">'
+      +'<div class="chart-hd"><b>'+esc(t("chart_title"))+'</b><span class="chart-readout" id="chart-readout">'+esc(fmtUsd(total))+'</span></div>'
+      +'<svg class="chart-svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'
+      +'<defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00a8ff" stop-opacity=".36"/><stop offset="100%" stop-color="#0084e6" stop-opacity="0"/></linearGradient></defs>'
+      +'<line x1="'+PX+'" y1="'+(H/2)+'" x2="'+(W-PX)+'" y2="'+(H/2)+'" stroke="rgba(0,132,230,.12)" stroke-dasharray="3 4"/>'
+      +'<line x1="'+PX+'" y1="'+(H-PY)+'" x2="'+(W-PX)+'" y2="'+(H-PY)+'" stroke="rgba(0,132,230,.14)"/>'
+      +'<path d="'+area+'" fill="url(#cg)"/>'
+      +'<path d="'+line+'" fill="none" stroke="var(--ac)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
+      +dots+'</svg>'
+      +(maxV>0
+        ?'<div class="chart-foot"><span>'+esc(firstDay)+'</span><span>'+esc(midDay)+'</span><span>'+esc(lastDay)+'</span></div>'
+        :'<div style="text-align:center;font-size:.73rem;color:var(--mu);margin-top:4px">'+esc(t("chart_empty"))+'</div>')
+      +'</div>';
+  }}
+
+  function buildMarketStrip(){{
+    var items=S.markets||[];
+    var tiles=items.length?items.map(function(m){{
+      var ch=Number(m.change_24h||0),cls=ch>0?"up":(ch<0?"dn":"fl"),sg=ch>0?"+":"";
+      return '<div class="mkt-tile" data-open-mkt="1"><div class="mkt-top"><span class="mkt-sym">'+esc(m.symbol)+'</span><span class="mkt-chg '+cls+'">'+sg+ch.toFixed(2)+'%</span></div><div class="mkt-px">'+esc(fmtUsd(m.price))+'</div></div>';
+    }}).join(""):'<div style="font-size:.78rem;color:var(--mu);padding:8px 4px">'+esc(t("mkt_err"))+'</div>';
+    return '<div class="sec-hd"><h2>'+esc(t("mkt_title"))+'</h2><div style="display:flex;gap:6px"><button type="button" id="mkt-ref" aria-label="Refresh">'+svgIcon("refresh")+'</button><button type="button" id="mkt-all">'+esc(t("mkt_all"))+'</button></div></div>'
+      +'<div class="mkt-strip" id="mkt-strip">'+tiles+'</div>';
+  }}
+
+  function openMarketsSheet(){{
+    var items=S.markets||[];
+    function rowHtml(m){{
+      var ch=Number(m.change_24h||0),cls=ch>0?"up":(ch<0?"dn":"fl"),sg=ch>0?"+":"";
+      var hl=(m.low_24h&&m.high_24h)?('<div class="mkt-hl">L '+esc(fmtUsd(m.low_24h))+' · H '+esc(fmtUsd(m.high_24h))+'</div>'):"";
+      return '<div class="mkt-row"><div class="l"><div class="mkt-badge">'+esc(m.symbol)+'</div><div class="meta"><b>'+esc(m.name)+'</b><small>'+esc(m.symbol)+' / USD</small></div></div><div class="r"><b style="font-size:.92rem">'+esc(fmtUsd(m.price))+'</b><div><span class="mkt-chg '+cls+'">'+sg+ch.toFixed(2)+'%</span></div>'+hl+'</div></div>';
+    }}
+    var gw=items.filter(function(x){{return x.supported;}}).map(rowHtml).join("");
+    var mj=items.filter(function(x){{return !x.supported;}}).map(rowHtml).join("");
+    var opts=items.map(function(m){{return '<option value="'+esc(m.symbol)+'" data-p="'+Number(m.price||0)+'">'+esc(m.symbol)+' ('+esc(fmtUsd(m.price))+')</option>';}}).join("");
+    openModal('<h3>'+esc(t("mkt_title"))+'</h3>'
+      +(items.length
+        ?'<div class="fld" style="background:var(--glass-in);padding:12px;border-radius:16px;border:1px solid var(--glass-bd)"><label>'+esc(t("mkt_conv"))+'</label><div style="display:flex;gap:8px;align-items:center"><input id="cv-usd" inputmode="decimal" value="100" placeholder="USD" style="width:45%"><select id="cv-sym" style="flex:1">'+opts+'</select></div><div id="cv-out" style="margin-top:8px;font-weight:800;font-size:.9rem;color:var(--ac);direction:ltr"></div></div>'
+         +(gw?'<div style="font-size:.76rem;font-weight:800;color:var(--mu);margin:10px 2px 6px">'+esc(t("mkt_gw"))+'</div>'+gw:'')
+         +(mj?'<div style="font-size:.76rem;font-weight:800;color:var(--mu);margin:12px 2px 6px">'+esc(t("mkt_maj"))+'</div>'+mj:'')
+        :'<div class="empty">'+esc(t("mkt_err"))+'</div>')
+      +'<button class="btn-sec" id="mkt-cl" type="button" style="margin-top:10px">'+esc(t("close"))+'</button>');
+    document.getElementById("mkt-cl").onclick=closeModal;
+    var uIn=document.getElementById("cv-usd"),sIn=document.getElementById("cv-sym"),out=document.getElementById("cv-out");
+    function calc(){{
+      if(!uIn||!sIn||!out)return;
+      var usd=parseFloat(uIn.value)||0,opt=sIn.options[sIn.selectedIndex],px=parseFloat(opt&&opt.getAttribute("data-p"))||0;
+      out.textContent=px>0?(usd.toLocaleString()+" USD ≈ "+(usd/px).toFixed(px>100?6:4)+" "+sIn.value):"—";
+    }}
+    if(uIn&&sIn){{uIn.oninput=calc;sIn.onchange=calc;calc();}}
+  }}
+
+  function orderCard(o){{
     var sc=stClass(o.status),dir=o.direction==="in";
     var acts=[];
     if(o.checkout_url)acts.push('<a class="chip pri" href="'+esc(o.checkout_url)+'?lang='+esc(S.lang)+'&from=app">'+svgIcon("ext")+esc(t("open_pay"))+'</a>');
     if(o.explorer_url)acts.push('<a class="chip" href="'+esc(o.explorer_url)+'" target="_blank" rel="noopener">'+svgIcon("ext")+esc(t("explorer"))+'</a>');
     if(o.can_cancel)acts.push('<button class="chip er" data-cancel-ord="'+esc(o.tracking_code)+'" type="button">'+esc(t("cancel_ord"))+'</button>');
-    var dly='style="animation-delay:'+(Math.min(idx||0,6)*40)+'ms"';
-    return '<div class="item glass" '+dly+'><div class="item-top"><div class="item-l"><div class="av '+(dir?"ok":"")+'">'+(dir?svgIcon("arrIn"):svgIcon("arrOut"))+'</div><div class="meta"><b>'+esc(o.formatted_amount)+'</b><small>'+esc(o.counterparty||"—")+' · '+esc(o.tracking_code)+'</small></div></div><span class="badge '+sc+'">'+esc(o.status_label)+'</span></div>'+(acts.length?'<div class="acts">'+acts.join("")+'</div>':'')+'</div>';
+    return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(dir?"ok":"")+'">'+(dir?svgIcon("arrIn"):svgIcon("arrOut"))+'</div><div class="meta"><b>'+esc(o.formatted_amount)+'</b><small>'+esc(o.counterparty||"—")+' · '+esc(o.tracking_code)+'</small></div></div><span class="badge '+sc+'">'+esc(o.status_label)+'</span></div>'+(acts.length?'<div class="acts">'+acts.join("")+'</div>':'')+'</div>';
   }}
 
   function renderGuest(){{
     document.getElementById("dock-wrap").style.display="none";
-    document.getElementById("app-root").innerHTML='<div class="card glass guest-card">{LOGO_SVG}<h1>Ton Gram Payment</h1><p>'+esc(t("need_tg"))+'</p><a class="btn-main" href="'+esc(BOT_URL)+'">'+esc(t("open_bot"))+'</a></div>';
+    document.getElementById("app-root").innerHTML='<div class="card glass guest-card">{LOGO_SVG}<h1>Ton Gram Payment</h1><p>'+esc(t("need_tg"))+'</p><a class="btn-main" href="'+esc(BOT_URL)+'">'+esc(t("open_bot"))+'</a></div>'+buildMarketStrip();
+    bindMarketActions();
     syncBackButton();
   }}
 
   function render(){{
     if(!S.data){{renderGuest();return;}}
     document.getElementById("dock-wrap").style.display="block";
-    var d=S.data,st=S.days===7?d.stats_7d:d.stats_30d;
+    var d=S.data,st=S.days===7?d.stats_7d:d.stats_30d,pts=S.days===7?(d.chart_7d||[]):(d.chart_30d||[]);
     var rev=st.by_asset.length?st.by_asset.map(function(x){{return x.formatted;}}).join(" · "):"0 TON";
     var recentHtml=d.orders.slice(0,4).map(orderCard).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>';
 
@@ -850,15 +1027,16 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'<div class="pill-sw"><button type="button" data-days="7" class="'+(S.days===7?"on":"")+'">'+esc(t("d7"))+'</button><button type="button" data-days="30" class="'+(S.days===30?"on":"")+'">'+esc(t("d30"))+'</button></div></div>'
       +'<div class="hero-amt">'+esc(rev)+'</div>'
       +'<div class="stats-grid"><div class="stat-box"><small>'+esc(t("orders"))+'</small><b>'+st.total_orders+'</b></div><div class="stat-box"><small>'+esc(t("paid"))+'</small><b>'+st.paid_orders+'</b></div><div class="stat-box"><small>'+esc(t("conv"))+'</small><b>'+st.conversion_rate+'%</b></div></div></div>'
-      +'<button class="btn-main" id="q-new" type="button" style="margin-bottom:14px">'+svgIcon("plus")+'<span>'+esc(t("create_link"))+'</span></button>'
+      +buildChartCard(pts)
+      +'<button class="btn-main" id="q-new" type="button" style="margin-bottom:6px">'+svgIcon("plus")+'<span>'+esc(t("create_link"))+'</span></button>'
+      +buildMarketStrip()
       +'<div class="sec-hd"><h2>'+esc(t("recent"))+'</h2><button type="button" id="go-all-ord">'+esc(t("view_all"))+'</button></div>'
       +recentHtml+'</section>';
 
-    var linksHtml=d.links.map(function(l,idx){{
+    var linksHtml=d.links.map(function(l){{
       var on=l.status==="active",shareUrl=l.web_url||l.telegram_url||"";
       var cap=l.max_uses?(" · "+t("seats")+" "+l.paid_count+"/"+l.max_uses):"";
-      var dly='style="animation-delay:'+(Math.min(idx,6)*40)+'ms"';
-      return '<div class="item glass" '+dly+'><div class="item-top"><div class="item-l"><div class="av '+(on?"":"wn")+'">'+svgIcon("link")+'</div><div class="meta"><b>'+esc(l.title||l.amount_display)+'</b><small>'+esc(l.amount_display)+' · '+esc(l.code)+esc(cap)+'</small></div></div><span class="badge '+(on?"ok":"wn")+'">'+esc(on?t("active"):t("disabled"))+'</span></div>'
+      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(on?"":"wn")+'">'+svgIcon("link")+'</div><div class="meta"><b>'+esc(l.title||l.amount_display)+'</b><small>'+esc(l.amount_display)+' · '+esc(l.code)+esc(cap)+'</small></div></div><span class="badge '+(on?"ok":"wn")+'">'+esc(on?t("active"):t("disabled"))+'</span></div>'
         +'<div class="acts">'
         +(shareUrl?'<button class="chip pri" data-copy="'+esc(shareUrl)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button>':'')
         +'<button class="chip" data-qr="'+esc(l.code)+'" type="button">'+svgIcon("qr")+esc(t("qr"))+'</button>'
@@ -886,18 +1064,16 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +(filtered.map(orderCard).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>')
       +'</section>';
 
-    var wHtml=d.wallets.map(function(w,idx){{
+    var wHtml=d.wallets.map(function(w){{
       var ver=w.status==="verified";
-      var dly='style="animation-delay:'+(Math.min(idx,6)*40)+'ms"';
-      return '<div class="item glass" '+dly+'><div class="item-top"><div class="item-l"><div class="av '+(ver?"ok":"wn")+'">'+svgIcon("wallet")+'</div><div class="meta"><b>'+esc(w.chain.toUpperCase())+(w.is_default?' · '+esc(t("default")):'')+'</b><small style="direction:ltr;text-align:left">'+esc(w.address.slice(0,10)+'…'+w.address.slice(-8))+'</small></div></div><span class="badge '+(ver?"ok":"wn")+'">'+esc(ver?t("verified"):t("unverified"))+'</span></div><div class="acts"><button class="chip" data-copy="'+esc(w.address)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button></div></div>';
+      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(ver?"ok":"wn")+'">'+svgIcon("wallet")+'</div><div class="meta"><b>'+esc(w.chain.toUpperCase())+(w.is_default?' · '+esc(t("default")):'')+'</b><small style="direction:ltr;text-align:left">'+esc(w.address.slice(0,10)+'…'+w.address.slice(-8))+'</small></div></div><span class="badge '+(ver?"ok":"wn")+'">'+esc(ver?t("verified"):t("unverified"))+'</span></div><div class="acts"><button class="chip" data-copy="'+esc(w.address)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button></div></div>';
     }}).join("")||'<div class="card glass empty">'+esc(t("no_wallets"))+'</div>';
 
-    var kHtml=d.api_keys.map(function(k,idx){{
+    var kHtml=d.api_keys.map(function(k){{
       var rev=S.revealed[k.id]||null;
-      var dly='style="animation-delay:'+(Math.min(idx,6)*40)+'ms"';
       var eyeBtn=k.can_reveal?'<button class="eye-btn" data-eye-key="'+k.id+'" type="button" aria-label="Reveal">'+(rev?svgIcon("eyeOff"):svgIcon("eye"))+'</button>':'';
       var cpBtn=rev?'<button class="chip pri" data-copy="'+esc(rev)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button>':'';
-      return '<div class="item glass" '+dly+'><div class="item-top"><div class="item-l"><div class="av">'+svgIcon("key")+'</div><div class="meta"><b style="direction:ltr;text-align:left">'+esc(k.key_hint)+'</b><small>'+esc(k.label)+'</small></div></div><div style="display:flex;gap:6px;align-items:center">'+eyeBtn+'<button class="chip er" data-rev-key="'+k.id+'" type="button">'+esc(t("del"))+'</button></div></div>'
+      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av">'+svgIcon("key")+'</div><div class="meta"><b>'+esc(k.label||"default")+'</b><small style="direction:ltr;text-align:left">'+esc(k.key_hint)+'</small></div></div><div style="display:flex;gap:6px;align-items:center">'+eyeBtn+'<button class="chip er" data-rev-key="'+k.id+'" type="button">'+esc(t("del"))+'</button></div></div>'
         +(rev?'<div class="key-val">'+esc(rev)+'</div><div class="acts">'+cpBtn+'</div>':'')
         +'</div>';
     }}).join("");
@@ -912,15 +1088,31 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'</section>';
 
     document.getElementById("app-root").innerHTML=v0+v1+v2+v3;
-    bindActions();
+    bindActions(pts);
     syncBackButton();
   }}
 
-  function bindActions(){{
+  function bindMarketActions(){{
+    var ma=document.getElementById("mkt-all"),mr=document.getElementById("mkt-ref");
+    if(ma)ma.onclick=function(){{haptic("tap");openMarketsSheet();}};
+    if(mr)mr.onclick=function(){{haptic("tap");loadMarkets(true);}};
+    document.querySelectorAll("[data-open-mkt]").forEach(function(el){{el.onclick=function(){{haptic("tap");openMarketsSheet();}};}});
+  }}
+
+  function bindActions(pts){{
     var r=document.getElementById("app-root");
     r.querySelectorAll("[data-days]").forEach(function(b){{b.onclick=function(){{S.days=Number(b.getAttribute("data-days"));haptic("sel");render();}};}});
     r.querySelectorAll("[data-of]").forEach(function(b){{b.onclick=function(){{S.orderFilter=b.getAttribute("data-of");haptic("sel");render();}};}});
     r.querySelectorAll("[data-copy]").forEach(function(b){{b.onclick=function(){{copyText(b.getAttribute("data-copy"));}};}});
+    r.querySelectorAll(".chart-pt").forEach(function(c){{
+      var show=function(){{
+        var idx=Number(c.getAttribute("data-ci")),p=(pts||[])[idx];
+        var rd=document.getElementById("chart-readout");
+        if(p&&rd){{haptic("sel");rd.textContent=p.day+" · "+fmtUsd(p.usd)+(p.count?(" · "+p.count+" "+t("paid_lbl")):"");}}
+      }};
+      c.onclick=show;c.onmouseenter=show;
+    }});
+    bindMarketActions();
     var qn=document.getElementById("q-new"),bn=document.getElementById("btn-new-link");
     if(qn)qn.onclick=openCreateLink;if(bn)bn.onclick=openCreateLink;
     var ga=document.getElementById("go-all-ord");if(ga)ga.onclick=function(){{setTab(2);}};
@@ -968,14 +1160,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       }};
     }});
     var nk=document.getElementById("btn-new-key");
-    if(nk)nk.onclick=function(){{
-      api("POST","/api/app/api-keys",{{label:"store"}}).then(function(res){{
-        haptic("ok");
-        S.revealed[res.id]=res.api_key;
-        toast(t("key_created"));
-        loadBootstrap();
-      }}).catch(function(e){{toast(e.message);}});
-    }};
+    if(nk)nk.onclick=openCreateKey;
     r.querySelectorAll("[data-rev-key]").forEach(function(b){{
       b.onclick=function(){{
         var id=Number(b.getAttribute("data-rev-key"));
@@ -986,6 +1171,19 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
         }});
       }};
     }});
+  }}
+
+  function openCreateKey(){{
+    openModal('<h3>'+esc(t("create_key"))+'</h3>'
+      +'<div class="fld"><label>'+esc(t("key_name"))+'</label><input id="ck-lbl" maxlength="40" placeholder="'+esc(t("key_ph"))+'"></div>'
+      +'<div style="display:flex;gap:9px;margin-top:14px"><button class="btn-main" id="ck-go" type="button">'+esc(t("create_key"))+'</button><button class="btn-sec" id="ck-no" type="button">'+esc(t("cancel"))+'</button></div>');
+    document.getElementById("ck-no").onclick=closeModal;
+    document.getElementById("ck-go").onclick=function(){{
+      var lbl=(document.getElementById("ck-lbl").value||"").trim()||"default";
+      api("POST","/api/app/api-keys",{{label:lbl}}).then(function(res){{
+        haptic("ok");S.revealed[res.id]=res.api_key;closeModal();toast(t("key_created"));loadBootstrap();
+      }}).catch(function(e){{toast(e.message);}});
+    }};
   }}
 
   function confirmSheet(msg,onOk){{
@@ -1032,6 +1230,24 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }};
   }}
 
+  function loadMarkets(force){{
+    fetch("/api/app/markets"+(force?"?force=1":""))
+      .then(function(r){{return r.json();}})
+      .then(function(j){{
+        if(j&&Array.isArray(j.items)){{
+          S.markets=j.items;
+          var strip=document.getElementById("mkt-strip");
+          if(strip){{
+            strip.innerHTML=S.markets.map(function(m){{
+              var ch=Number(m.change_24h||0),cls=ch>0?"up":(ch<0?"dn":"fl"),sg=ch>0?"+":"";
+              return '<div class="mkt-tile" data-open-mkt="1"><div class="mkt-top"><span class="mkt-sym">'+esc(m.symbol)+'</span><span class="mkt-chg '+cls+'">'+sg+ch.toFixed(2)+'%</span></div><div class="mkt-px">'+esc(fmtUsd(m.price))+'</div></div>';
+            }}).join("");
+            bindMarketActions();
+          }}
+        }}
+      }}).catch(function(){{}});
+  }}
+
   function loadBootstrap(){{
     if(!S.initData){{renderGuest();return;}}
     api("GET","/api/app/bootstrap").then(function(d){{
@@ -1046,6 +1262,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
   syncLangUI();
   loadBootstrap();
+  loadMarkets(false);
+  setInterval(function(){{if(!document.hidden)loadMarkets(false);}},30000);
 }})();
 </script>
 </body>
@@ -1087,7 +1305,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     async def app_page(request: web.Request) -> web.Response:
         if not ip_limiter.allow(_client_ip(request)):
             return web.Response(status=429, text="Too many requests")
-        lang = _pick_lang(request, fallback="fa")
+        lang = _pick_lang(request, fallback="en")
         return web.Response(
             text=_miniapp_html(lang, settings.bot_username),
             content_type="text/html",
@@ -1097,7 +1315,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
 
     async def api_bootstrap(request: web.Request) -> web.Response:
         user, _ = await _auth_webapp(request)
-        lang = norm(request.query.get("lang")) or user.language or "fa"
+        lang = norm(request.query.get("lang")) or user.language or "en"
         now = time.time()
         ws = await store.list_wallets(user.telegram_id)
         ls = await store.list_links(user.telegram_id)
@@ -1106,6 +1324,36 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         st7 = await store.user_analytics(user.telegram_id, now - 7 * 86400)
         st30 = await store.user_analytics(user.telegram_id, now - 30 * 86400)
         base = _public_base(settings)
+
+        # Build daily USD revenue series for 7D and 30D interactive charts
+        g_now = time.gmtime(now)
+        today_start = calendar.timegm((g_now.tm_year, g_now.tm_mon, g_now.tm_mday, 0, 0, 0))
+        start_30 = today_start - 29 * 86400
+        inc_rows = await store.user_income(user.telegram_id, start_30, now + 1)
+        buckets: dict[int, list[Any]] = {
+            today_start - i * 86400: [Decimal(0), 0] for i in range(29, -1, -1)
+        }
+        for it in inc_rows:
+            ts = it.confirmed_at or it.created_at
+            gt = time.gmtime(ts)
+            day_k = calendar.timegm((gt.tm_year, gt.tm_mon, gt.tm_mday, 0, 0, 0))
+            if day_k not in buckets:
+                continue
+            got = int(it.received_nano if it.received_nano is not None else it.amount_nano)
+            rate = it.usd_rate or ("1" if it.asset in ("USDT_TON", "USDT_TRON") else None)
+            val = usd_value(got, it.asset, rate) if rate is not None else None
+            if val is not None:
+                buckets[day_k][0] += val
+            buckets[day_k][1] += 1
+        chart_30d = [
+            {
+                "day": time.strftime("%m-%d", time.gmtime(dk)),
+                "usd": float(buckets[dk][0]),
+                "count": int(buckets[dk][1]),
+            }
+            for dk in sorted(buckets)
+        ]
+        chart_7d = chart_30d[-7:]
 
         def _fmt_stats(st: dict[str, Any]) -> dict[str, Any]:
             tot = int(st.get("total_orders") or 0)
@@ -1174,6 +1422,8 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             },
             "stats_7d": _fmt_stats(st7),
             "stats_30d": _fmt_stats(st30),
+            "chart_7d": chart_7d,
+            "chart_30d": chart_30d,
             "wallets": [{
                 "id": w.id, "chain": w.chain, "address": w.address_friendly,
                 "status": w.status, "is_default": w.is_default, "label": w.label,
@@ -1387,9 +1637,22 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         await store.set_language(user.telegram_id, code)
         return web.json_response({"language": code})
 
+    async def api_markets(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.json_response({"error": "rate_limited"}, status=429)
+        force = request.query.get("force") == "1"
+        items: list[dict[str, Any]] = []
+        if engine.prices is not None:
+            try:
+                items = await asyncio.wait_for(engine.prices.market_snapshot(force=force), 2.5)
+            except TimeoutError:
+                items = []
+        return web.json_response({"items": items, "ts": int(time.time())})
+
     app.router.add_get("/app", app_page)
     app.router.add_get("/app/", app_page)
     app.router.add_get("/api/app/bootstrap", api_bootstrap)
+    app.router.add_get("/api/app/markets", api_markets)
     app.router.add_post("/api/app/links", api_create_link)
     app.router.add_post("/api/app/links/{id}/toggle", api_toggle_link)
     app.router.add_delete("/api/app/links/{id}", api_delete_link)

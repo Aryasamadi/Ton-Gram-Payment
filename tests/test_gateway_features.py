@@ -237,12 +237,15 @@ class GatewayAndPaywallFlowTests(Base):
             await self.cb(2, "u:stats:30")
             self.assertIn("100.0%", self.api.last_text())
 
-            # 6. Merchant API key create & revoke (2-step confirm) from Telegram
+            # 6. Merchant API key create (optional name prompt) & revoke (2-step confirm) from Telegram
             await self.cb(2, "api:menu")
             await self.cb(2, "api:new")
+            await self.text(2, "Main Shop")
             self.assertIn("tgp_live_", self.api.last_text())
+            self.assertIn("Main Shop", self.api.last_text())
             keys = await self.store.list_api_keys(2)
             self.assertEqual(len(keys), 1)
+            self.assertEqual(keys[0].label, "Main Shop")
             await self.cb(2, f"api:revc:{keys[0].id}")
             self.assertEqual(len(await self.store.list_api_keys(2)), 1)  # not revoked before confirmation
             await self.cb(2, f"api:rev:{keys[0].id}")
