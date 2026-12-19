@@ -774,6 +774,163 @@ class Phase2Tests(Base):
                 r_bad = await cli.get("/api/app/wallet-balance?address=bad", headers=self._hdr(2090))
                 self.assertEqual(r_bad.status, 400)
 
+    # ------------------------------------------------------------ Accurate TON pricing, 16-coin markets & coin charts
+    async def test_stale_delisted_binance_ticker_rejected_and_ton_usd_accurate(self) -> None:
+        from tongrampayment.services.prices import MARKET_COINS, PriceService, usd_value
+
+        # 1. USDT is removed from live markets; 16 major coins are supported
+        syms = [row[0] for row in MARKET_COINS]
+        self.assertEqual(len(syms), 16)
+        self.assertNotIn("USDT", syms)
+        expected_syms = (
+            "TON", "TRX", "BTC", "ETH", "SOL", "BNB", "XRP", "DOGE",
+            "ADA", "AVAX", "LINK", "SUI", "LTC", "DOT", "UNI", "NEAR",
+        )
+        for expected in expected_syms:
+            self.assertIn(expected, syms)
+
+        # 2. Frozen/delisted Binance ticker ($1.60 with bidPrice=0 & old closeTime) is REJECTED; TonAPI ($0.752) wins
+        now_s = 1_797_703_700.0
+        now_ms = int(now_s * 1000)
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "data-api.binance.vision" and "symbols=" in str(request.url):
+                return httpx.Response(200, json=[
+                    # Delisted/halted pair: bidPrice=0 and stale closeTime -> MUST BE REJECTED!
+                    {"symbol": "GRAMUSDT", "lastPrice": "1.6000", "bidPrice": "0.0000", "askPrice": "0.0000",
+                     "priceChangePercent": "-0.18", "closeTime": now_ms - 10_000_000},
+                    {"symbol": "TRXUSDT", "lastPrice": "0.2833", "bidPrice": "0.2832", "askPrice": "0.2834",
+                     "priceChangePercent": "0.85", "closeTime": now_ms - 5_000},
+                    {"symbol": "BTCUSDT", "lastPrice": "46725.71", "bidPrice": "46725.70", "askPrice": "46725.72",
+                     "priceChangePercent": "2.18", "closeTime": now_ms - 5_000},
+                    {"symbol": "ETHUSDT", "lastPrice": "1537.83", "bidPrice": "1537.82", "askPrice": "1537.84",
+                     "priceChangePercent": "2.52", "closeTime": now_ms - 5_000},
+                    {"symbol": "XRPUSDT", "lastPrice": "0.7860", "bidPrice": "0.7859", "askPrice": "0.7861",
+                     "priceChangePercent": "2.61", "closeTime": now_ms - 5_000},
+                ])
+            if request.url.host == "tonapi.io":
+                return httpx.Response(200, json={
+                    "rates": {"TON": {"prices": {"USD": 0.7520}, "diff_24h": {"USD": "−0.22%"}}}
+                })
+            return httpx.Response(503)
+
+        ps = PriceService(client=httpx.AsyncClient(transport=httpx.MockTransport(_handler)), clock=lambda: now_s)
+        try:
+            items = await ps.market_snapshot(force=True)
+            by_sym = {x["symbol"]: x for x in items}
+            self.assertNotIn("USDT", by_sym)
+            self.assertIn("TON", by_sym)
+            self.assertAlmostEqual(by_sym["TON"]["price"], 0.752, places=4)
+            self.assertAlmostEqual(by_sym["TON"]["change_24h"], -0.22, places=2)
+            self.assertIn("XRP", by_sym)
+
+            # Cached TON rate is now exact live $0.7520 (not poisoned $1.60), so 1.593506903 TON == $1.20!
+            rate = await ps.usd_rate("TON")
+            self.assertEqual(rate, Decimal("0.752"))
+            self.assertEqual(usd_value(1_593_506_903, "TON", rate), Decimal("1.20"))
+            # USDT stablecoins still value at $1.00 for payments/balances
+            self.assertEqual(await ps.usd_rate("USDT_TON"), Decimal(1))
+            self.assertEqual(await ps.usd_rate("USDT_TRON"), Decimal(1))
+        finally:
+            await ps.aclose()
+
+        # 3. STON.fi dex_price_usd fallback works when CoinGecko and TonAPI fail
+        def _stonfi_only(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "api.ston.fi":
+                return httpx.Response(200, json={"asset": {"dex_price_usd": "0.7524"}})
+            return httpx.Response(503)
+
+        ps2 = PriceService(client=httpx.AsyncClient(transport=httpx.MockTransport(_stonfi_only)), clock=lambda: now_s)
+        try:
+            self.assertEqual(await ps2.usd_rate("TON"), Decimal("0.7524"))
+        finally:
+            await ps2.aclose()
+
+    async def test_market_coin_chart_endpoint_binance_okx_and_404(self) -> None:
+        from tongrampayment.services.prices import PriceService
+
+        now_s = 1_797_703_700.0
+        now_ms = int(now_s * 1000)
+        mode = ["binance"]
+
+        def _chart_handler(request: httpx.Request) -> httpx.Response:
+            if mode[0] == "binance" and request.url.host == "data-api.binance.vision" and "/klines" in request.url.path:
+                return httpx.Response(200, json=[
+                    [now_ms - 7_200_000, "0.74", "0.75", "0.73", "0.745", "100", now_ms - 3_600_001],
+                    [now_ms - 3_600_000, "0.745", "0.76", "0.74", "0.752", "120", now_ms - 1_000],
+                ])
+            if mode[0] == "okx" and request.url.host == "www.okx.com" and "/candles" in request.url.path:
+                # OKX returns newest-first
+                return httpx.Response(200, json={"code": "0", "data": [
+                    [str(now_ms - 3_600_000), "59.0", "60.5", "58.8", "60.0"],
+                    [str(now_ms - 7_200_000), "58.0", "59.2", "57.5", "59.0"],
+                ]})
+            if mode[0] == "cg" and request.url.host == "api.coingecko.com" and "/market_chart" in request.url.path:
+                return httpx.Response(200, json={"prices": [
+                    [now_ms - 86_400_000, 0.78],
+                    [now_ms - 43_200_000, 0.79],
+                    [now_ms - 1_000, 0.80],
+                ]})
+            return httpx.Response(503)
+
+        ps = PriceService(client=httpx.AsyncClient(transport=httpx.MockTransport(_chart_handler)), clock=lambda: now_s)
+        self.engine.prices = ps
+        app = self._make_app()
+        try:
+            async with TestClient(TestServer(app)) as cli:
+                # 1. Binance Vision klines for TON (24H)
+                r1 = await cli.get("/api/app/markets/TON/chart?days=1")
+                self.assertEqual(r1.status, 200)
+                j1 = await r1.json()
+                self.assertEqual(j1["symbol"], "TON")
+                self.assertEqual(j1["days"], 1)
+                self.assertEqual(len(j1["points"]), 2)
+                self.assertAlmostEqual(j1["min"], 0.745, places=4)
+                self.assertAlmostEqual(j1["max"], 0.752, places=4)
+                self.assertGreater(j1["change_pct"], 0)
+
+                # 2. OKX fallback for SOL (7D)
+                mode[0] = "okx"
+                r2 = await cli.get("/api/app/markets/SOL/chart?days=7")
+                self.assertEqual(r2.status, 200)
+                j2 = await r2.json()
+                self.assertEqual(j2["symbol"], "SOL")
+                self.assertEqual(j2["days"], 7)
+                self.assertEqual(j2["points"][0]["price"], 59.0)
+                self.assertEqual(j2["points"][-1]["price"], 60.0)
+
+                # 3. CoinGecko fallback for XRP (30D)
+                mode[0] = "cg"
+                r3 = await cli.get("/api/app/markets/XRP/chart?days=30")
+                self.assertEqual(r3.status, 200)
+                j3 = await r3.json()
+                self.assertEqual(j3["symbol"], "XRP")
+                self.assertEqual(j3["days"], 30)
+                self.assertEqual(len(j3["points"]), 3)
+
+                # 4. Removed USDT and unknown symbol return 404
+                r_usdt = await cli.get("/api/app/markets/USDT/chart?days=1")
+                self.assertEqual(r_usdt.status, 404)
+                r_bad = await cli.get("/api/app/markets/NOPE/chart?days=1")
+                self.assertEqual(r_bad.status, 404)
+
+                # 5. Mini App HTML includes coin icons for all 16 coins, chart modal, and info triggers
+                r_app = await cli.get("/app?lang=fa")
+                self.assertEqual(r_app.status, 200)
+                html = await r_app.text()
+                self.assertIn("function coinIcon(", html)
+                self.assertIn("function openCoinChart(", html)
+                self.assertIn('id="mkt-info"', html)
+                self.assertIn('id="rev-info"', html)
+                self.assertIn('id="priv-info"', html)
+                for sym in (
+                    "TON", "TRX", "BTC", "ETH", "SOL", "BNB", "XRP", "DOGE",
+                    "ADA", "AVAX", "LINK", "SUI", "LTC", "DOT", "UNI", "NEAR",
+                ):
+                    self.assertIn(f"{sym}:[", html)
+        finally:
+            await ps.aclose()
+
 
 if __name__ == "__main__":
     unittest.main()

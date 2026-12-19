@@ -33,7 +33,7 @@ from .payments.engine import PaymentEngine, PaymentError
 from .payments.states import OPEN, label as status_label
 from .security.crypto import CryptoError, SecretBox
 from .security.ratelimit import RateLimiter
-from .services.prices import usd_value
+from .services.prices import MARKET_COINS, usd_value
 from .services.qr import qr_svg
 from .services.swap import (
     JETTON_SEND_TON_NANO,
@@ -243,23 +243,39 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "err_low_gas": "Not enough free TON for network gas",
             "loading_bal": "Checking balance…", "conn_for_bal": "Connect wallet to see exact balance & MAX",
             "view_tonviewer": "Verify on Tonviewer",
-            "info_wallet_t": "Where are my funds stored?",
+            "d1": "24H", "chart_hi": "High", "chart_lo": "Low", "chart_chg": "Change",
+            "chart_loading": "Loading chart…", "chart_err": "Chart temporarily unavailable",
+            "tap_chart": "Tap any coin for live chart",
+            "info_wallet_t": "Where are my funds?",
             "info_wallet_b": [
-                "100% of your TON and USDT stays in your own personal wallet (Telegram Wallet, Tonkeeper, or MyTonWallet) on the TON blockchain — never on our server.",
-                "Even if this bot goes offline, simply open your wallet app (or restore your 24-word recovery phrase) to access, send, or swap your funds anytime.",
-                "You can independently verify your exact balance and history on tonviewer.com using your wallet address."
+                "100% of your funds stay in your own wallet on the TON/TRON blockchain — never on our server.",
+                "Access or recover your funds anytime directly from your wallet app using your 24-word seed phrase.",
+                "Verify balances independently anytime on tonviewer.com."
             ],
-            "info_send_t": "How Direct Send Works",
+            "info_send_t": "Direct Send",
             "info_send_b": [
-                "Transfers are signed directly inside your personal wallet via TON Connect 2.0.",
-                "Sending TON reserves ~0.015 TON for blockchain fees. Sending USDT attaches 0.05 TON as gas; unused TON is automatically refunded.",
-                "Bot fee is 0%. Your private key never leaves your wallet."
+                "Signed directly in your wallet via TON Connect 2.0 (0% bot fee).",
+                "Network gas: ~0.015 TON for TON transfers, 0.05 TON attached for USDT (excess auto-refunded)."
             ],
-            "info_swap_t": "How Instant Swap (STON.fi) Works",
+            "info_swap_t": "Instant Swap (STON.fi)",
             "info_swap_b": [
-                "Swapped TON or USDT is deposited directly into your own connected wallet on the TON blockchain — never held by this bot.",
-                "The STON.fi API only calculates live rates and builds the standard smart-contract message. Execution happens directly between your wallet and STON.fi contracts.",
-                "Network gas reserve: ~0.185 TON (TON → USDT) or ~0.20 TON (USDT → TON). Unused gas is refunded automatically. Bot fee: 0%."
+                "Swaps execute on-chain via STON.fi smart contracts straight into your connected wallet (0% bot fee).",
+                "Gas reserve: ~0.185 TON (TON → USDT) or ~0.20 TON (USDT → TON); unused gas is auto-refunded."
+            ],
+            "info_mkt_t": "Live Markets",
+            "info_mkt_b": [
+                "Real-time USD prices & 24h changes synced from live global exchanges and TON on-chain feeds.",
+                "Tap any coin to inspect its interactive 24H, 7D, or 30D price chart."
+            ],
+            "info_rev_t": "Revenue Chart",
+            "info_rev_b": [
+                "Tracks confirmed gateway payments valued at each payment's confirmation-time USD rate.",
+                "Tap any point on the curve to see that day's total and order count."
+            ],
+            "info_priv_t": "Receipt Privacy",
+            "info_priv_b": [
+                "Alias-only (recommended): hides your Telegram @username and ID from payers and merchants.",
+                "Username visible: displays your @username alongside your alias on payment screens."
             ],
         },
         "ru": {
@@ -334,23 +350,39 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "err_low_gas": "Недостаточно свободных TON для газа сети",
             "loading_bal": "Проверка баланса…", "conn_for_bal": "Подключите кошелёк для точного баланса и MAX",
             "view_tonviewer": "Проверить в Tonviewer",
-            "info_wallet_t": "Где хранятся мои средства?",
+            "d1": "24Ч", "chart_hi": "Макс", "chart_lo": "Мин", "chart_chg": "Изм.",
+            "chart_loading": "Загрузка графика…", "chart_err": "График временно недоступен",
+            "tap_chart": "Нажмите на монету для графика",
+            "info_wallet_t": "Где хранятся средства?",
             "info_wallet_b": [
-                "100% ваших TON и USDT находятся в вашем личном кошельке (Telegram Wallet, Tonkeeper или MyTonWallet) в блокчейне TON — не на нашем сервере.",
-                "Даже если бот перестанет работать, просто откройте приложение кошелька (или восстановите его по 24 словам), чтобы распоряжаться средствами.",
-                "Проверить баланс независимо от бота всегда можно на tonviewer.com по вашему адресу."
+                "100% средств находятся в вашем личном кошельке в блокчейне TON/TRON — никогда на нашем сервере.",
+                "Доступ и восстановление всегда возможны напрямую через приложение кошелька по 24 словам.",
+                "Баланс можно проверить независимо на tonviewer.com."
             ],
-            "info_send_t": "Как работает прямой перевод",
+            "info_send_t": "Прямой перевод",
             "info_send_b": [
-                "Перевод подписывается напрямую в вашем кошельке через TON Connect 2.0.",
-                "Для перевода TON нужно ~0.015 TON на комиссию; для USDT прикрепляется 0.05 TON газа (излишек вернётся).",
-                "Комиссия бота 0%. Приватные ключи никогда не покидают ваш кошелёк."
+                "Подписывается напрямую в вашем кошельке через TON Connect 2.0 (комиссия бота 0%).",
+                "Газ сети: ~0.015 TON для TON, 0.05 TON для USDT (излишек возвращается автоматически)."
             ],
-            "info_swap_t": "Как работает обмен через STON.fi",
+            "info_swap_t": "Мгновенный обмен (STON.fi)",
             "info_swap_b": [
-                "Обменянные TON или USDT сразу зачисляются на ваш личный подключённый кошелёк в блокчейне TON.",
-                "API STON.fi только рассчитывает курс и формирует стандартную транзакцию. Обмен выполняется напрямую смарт-контрактом STON.fi.",
-                "Резерв газа: ~0.185 TON (TON → USDT) или ~0.20 TON (USDT → TON). Излишек газа возвращается автоматически. Комиссия бота: 0%."
+                "Обмен идёт напрямую через смарт-контракты STON.fi прямо на ваш кошелёк (комиссия бота 0%).",
+                "Резерв газа: ~0.185 TON (TON → USDT) или ~0.20 TON (USDT → TON); излишек возвращается."
+            ],
+            "info_mkt_t": "Курсы онлайн",
+            "info_mkt_b": [
+                "Актуальные цены в USD и изменение за 24ч с глобальных бирж и ончейн-оракулов TON.",
+                "Нажмите на любую монету, чтобы открыть интерактивный график за 24Ч, 7Д или 30Д."
+            ],
+            "info_rev_t": "График дохода",
+            "info_rev_b": [
+                "Показывает подтверждённые платежи по курсу USD на момент подтверждения.",
+                "Нажмите на точку графика, чтобы увидеть сумму и число заказов за день."
+            ],
+            "info_priv_t": "Приватность в чеках",
+            "info_priv_b": [
+                "Только псевдоним (рекомендуется): скрывает ваш @username и ID в Telegram.",
+                "С @username: отображает ваш логин рядом с псевдонимом на страницах оплаты."
             ],
         },
         "ar": {
@@ -425,23 +457,39 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "err_low_gas": "رصيد TON الحر غير كافٍ لرسوم الشبكة",
             "loading_bal": "جارٍ فحص الرصيد…", "conn_for_bal": "اربط محفظتك لعرض الرصيد الدقيق و MAX",
             "view_tonviewer": "التحقق عبر Tonviewer",
+            "d1": "٢٤س", "chart_hi": "الأعلى", "chart_lo": "الأدنى", "chart_chg": "التغير",
+            "chart_loading": "جارٍ تحميل المخطط…", "chart_err": "المخطط غير متوفر حالياً",
+            "tap_chart": "اضغط على أي عملة لعرض المخطط",
             "info_wallet_t": "أين تُحفظ أموالك؟",
             "info_wallet_b": [
-                "تبقى ١٠٠٪ من عملات TON و USDT داخل محفظتك الشخصية (Telegram Wallet أو Tonkeeper أو MyTonWallet) على بلوكشين TON — ولا تُحفظ أبداً على خوادمنا.",
-                "في أي وقت وبمعزل عن هذا البوت، افتح تطبيق محفظتك (أو استرجعها بكلمات الاسترداد الـ ٢٤) للوصول الكامل لأموالك.",
-                "يمكنك دائماً التحقق من رصيدك مباشرة على tonviewer.com باستخدام عنوان محفظتك."
+                "تبقى ١٠٠٪ من أموالك في محفظتك الشخصية على بلوكشين TON/TRON — ولا تُحفظ على خوادمنا أبداً.",
+                "يمكنك الوصول إليها أو استردادها في أي وقت عبر تطبيق محفظتك وكلمات الاسترداد الـ ٢٤.",
+                "تحقّق من رصيدك بشكل مستقل دائماً عبر tonviewer.com."
             ],
-            "info_send_t": "كيف يعمل الإرسال المباشر",
+            "info_send_t": "الإرسال المباشر",
             "info_send_b": [
-                "تُوقَّع التحويلات مباشرة من محفظتك الشخصية عبر TON Connect 2.0.",
-                "إرسال TON يحتاج ~0.015 TON لرسوم الشبكة، وإرسال USDT يرفق 0.05 TON (والفائض يُعاد تلقائياً).",
-                "عمولة البوت 0% ومفاتيحك الخاصة لا تغادر محفظتك أبداً."
+                "يُوقَّع مباشرة من محفظتك عبر TON Connect 2.0 (عمولة البوت 0%).",
+                "رسوم الشبكة: ~0.015 TON لـ TON، و0.05 TON لـ USDT (يُعاد الفائض تلقائياً)."
             ],
-            "info_swap_t": "كيف يعمل التبديل الفوري (STON.fi)",
+            "info_swap_t": "التبديل الفوري (STON.fi)",
             "info_swap_b": [
-                "تُودَع عملات TON أو USDT المُبدَّلة مباشرة في محفظتك الشخصية على بلوكشين TON.",
-                "واجهة STON.fi API تحسب السعر المباشر وتُنشئ رسالة العقد الذكي فقط، بينما يتم التنفيذ بالكامل على البلوكشين.",
-                "احتياطي رسوم الشبكة: ~0.185 TON (TON → USDT) أو ~0.20 TON (USDT → TON) ويُعاد الفائض تلقائياً. عمولة البوت: 0%."
+                "يُنفَّذ التبديل مباشرة عبر عقود STON.fi الذكية إلى محفظتك المتصلة (عمولة البوت 0%).",
+                "احتياطي الرسوم: ~0.185 TON (TON → USDT) أو ~0.20 TON (USDT → TON) ويُعاد الفائض تلقائياً."
+            ],
+            "info_mkt_t": "الأسعار المباشرة",
+            "info_mkt_b": [
+                "أسعار لحظية بالدولار وتغيّر ٢٤ ساعة من البورصات العالمية وشبكة TON.",
+                "اضغط على أي عملة لعرض مخططها التفاعلي (٢٤ ساعة، ٧ أيام، ٣٠ يوماً)."
+            ],
+            "info_rev_t": "مخطط الإيرادات",
+            "info_rev_b": [
+                "يعرض المدفوعات المؤكدة بقيمتها بالدولار لحظة التأكيد.",
+                "اضغط على أي نقطة لرؤية إجمالي ذلك اليوم وعدد الطلبات."
+            ],
+            "info_priv_t": "الخصوصية في الإيصالات",
+            "info_priv_b": [
+                "الاسم المستعار فقط (موصى به): يخفي معرّف تيليجرام @username والـ ID عن الطرف الآخر.",
+                "إظهار المعرّف: يعرض @username بجانب اسمك المستعار في صفحات الدفع."
             ],
         },
         "fa": {
@@ -516,23 +564,39 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "err_low_gas": "موجودی TON آزاد شما برای گس شبکه کافی نیست",
             "loading_bal": "در حال دریافت موجودی دقیق…", "conn_for_bal": "برای دیدن موجودی دقیق و MAX کیف پول را متصل کنید",
             "view_tonviewer": "مشاهده در Tonviewer",
-            "info_wallet_t": "دارایی من دقیقاً کجا نگهداری می‌شود؟",
+            "d1": "۲۴ س", "chart_hi": "بیشترین", "chart_lo": "کمترین", "chart_chg": "تغییر",
+            "chart_loading": "در حال بارگذاری چارت…", "chart_err": "چارت موقتاً در دسترس نیست",
+            "tap_chart": "برای دیدن چارت روی هر ارز بزنید",
+            "info_wallet_t": "دارایی من کجاست؟",
             "info_wallet_b": [
-                "۱۰۰٪ دارایی TON و USDT شما همیشه روی بلاکچین TON و داخل کیف پول شخصی خودتان (Telegram Wallet، Tonkeeper یا MyTonWallet) قرار دارد — نه در ربات یا سرور ما.",
-                "در هر زمان و کاملاً مستقل از ربات، با باز کردن اپلیکیشن کیف پول خودتان (یا بازیابی با ۲۴ کلمهٔ بازیابی) دسترسی کامل به تمام TON و USDT خود دارید.",
-                "با وارد کردن آدرس کیف پولتان در سایت tonviewer.com همیشه می‌توانید موجودی و تراکنش‌ها را مستقیم روی بلاکچین ببینید."
+                "۱۰۰٪ دارایی شما داخل کیف پول شخصی خودتان روی بلاکچین TON/TRON است — نه روی سرور ما.",
+                "هر زمان مستقیم از اپ کیف پول خود (یا با ۲۴ کلمهٔ بازیابی) دسترسی کامل دارید.",
+                "موجودی واقعی همیشه در tonviewer.com قابل بررسی است."
             ],
-            "info_send_t": "راهنمای ارسال مستقیم",
+            "info_send_t": "ارسال مستقیم",
             "info_send_b": [
-                "ارسال ارز از طریق TON Connect 2.0 و فقط با امضای خود شما در کیف پول شخصی انجام می‌شود.",
-                "برای ارسال TON حدود 0.015 TON و برای ارسال USDT مبلغ 0.05 TON به‌عنوان رزرو گس لازم است؛ بخش اضافی گس خودکار برمی‌گردد.",
-                "کارمزد ربات ۰٪ است و کلید خصوصی شما هرگز از کیف پولتان خارج نمی‌شود."
+                "تراکنش مستقیم در کیف پول شخصی شما با TON Connect 2.0 امضا می‌شود (کارمزد ربات ۰٪).",
+                "گس شبکه: حدود 0.015 TON برای TON و 0.05 TON برای USDT (مازاد خودکار برمی‌گردد)."
             ],
-            "info_swap_t": "راهنمای تبدیل ارز (STON.fi)",
+            "info_swap_t": "تبدیل آنی (STON.fi)",
             "info_swap_b": [
-                "ارز تبدیل‌شده (USDT یا TON) مستقیماً به همان کیف پول شخصی متصل‌شدهٔ خودتان روی بلاکچین TON واریز می‌شود.",
-                "API صرافی STON.fi فقط نرخ لحظه‌ای را محاسبه و پیام قرارداد هوشمند را آماده می‌کند؛ تبدیل واقعی ۱۰۰٪ مستقیم روی بلاکچین انجام می‌شود.",
-                "رزرو گس شبکه: حدود 0.185 TON (تبدیل TON به USDT) یا 0.20 TON (تبدیل USDT به TON) که بخش اضافی آن خودکار به کیف پولتان برمی‌گردد. کارمزد ربات: ۰٪."
+                "تبدیل مستقیم روی قرارداد هوشمند STON.fi انجام و به کیف پول خودتان واریز می‌شود (کارمزد ربات ۰٪).",
+                "رزرو گس: حدود 0.185 TON (TON → USDT) یا 0.20 TON (USDT → TON)؛ مازاد گس خودکار برمی‌گردد."
+            ],
+            "info_mkt_t": "قیمت لحظه‌ای بازار",
+            "info_mkt_b": [
+                "قیمت زندهٔ دلاری و تغییر ۲۴ ساعته از صرافی‌های معتبر جهانی و اوراکل شبکه TON.",
+                "روی هر ارز بزنید تا چارت ۲۴ ساعته، ۷ روزه و ۳۰ روزه آن را ببینید."
+            ],
+            "info_rev_t": "نمودار درآمد",
+            "info_rev_b": [
+                "جمع پرداخت‌های تأییدشدهٔ درگاه شما را با نرخ دلار لحظهٔ تأیید نشان می‌دهد.",
+                "روی هر نقطه از نمودار بزنید تا مبلغ و تعداد سفارش آن روز نمایش داده شود."
+            ],
+            "info_priv_t": "حریم خصوصی در رسید",
+            "info_priv_b": [
+                "فقط نام مستعار (پیشنهادی): یوزرنیم (@username) و آیدی تلگرام شما مخفی می‌ماند.",
+                "نمایش نام کاربری: یوزرنیم تلگرام در کنار نام مستعار روی صفحهٔ پرداخت دیده می‌شود."
             ],
         },
     }
@@ -756,12 +820,14 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .mkt-strip{{display:flex;gap:8px;overflow-x:auto;padding:2px 1px 4px;scrollbar-width:none}}
 .mkt-strip::-webkit-scrollbar{{display:none}}
 .mkt-tile{{
-  flex:0 0 auto;min-width:116px;padding:10px 12px;border-radius:18px;cursor:pointer;
+  flex:0 0 auto;min-width:128px;padding:10px 12px;border-radius:18px;cursor:pointer;
   background:var(--glass-strong);border:1px solid var(--glass-bd);box-shadow:var(--sh-sm);
   transition:transform .18s cubic-bezier(.34,1.56,.64,1);
 }}
 .mkt-tile:active{{transform:scale(.95)}}
-.mkt-top{{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px}}
+.mkt-top{{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}}
+.mkt-id{{display:inline-flex;align-items:center;gap:6px;min-width:0}}
+.coin-ic{{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:50%;filter:drop-shadow(0 2px 5px rgba(0,40,100,.14))}}
 .mkt-sym{{font-size:.82rem;font-weight:900;letter-spacing:.01em}}
 .mkt-chg{{font-size:.69rem;font-weight:800;padding:2px 6px;border-radius:999px;direction:ltr}}
 .mkt-chg.up{{background:rgba(5,150,105,.15);color:var(--ok)}}
@@ -769,25 +835,41 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 .mkt-chg.fl{{background:rgba(100,116,139,.14);color:var(--mu)}}
 .mkt-px{{font-size:.92rem;font-weight:800;direction:ltr;text-align:start}}
 .mkt-row{{
-  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;
   border-radius:16px;background:var(--glass-in);border:1px solid var(--glass-bd);margin-bottom:8px;
+  cursor:pointer;transition:transform .16s,border-color .16s;
 }}
-.mkt-row .l{{display:flex;align-items:center;gap:9px;min-width:0}}
-.mkt-badge{{
-  width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;
-  font-size:.72rem;font-weight:900;background:linear-gradient(135deg,rgba(0,176,255,.22),rgba(0,120,230,.12));
-  color:var(--ac);border:1px solid var(--glass-edge);flex-shrink:0;
-}}
+.mkt-row:active{{transform:scale(.98);border-color:var(--ac)}}
+.mkt-row .l{{display:flex;align-items:center;gap:10px;min-width:0}}
 .mkt-row .r{{text-align:end;direction:ltr}}
 .mkt-hl{{font-size:.68rem;color:var(--mu);margin-top:2px}}
+/* Coin Price Chart Modal */
+.cchart-hd{{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}}
+.cchart-id{{display:flex;align-items:center;gap:10px;min-width:0}}
+.cchart-id b{{display:block;font-size:1.02rem;font-weight:900;line-height:1.15}}
+.cchart-id small{{display:block;font-size:.73rem;color:var(--mu);font-weight:700}}
+.cchart-px-row{{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px;direction:ltr}}
+.cchart-px{{font-size:1.52rem;font-weight:900;letter-spacing:-.02em}}
+.cchart-box{{
+  background:var(--glass-in);border:1px solid var(--glass-bd);border-radius:18px;
+  padding:12px 12px 10px;margin-bottom:10px;
+}}
+.cchart-svg{{width:100%;height:158px;display:block;overflow:visible}}
+.cchart-stats{{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px}}
+.cchart-stat{{
+  background:var(--glass-in);border:1px solid var(--glass-bd);border-radius:13px;
+  padding:8px 9px;text-align:center;
+}}
+.cchart-stat small{{display:block;font-size:.68rem;color:var(--mu);margin-bottom:2px}}
+.cchart-stat b{{display:block;font-size:.82rem;font-weight:800;direction:ltr}}
 .sec-hd{{display:flex;align-items:center;justify-content:space-between;margin:14px 4px 9px}}
 .sec-hd h2{{margin:0;font-size:.94rem;font-weight:800}}
-.sec-hd button{{
+.sec-hd button:not(.info-btn){{
   border:1px solid var(--glass-bd);background:var(--glass-strong);color:var(--ac);
   border-radius:11px;padding:6px 11px;font-size:.78rem;font-weight:800;cursor:pointer;
   box-shadow:var(--sh-sm);transition:transform .18s cubic-bezier(.34,1.56,.64,1);
 }}
-.sec-hd button:active{{transform:scale(.92)}}
+.sec-hd button:not(.info-btn):active{{transform:scale(.92)}}
 .item{{
   border-radius:20px;padding:13px 14px;margin-bottom:10px;
   display:flex;flex-direction:column;gap:10px;
@@ -1165,7 +1247,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   function haptic(k){{if(!tg||!tg.HapticFeedback)return;if(k==="ok")tg.HapticFeedback.notificationOccurred("success");else if(k==="sel")tg.HapticFeedback.selectionChanged();else tg.HapticFeedback.impactOccurred("light");}}
   function toast(m){{var el=document.getElementById("toast");el.textContent=m;el.classList.add("show");clearTimeout(el._tm);el._tm=setTimeout(function(){{el.classList.remove("show");}},2400);}}
   function copyText(v){{if(navigator.clipboard)navigator.clipboard.writeText(v);haptic("tap");toast(t("copied"));}}
-  function fmtUsd(v){{var n=Number(v||0);return "$"+(n>=1000?n.toLocaleString(undefined,{{maximumFractionDigits:2}}):(n>=1?n.toFixed(2):n.toFixed(4)));}}
+  function fmtUsd(v){{var n=Number(v||0);if(!n)return "$0.00";return "$"+(n>=1000?n.toLocaleString(undefined,{{maximumFractionDigits:2}}):(n>=1?n.toFixed(2):(n>=0.01?n.toFixed(4):n.toFixed(6))));}}
 
   function syncBackButton(){{
     var need=S.modalOpen||S.tab!==0;
@@ -1307,7 +1389,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }}).join("");
     var firstDay=pts.length?pts[0].day:"",midDay=pts.length?pts[Math.floor(pts.length/2)].day:"",lastDay=pts.length?pts[pts.length-1].day:"";
     return '<div class="card glass chart-card">'
-      +'<div class="chart-hd"><b>'+esc(t("chart_title"))+'</b><span class="chart-readout" id="chart-readout">'+esc(fmtUsd(total))+'</span></div>'
+      +'<div class="chart-hd"><div style="display:flex;align-items:center;gap:6px"><b>'+esc(t("chart_title"))+'</b><button type="button" class="info-btn" id="rev-info" aria-label="Info">i</button></div><span class="chart-readout" id="chart-readout">'+esc(fmtUsd(total))+'</span></div>'
       +'<svg class="chart-svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'
       +'<defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00a8ff" stop-opacity=".36"/><stop offset="100%" stop-color="#0084e6" stop-opacity="0"/></linearGradient></defs>'
       +'<line x1="'+PX+'" y1="'+(H/2)+'" x2="'+(W-PX)+'" y2="'+(H/2)+'" stroke="rgba(0,132,230,.12)" stroke-dasharray="3 4"/>'
@@ -1321,14 +1403,130 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'</div>';
   }}
 
+  function coinIcon(sym,sz){{
+    var s=Number(sz||24),k=String(sym||"").toUpperCase();
+    var m={{
+      TON:['#0098EA','<path d="M16 25.5L8.2 13.4c-.9-1.4.1-3.2 1.8-3.2h12c1.7 0 2.7 1.8 1.8 3.2L16 25.5zm0-4.2l4.7-7.7c.3-.5-.1-1.1-.6-1.1h-8.2c-.5 0-.9.6-.6 1.1L16 21.3z" fill="#fff"/>'],
+      TRX:['#EF0027','<path d="M8.5 9.5l15.8 2.8-9.2 12.2L8.5 9.5zm2.4 2.1l4.4 9.5 5.4-7.1-9.8-2.4zm10.9 1.6l-4.2 1.9-1.7 5.6 5.9-7.5z" fill="#fff"/>'],
+      BTC:['#F7931A','<path d="M18.6 15.1c1-.5 1.6-1.3 1.5-2.5-.1-1.7-1.5-2.3-3.2-2.5V8.3h-1.4v1.7h-1.1V8.3H13v1.8h-2.1v1.4h.9c.5 0 .7.2.7.6v7.4c0 .4-.2.6-.7.6h-.9v1.5H13v1.8h1.4v-1.8h1.1v1.8h1.4v-1.8c2.2-.1 3.7-1 3.8-2.9.1-1.4-.7-2.2-2.1-2.6zm-4.1-3.4h1.6c1.1 0 1.8.4 1.8 1.3s-.7 1.3-1.8 1.3h-1.6v-2.6zm1.9 7.8h-1.9v-2.9h1.9c1.2 0 2 .5 2 1.4 0 1-.8 1.5-2 1.5z" fill="#fff"/>'],
+      ETH:['#627EEA','<path d="M16 6.8l-5.7 9.4 5.7 3.4 5.7-3.4L16 6.8z" fill="#fff"/><path d="M16 21l-5.7-3.3L16 25.4l5.7-7.7L16 21z" fill="rgba(255,255,255,.82)"/>'],
+      SOL:['#7B4BFF','<path d="M10.4 11.4l1.7-1.9h10.3c.4 0 .6.5.3.8l-1.7 1.9H10.7c-.4 0-.6-.5-.3-.8zm0 9.6l1.7-1.9h10.3c.4 0 .6.5.3.8L21 21.8H10.7c-.4 0-.6-.5-.3-.8zm12.3-4.8L21 14.3H10.7c-.4 0-.6.5-.3.8l1.7 1.9h10.3c.4 0 .6-.5.3-.8z" fill="#fff"/>'],
+      BNB:['#F0B90B','<path d="M16 8.2l3.8 3.8-1.8 1.8-2-2-2 2-1.8-1.8L16 8.2zm-6 6l1.8-1.8 1.8 1.8-1.8 1.8-1.8-1.8zm12 0l1.8 1.8-1.8 1.8-1.8-1.8 1.8-1.8zM16 14l2 2-2 2-2-2 2-2zm0 9.8l-3.8-3.8 1.8-1.8 2 2 2-2 1.8 1.8L16 23.8z" fill="#fff"/>'],
+      XRP:['#1E293B','<path d="M9.4 9.8h2.6l4 4.1 4-4.1h2.6l-5.3 5.4c-.7.7-1.9.7-2.6 0L9.4 9.8zm13.2 12.4H20l-4-4.1-4 4.1H9.4l5.3-5.4c.7-.7 1.9-.7 2.6 0l5.3 5.4z" fill="#fff"/>'],
+      DOGE:['#C2A633','<path d="M11.6 9.5h4.5c4.1 0 6.5 2.4 6.5 6.5s-2.4 6.5-6.5 6.5h-4.5v-5.4H9.9v-2.2h1.7V9.5zm2.4 2.2v3.2h3.4v2.2H14v3.2h2c2.5 0 4-1.5 4-4.3s-1.5-4.3-4-4.3h-2z" fill="#fff"/>'],
+      ADA:['#0033AD','<circle cx="16" cy="16" r="2.2" fill="#fff"/><circle cx="16" cy="10.2" r="1.4" fill="#fff"/><circle cx="16" cy="21.8" r="1.4" fill="#fff"/><circle cx="11" cy="13.1" r="1.4" fill="#fff"/><circle cx="21" cy="13.1" r="1.4" fill="#fff"/><circle cx="11" cy="18.9" r="1.4" fill="#fff"/><circle cx="21" cy="18.9" r="1.4" fill="#fff"/><circle cx="16" cy="7.2" r=".85" fill="rgba(255,255,255,.78)"/><circle cx="16" cy="24.8" r=".85" fill="rgba(255,255,255,.78)"/><circle cx="8.4" cy="11.6" r=".85" fill="rgba(255,255,255,.78)"/><circle cx="23.6" cy="11.6" r=".85" fill="rgba(255,255,255,.78)"/><circle cx="8.4" cy="20.4" r=".85" fill="rgba(255,255,255,.78)"/><circle cx="23.6" cy="20.4" r=".85" fill="rgba(255,255,255,.78)"/>'],
+      AVAX:['#E84142','<path d="M15.1 9.2l-6.3 11.4c-.4.7.1 1.6.9 1.6h3.2c.6 0 1.1-.3 1.4-.8l3.7-6.5-1.5-2.7c-.3-.6-.9-.9-1.4-3zm4.8 6.8l-2.6 4.6c-.4.7.1 1.6.9 1.6h4.2c.8 0 1.3-.9.9-1.6l-1.9-3.5c-.4-.8-1.1-.8-1.5-1.1z" fill="#fff"/>'],
+      LINK:['#2A5ADA','<path d="M16 7.4l7.4 4.3v8.6L16 24.6l-7.4-4.3v-8.6L16 7.4zm0 3.1l-4.7 2.7v5.6l4.7 2.7 4.7-2.7v-5.6L16 10.5z" fill="#fff"/>'],
+      SUI:['#3898FF','<path d="M16 7.6c3.7 4.5 5.9 7.8 5.9 10.7 0 3.3-2.6 5.9-5.9 5.9s-5.9-2.6-5.9-5.9c0-2.9 2.2-6.2 5.9-10.7zm0 3.7c-2.2 2.9-3.4 5.1-3.4 7 0 1.9 1.5 3.4 3.4 3.4s3.4-1.5 3.4-3.4c0-1.9-1.2-4.1-3.4-7z" fill="#fff"/>'],
+      LTC:['#345D9D','<path d="M14.3 9.4h2.8l-1.4 5.4 2.6-.9-.5 2-2.6.9-.8 3.2h6.8l-.6 2.4H11.2l1.2-4.7-1.9.7.5-2 1.9-.7 1.4-6.3z" fill="#fff"/>'],
+      DOT:['#E6007A','<ellipse cx="16" cy="9.4" rx="2.6" ry="1.6" fill="#fff"/><ellipse cx="16" cy="22.6" rx="2.6" ry="1.6" fill="#fff"/><ellipse cx="10.3" cy="12.7" rx="1.6" ry="2.6" transform="rotate(-60 10.3 12.7)" fill="#fff"/><ellipse cx="21.7" cy="19.3" rx="1.6" ry="2.6" transform="rotate(-60 21.7 19.3)" fill="#fff"/><ellipse cx="10.3" cy="19.3" rx="1.6" ry="2.6" transform="rotate(60 10.3 19.3)" fill="#fff"/><ellipse cx="21.7" cy="12.7" rx="1.6" ry="2.6" transform="rotate(60 21.7 12.7)" fill="#fff"/>'],
+      UNI:['#FF007A','<path d="M11.6 10.2h2.6v6.7c0 1.6 1 2.7 2.5 2.7s2.5-1.1 2.5-2.7v-6.7h2.6v6.8c0 3-2.1 5.1-5.1 5.1s-5.1-2.1-5.1-5.1v-6.8z" fill="#fff"/><circle cx="21.5" cy="9.5" r="1.4" fill="#fff"/>'],
+      NEAR:['#0F172A','<path d="M11.6 22.3c-.9 0-1.6-.7-1.6-1.6v-9.4c0-1.4 1.7-2.2 2.7-1.2l5.8 5.9 2.4-2.9c.5-.6 1.5-.3 1.5.5v7.1c0 1.4-1.7 2.2-2.7 1.2l-5.8-5.9-2.4 2.9c-.4.5-.9.4-.9 3.4zm1-8.5v4.3l2.2-2.6-2.2-1.7zm6.8 4.4v-4.3l-2.2 2.6 2.2 1.7z" fill="#fff"/>']
+    }};
+    var cfg=m[k];
+    if(!cfg){{
+      return '<span class="coin-ic" style="width:'+s+'px;height:'+s+'px"><svg width="'+s+'" height="'+s+'" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#0084e6"/><text x="16" y="20" text-anchor="middle" fill="#fff" font-size="11" font-weight="800" font-family="sans-serif">'+esc(k.slice(0,3))+'</text></svg></span>';
+    }}
+    return '<span class="coin-ic" style="width:'+s+'px;height:'+s+'px"><svg width="'+s+'" height="'+s+'" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="'+cfg[0]+'"/>'+cfg[1]+'</svg></span>';
+  }}
+
+  function marketTileHtml(m){{
+    var ch=Number(m.change_24h||0),cls=ch>0?"up":(ch<0?"dn":"fl"),sg=ch>0?"+":"";
+    return '<div class="mkt-tile" data-coin-chart="'+esc(m.symbol)+'">'
+      +'<div class="mkt-top"><span class="mkt-id">'+coinIcon(m.symbol,22)+'<span class="mkt-sym">'+esc(m.symbol)+'</span></span>'
+      +'<span class="mkt-chg '+cls+'">'+sg+ch.toFixed(2)+'%</span></div>'
+      +'<div class="mkt-px">'+esc(fmtUsd(m.price))+'</div></div>';
+  }}
+
   function buildMarketStrip(){{
     var items=S.markets||[];
-    var tiles=items.length?items.map(function(m){{
-      var ch=Number(m.change_24h||0),cls=ch>0?"up":(ch<0?"dn":"fl"),sg=ch>0?"+":"";
-      return '<div class="mkt-tile" data-open-mkt="1"><div class="mkt-top"><span class="mkt-sym">'+esc(m.symbol)+'</span><span class="mkt-chg '+cls+'">'+sg+ch.toFixed(2)+'%</span></div><div class="mkt-px">'+esc(fmtUsd(m.price))+'</div></div>';
-    }}).join(""):'<div style="font-size:.78rem;color:var(--mu);padding:8px 4px">'+esc(t("mkt_err"))+'</div>';
-    return '<div class="sec-hd"><h2>'+esc(t("mkt_title"))+'</h2><div style="display:flex;gap:6px"><button type="button" id="mkt-ref" aria-label="Refresh">'+svgIcon("refresh")+'</button><button type="button" id="mkt-all">'+esc(t("mkt_all"))+'</button></div></div>'
+    var tiles=items.length?items.map(marketTileHtml).join(""):'<div style="font-size:.78rem;color:var(--mu);padding:8px 4px">'+esc(t("mkt_err"))+'</div>';
+    return '<div class="sec-hd"><div style="display:flex;align-items:center;gap:6px"><h2>'+esc(t("mkt_title"))+'</h2><button type="button" class="info-btn" id="mkt-info" aria-label="Info">i</button></div><div style="display:flex;gap:6px"><button type="button" id="mkt-ref" aria-label="Refresh">'+svgIcon("refresh")+'</button><button type="button" id="mkt-all">'+esc(t("mkt_all"))+'</button></div></div>'
       +'<div class="mkt-strip" id="mkt-strip">'+tiles+'</div>';
+  }}
+
+  function openCoinChart(symbol,onBack){{
+    var sym=String(symbol||"TON").toUpperCase();
+    var item=(S.markets||[]).find(function(x){{return x.symbol===sym;}})||{{symbol:sym,name:sym,price:0,change_24h:0}};
+    var curDays=1;
+    function renderChartBody(data){{
+      var box=document.getElementById("cc-body");
+      var stats=document.getElementById("cc-stats");
+      var pxEl=document.getElementById("cc-px");
+      var chgEl=document.getElementById("cc-chg");
+      if(!box)return;
+      if(!data||!Array.isArray(data.points)||data.points.length<2){{
+        box.innerHTML='<div style="text-align:center;font-size:.82rem;color:var(--mu);padding:44px 8px">'+esc(t("chart_err"))+'</div>';
+        return;
+      }}
+      var pts=data.points,lo=Number(data.min),hi=Number(data.max),chg=Number(data.change_pct||0);
+      var up=chg>=0,stroke=up?"#059669":"#e11d48",gradId="ccg-"+sym+"-"+curDays;
+      if(pxEl)pxEl.textContent=fmtUsd(data.price);
+      if(chgEl){{chgEl.className="mkt-chg "+(chg>0?"up":(chg<0?"dn":"fl"));chgEl.textContent=(chg>0?"+":"")+chg.toFixed(2)+"%";}}
+      var W=320,H=146,PX=8,PY=14,n=pts.length,span=(hi-lo)||Math.max(lo*0.01,1e-6);
+      var step=(W-PX*2)/(n-1),coords=[];
+      for(var i=0;i<n;i++){{
+        var x=PX+i*step;
+        var y=H-PY-((Number(pts[i].price)-lo)/span)*(H-PY*2);
+        coords.push({{x:x,y:y,p:pts[i]}});
+      }}
+      var line="M "+coords[0].x.toFixed(1)+" "+coords[0].y.toFixed(1);
+      for(var j=1;j<coords.length;j++){{
+        var a=coords[j-1],b=coords[j],mx=((a.x+b.x)/2).toFixed(1);
+        line+=" C "+mx+" "+a.y.toFixed(1)+", "+mx+" "+b.y.toFixed(1)+", "+b.x.toFixed(1)+" "+b.y.toFixed(1);
+      }}
+      var area=line+" L "+coords[n-1].x.toFixed(1)+" "+(H-4)+" L "+coords[0].x.toFixed(1)+" "+(H-4)+" Z";
+      var dots=coords.map(function(c,idx){{
+        var vis=(idx===0||idx===n-1||idx%Math.max(1,Math.floor(n/8))===0);
+        return '<circle class="cc-pt" data-ci="'+idx+'" cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="'+(vis?3.4:2.4)+'" fill="'+(vis?stroke:"transparent")+'" stroke="'+(vis?"#fff":"transparent")+'" stroke-width="1.5" style="cursor:pointer"/>';
+      }}).join("");
+      var firstL=pts[0].label,midL=pts[Math.floor(n/2)].label,lastL=pts[n-1].label;
+      box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="font-size:.71rem;color:var(--mu)">UTC</span><span class="chart-readout" id="cc-rd">'+esc(lastL)+' · '+esc(fmtUsd(data.price))+'</span></div>'
+        +'<svg class="cchart-svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'
+        +'<defs><linearGradient id="'+gradId+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+stroke+'" stop-opacity=".30"/><stop offset="100%" stop-color="'+stroke+'" stop-opacity="0"/></linearGradient></defs>'
+        +'<line x1="'+PX+'" y1="'+(H/2)+'" x2="'+(W-PX)+'" y2="'+(H/2)+'" stroke="rgba(100,116,139,.18)" stroke-dasharray="3 4"/>'
+        +'<path d="'+area+'" fill="url(#'+gradId+')"/>'
+        +'<path d="'+line+'" fill="none" stroke="'+stroke+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        +dots+'</svg>'
+        +'<div class="chart-foot"><span>'+esc(firstL)+'</span><span>'+esc(midL)+'</span><span>'+esc(lastL)+'</span></div>';
+      if(stats){{
+        stats.innerHTML='<div class="cchart-stat"><small>'+esc(t("chart_lo"))+'</small><b>'+esc(fmtUsd(lo))+'</b></div>'
+          +'<div class="cchart-stat"><small>'+esc(t("chart_hi"))+'</small><b>'+esc(fmtUsd(hi))+'</b></div>'
+          +'<div class="cchart-stat"><small>'+esc(t("chart_chg"))+'</small><b style="color:'+stroke+'">'+(chg>0?"+":"")+chg.toFixed(2)+'%</b></div>';
+      }}
+      box.querySelectorAll(".cc-pt").forEach(function(el){{
+        var show=function(){{
+          var idx=Number(el.getAttribute("data-ci")),pt=pts[idx],rd=document.getElementById("cc-rd");
+          if(pt&&rd){{haptic("sel");rd.textContent=pt.label+" · "+fmtUsd(pt.price);}}
+        }};
+        el.onclick=show;el.onmouseenter=show;
+      }});
+    }}
+    function fetchChart(days){{
+      curDays=days;
+      var box=document.getElementById("cc-body");
+      if(box)box.innerHTML='<div style="text-align:center;font-size:.82rem;color:var(--mu);padding:44px 8px">'+esc(t("chart_loading"))+'</div>';
+      fetch("/api/app/markets/"+encodeURIComponent(sym)+"/chart?days="+days)
+        .then(function(r){{return r.ok?r.json():null;}})
+        .then(function(j){{if(curDays===days)renderChartBody(j);}})
+        .catch(function(){{if(curDays===days)renderChartBody(null);}});
+    }}
+    var ch0=Number(item.change_24h||0),cls0=ch0>0?"up":(ch0<0?"dn":"fl"),sg0=ch0>0?"+":"";
+    openModal('<div class="cchart-hd"><div class="cchart-id">'+coinIcon(sym,38)+'<div><b>'+esc(item.name||sym)+'</b><small>'+esc(sym)+' / USD</small></div></div>'
+      +'<div class="seg" id="cc-rng" style="width:auto;padding:3px"><button type="button" data-cd="1" class="on" style="padding:5px 10px">'+esc(t("d1"))+'</button><button type="button" data-cd="7" style="padding:5px 10px">'+esc(t("d7"))+'</button><button type="button" data-cd="30" style="padding:5px 10px">'+esc(t("d30"))+'</button></div></div>'
+      +'<div class="cchart-px-row"><span class="cchart-px" id="cc-px">'+esc(item.price?fmtUsd(item.price):"—")+'</span><span class="mkt-chg '+cls0+'" id="cc-chg">'+sg0+ch0.toFixed(2)+'%</span></div>'
+      +'<div class="cchart-box" id="cc-body"><div style="text-align:center;font-size:.82rem;color:var(--mu);padding:44px 8px">'+esc(t("chart_loading"))+'</div></div>'
+      +'<div class="cchart-stats" id="cc-stats"></div>'
+      +'<button class="btn-sec" id="cc-cl" type="button">'+esc(onBack?t("back"):t("close"))+'</button>');
+    document.getElementById("cc-cl").onclick=function(){{if(onBack)onBack();else closeModal();}};
+    document.querySelectorAll("#cc-rng button").forEach(function(b){{
+      b.onclick=function(){{
+        var d=Number(b.getAttribute("data-cd"));haptic("sel");
+        document.querySelectorAll("#cc-rng button").forEach(function(x){{x.classList.toggle("on",x===b);}});
+        fetchChart(d);
+      }};
+    }});
+    fetchChart(1);
   }}
 
   function openMarketsSheet(){{
@@ -1336,12 +1534,13 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     function rowHtml(m){{
       var ch=Number(m.change_24h||0),cls=ch>0?"up":(ch<0?"dn":"fl"),sg=ch>0?"+":"";
       var hl=(m.low_24h&&m.high_24h)?('<div class="mkt-hl">L '+esc(fmtUsd(m.low_24h))+' · H '+esc(fmtUsd(m.high_24h))+'</div>'):"";
-      return '<div class="mkt-row"><div class="l"><div class="mkt-badge">'+esc(m.symbol)+'</div><div class="meta"><b>'+esc(m.name)+'</b><small>'+esc(m.symbol)+' / USD</small></div></div><div class="r"><b style="font-size:.92rem">'+esc(fmtUsd(m.price))+'</b><div><span class="mkt-chg '+cls+'">'+sg+ch.toFixed(2)+'%</span></div>'+hl+'</div></div>';
+      return '<div class="mkt-row" data-mkt-coin="'+esc(m.symbol)+'"><div class="l">'+coinIcon(m.symbol,34)+'<div class="meta"><b>'+esc(m.name)+'</b><small>'+esc(m.symbol)+' / USD</small></div></div><div class="r"><b style="font-size:.92rem">'+esc(fmtUsd(m.price))+'</b><div><span class="mkt-chg '+cls+'">'+sg+ch.toFixed(2)+'%</span></div>'+hl+'</div></div>';
     }}
     var gw=items.filter(function(x){{return x.supported;}}).map(rowHtml).join("");
     var mj=items.filter(function(x){{return !x.supported;}}).map(rowHtml).join("");
     var opts=items.map(function(m){{return '<option value="'+esc(m.symbol)+'" data-p="'+Number(m.price||0)+'">'+esc(m.symbol)+' ('+esc(fmtUsd(m.price))+')</option>';}}).join("");
-    openModal('<h3>'+esc(t("mkt_title"))+'</h3>'
+    openModal('<div class="modal-hd"><h3>'+esc(t("mkt_title"))+'</h3><button type="button" class="info-btn" id="ms-info" aria-label="Info">i</button></div>'
+      +'<div style="font-size:.73rem;color:var(--mu);margin:-6px 2px 10px">'+esc(t("tap_chart"))+'</div>'
       +(items.length
         ?'<div class="fld" style="background:var(--glass-in);padding:12px;border-radius:16px;border:1px solid var(--glass-bd)"><label>'+esc(t("mkt_conv"))+'</label><div style="display:flex;gap:8px;align-items:center"><input id="cv-usd" inputmode="decimal" value="100" placeholder="USD" style="width:45%"><select id="cv-sym" style="flex:1">'+opts+'</select></div><div id="cv-out" style="margin-top:8px;font-weight:800;font-size:.9rem;color:var(--ac);direction:ltr"></div></div>'
          +(gw?'<div style="font-size:.76rem;font-weight:800;color:var(--mu);margin:10px 2px 6px">'+esc(t("mkt_gw"))+'</div>'+gw:'')
@@ -1349,6 +1548,11 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
         :'<div class="empty">'+esc(t("mkt_err"))+'</div>')
       +'<button class="btn-sec" id="mkt-cl" type="button" style="margin-top:10px">'+esc(t("close"))+'</button>');
     document.getElementById("mkt-cl").onclick=closeModal;
+    var msi=document.getElementById("ms-info");
+    if(msi)msi.onclick=function(){{haptic("tap");openInfoSheet("mkt",openMarketsSheet);}};
+    document.querySelectorAll("[data-mkt-coin]").forEach(function(el){{
+      el.onclick=function(){{haptic("tap");openCoinChart(el.getAttribute("data-mkt-coin"),openMarketsSheet);}};
+    }});
     var uIn=document.getElementById("cv-usd"),sIn=document.getElementById("cv-sym"),out=document.getElementById("cv-out");
     function calc(){{
       if(!uIn||!sIn||!out)return;
@@ -1479,7 +1683,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(ver?"ok":"wn")+'">'+svgIcon("wallet")+'</div><div class="meta"><b>'+esc(w.chain.toUpperCase())+(w.is_default?' · '+esc(t("default")):'')+esc(wSub)+'</b><small style="direction:ltr;text-align:left">'+esc(w.address.slice(0,10)+'…'+w.address.slice(-8))+'</small></div></div><span class="badge '+(ver?"ok":"wn")+'">'+esc(ver?t("verified"):t("unverified"))+'</span></div>'+wbChips+'<div class="acts"><button class="chip" data-copy="'+esc(w.address)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button></div></div>';
     }}).join("")||'<div class="card glass empty">'+esc(t("no_wallets"))+'</div>';
 
-    var privCard='<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(d.user.show_username?"wn":"ok")+'">'+svgIcon("shield")+'</div><div class="meta"><b>'+esc(t("priv_lbl"))+'</b><small>'+esc(d.user.show_username?t("priv_user"):t("priv_alias"))+'</small></div></div><button class="chip" id="btn-priv" type="button">'+(d.user.show_username?"🔓":"🔒")+'</button></div></div>';
+    var privCard='<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(d.user.show_username?"wn":"ok")+'">'+svgIcon("shield")+'</div><div class="meta"><div style="display:flex;align-items:center;gap:6px"><b>'+esc(t("priv_lbl"))+'</b><button type="button" class="info-btn" id="priv-info" aria-label="Info">i</button></div><small>'+esc(d.user.show_username?t("priv_user"):t("priv_alias"))+'</small></div></div><button class="chip" id="btn-priv" type="button">'+(d.user.show_username?"🔓":"🔒")+'</button></div></div>';
 
     var promosHtml=(d.promos||[]).map(function(p){{
       var cap=p.max_uses?(p.used_count+"/"+p.max_uses):(p.used_count+"/∞");
@@ -1518,10 +1722,13 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   }}
 
   function bindMarketActions(){{
-    var ma=document.getElementById("mkt-all"),mr=document.getElementById("mkt-ref");
+    var ma=document.getElementById("mkt-all"),mr=document.getElementById("mkt-ref"),mi=document.getElementById("mkt-info");
     if(ma)ma.onclick=function(){{haptic("tap");openMarketsSheet();}};
     if(mr)mr.onclick=function(){{haptic("tap");loadMarkets(true);}};
-    document.querySelectorAll("[data-open-mkt]").forEach(function(el){{el.onclick=function(){{haptic("tap");openMarketsSheet();}};}});
+    if(mi)mi.onclick=function(){{haptic("tap");openInfoSheet("mkt");}};
+    document.querySelectorAll("[data-coin-chart]").forEach(function(el){{
+      el.onclick=function(){{haptic("tap");openCoinChart(el.getAttribute("data-coin-chart"));}};
+    }});
   }}
 
   function bindActions(pts){{
@@ -1545,6 +1752,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     if(bs)bs.onclick=openSendModal;if(bsw)bsw.onclick=openSwapModal;if(bdon)bdon.onclick=openDonateModal;
     var btc=document.getElementById("btn-tc");if(btc)btc.onclick=toggleTonConnect;
     var bi=document.getElementById("bal-info");if(bi)bi.onclick=function(){{haptic("tap");openInfoSheet("wallet");}};
+    var ri=document.getElementById("rev-info");if(ri)ri.onclick=function(){{haptic("tap");openInfoSheet("rev");}};
+    var pi=document.getElementById("priv-info");if(pi)pi.onclick=function(){{haptic("tap");openInfoSheet("priv");}};
     var bch=document.getElementById("btn-clear-hist");if(bch)bch.onclick=openClearHistoryModal;
     var ga=document.getElementById("go-all-ord");if(ga)ga.onclick=function(){{setTab(2);}};
     var gb=document.getElementById("go-bal");if(gb)gb.onclick=function(){{setTab(3);}};
@@ -1792,7 +2001,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   function openInfoSheet(kind,onBack){{
     var title=t("info_"+kind+"_t"),bullets=t("info_"+kind+"_b");
     if(!Array.isArray(bullets))bullets=[String(bullets||"")];
-    var addr=activeTonAddr();
+    var showTv=(kind==="wallet"||kind==="send"||kind==="swap");
+    var addr=showTv?activeTonAddr():null;
     var tvBtn=addr?'<button class="btn-sec" id="inf-tv" type="button" style="margin-bottom:8px">'+svgIcon("ext")+'<span>'+esc(t("view_tonviewer"))+' ('+esc(shortAddr(addr))+')</span></button>':"";
     openModal('<div class="modal-hd"><h3>'+esc(title)+'</h3></div>'
       +'<ul class="info-list">'+bullets.map(function(b){{return '<li>'+esc(b)+'</li>';}}).join("")+'</ul>'
@@ -2112,10 +2322,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
           S.markets=j.items;
           var strip=document.getElementById("mkt-strip");
           if(strip){{
-            strip.innerHTML=S.markets.map(function(m){{
-              var ch=Number(m.change_24h||0),cls=ch>0?"up":(ch<0?"dn":"fl"),sg=ch>0?"+":"";
-              return '<div class="mkt-tile" data-open-mkt="1"><div class="mkt-top"><span class="mkt-sym">'+esc(m.symbol)+'</span><span class="mkt-chg '+cls+'">'+sg+ch.toFixed(2)+'%</span></div><div class="mkt-px">'+esc(fmtUsd(m.price))+'</div></div>';
-            }}).join("");
+            strip.innerHTML=S.markets.map(marketTileHtml).join("");
             bindMarketActions();
           }}
         }}
@@ -2761,6 +2968,30 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 items = []
         return web.json_response({"items": items, "ts": int(time.time())})
 
+    valid_market_syms = frozenset(row[0] for row in MARKET_COINS)
+
+    async def api_market_chart(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.json_response({"error": "rate_limited"}, status=429)
+        sym = str(request.match_info.get("symbol", "")).upper().strip()
+        if sym not in valid_market_syms:
+            return web.json_response({"error": "unknown_symbol"}, status=404)
+        try:
+            days = int(request.query.get("days", "1"))
+        except ValueError:
+            days = 1
+        if days not in (1, 7, 30):
+            days = 1
+        if engine.prices is None or not hasattr(engine.prices, "coin_chart"):
+            return web.json_response({"error": "chart_unavailable"}, status=503)
+        try:
+            chart = await asyncio.wait_for(engine.prices.coin_chart(sym, days), 3.5)
+        except TimeoutError:
+            chart = None
+        if not chart:
+            return web.json_response({"error": "chart_unavailable"}, status=503)
+        return web.json_response(chart)
+
     async def tonconnect_manifest(request: web.Request) -> web.Response:
         base = _public_base(settings) or f"{request.scheme}://{request.host}"
         return web.json_response(
@@ -3086,6 +3317,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     app.router.add_get("/api/app/balances", api_balances)
     app.router.add_get("/api/app/wallet-balance", api_wallet_balance)
     app.router.add_get("/api/app/markets", api_markets)
+    app.router.add_get("/api/app/markets/{symbol}/chart", api_market_chart)
     app.router.add_post("/api/app/pos", api_pos_create)
     app.router.add_get("/api/app/swap/quote", api_swap_quote)
     app.router.add_post("/api/app/swap/tx", api_swap_tx)

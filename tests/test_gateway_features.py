@@ -65,14 +65,17 @@ class PriceFallbackTests(unittest.IsolatedAsyncioTestCase):
 
         def handler(request: httpx.Request) -> httpx.Response:
             calls.append(request.url.host)
-            if request.url.host == "api.binance.com":
-                return httpx.Response(200, json={"symbol": "TRXUSDT", "price": "0.2450"})
+            if request.url.host == "data-api.binance.vision":
+                return httpx.Response(200, json={
+                    "symbol": "TRXUSDT", "lastPrice": "0.2450",
+                    "bidPrice": "0.2449", "askPrice": "0.2451",
+                })
             return httpx.Response(429)
 
         ps = PriceService(client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
         try:
             self.assertEqual(await ps.usd_rate("TRX"), Decimal("0.2450"))
-            self.assertEqual(calls, ["api.coingecko.com", "api.binance.com"])
+            self.assertEqual(calls, ["api.coingecko.com", "data-api.binance.vision"])
         finally:
             await ps.aclose()
 

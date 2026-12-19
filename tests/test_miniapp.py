@@ -336,12 +336,18 @@ class MiniAppRoutesAndBotUxTests(Base):
         # 4. Live crypto rates screen in bot & /api/app/markets with mocked Binance ticker
         def _mkt_handler(req: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json=[
-                {"symbol": "TONUSDT", "lastPrice": "5.42", "priceChangePercent": "3.15", "highPrice": "5.6", "lowPrice": "5.1"},
-                {"symbol": "TRXUSDT", "lastPrice": "0.241", "priceChangePercent": "-1.20", "highPrice": "0.25", "lowPrice": "0.23"},
-                {"symbol": "BTCUSDT", "lastPrice": "94200.5", "priceChangePercent": "2.40", "highPrice": "95000", "lowPrice": "91000"},
-                {"symbol": "ETHUSDT", "lastPrice": "3450.0", "priceChangePercent": "1.10", "highPrice": "3500", "lowPrice": "3380"},
-                {"symbol": "SOLUSDT", "lastPrice": "185.2", "priceChangePercent": "4.55", "highPrice": "190", "lowPrice": "175"},
-                {"symbol": "BNBUSDT", "lastPrice": "640.0", "priceChangePercent": "0.50", "highPrice": "650", "lowPrice": "630"},
+                {"symbol": "GRAMUSDT", "lastPrice": "5.42", "bidPrice": "5.41", "askPrice": "5.43",
+                 "priceChangePercent": "3.15", "highPrice": "5.6", "lowPrice": "5.1"},
+                {"symbol": "TRXUSDT", "lastPrice": "0.241", "bidPrice": "0.240", "askPrice": "0.242",
+                 "priceChangePercent": "-1.20", "highPrice": "0.25", "lowPrice": "0.23"},
+                {"symbol": "BTCUSDT", "lastPrice": "94200.5", "bidPrice": "94200", "askPrice": "94201",
+                 "priceChangePercent": "2.40", "highPrice": "95000", "lowPrice": "91000"},
+                {"symbol": "ETHUSDT", "lastPrice": "3450.0", "bidPrice": "3449", "askPrice": "3451",
+                 "priceChangePercent": "1.10", "highPrice": "3500", "lowPrice": "3380"},
+                {"symbol": "SOLUSDT", "lastPrice": "185.2", "bidPrice": "185.1", "askPrice": "185.3",
+                 "priceChangePercent": "4.55", "highPrice": "190", "lowPrice": "175"},
+                {"symbol": "BNBUSDT", "lastPrice": "640.0", "bidPrice": "639.9", "askPrice": "640.1",
+                 "priceChangePercent": "0.50", "highPrice": "650", "lowPrice": "630"},
             ])
 
         ps = PriceService(client=httpx.AsyncClient(transport=httpx.MockTransport(_mkt_handler)))
