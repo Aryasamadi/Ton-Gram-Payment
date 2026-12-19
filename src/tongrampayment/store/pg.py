@@ -936,11 +936,13 @@ class PgStore(Store):
     async def hide_payments(self, user_id: int, intent_ids: list[str]) -> int:
         if not intent_ids:
             return 0
+        uuids = [U(x) for x in intent_ids]
         r = await self.pool.fetch(
             """INSERT INTO history_hidden(user_id, intent_id)
-               SELECT $1, id FROM payment_intents WHERE id = ANY($2::uuid[])
+               SELECT $1, id FROM payment_intents
+               WHERE (id = ANY($2::uuid[]) OR parent_id = ANY($2::uuid[]))
                  AND (payer_user_id=$1 OR recipient_user_id=$1)
-               ON CONFLICT DO NOTHING RETURNING intent_id""", user_id, [U(x) for x in intent_ids])
+               ON CONFLICT DO NOTHING RETURNING intent_id""", user_id, uuids)
         return len(r)
 
     async def payments_in_range(self, user_id: int, since: float, until: float, limit: int = 20000) -> list[str]:
@@ -980,8 +982,8 @@ class PgStore(Store):
 
     async def user_income(self, user_id: int, since: float, until: float) -> list[Intent]:
         rows = await self.pool.fetch(
-            """SELECT * FROM payment_intents WHERE recipient_user_id=$1 AND status IN ('confirmed','overpaid')
-               AND parent_id IS NULL AND confirmed_at >= $2 AND confirmed_at < $3 LIMIT 5000""",
+            f"""SELECT * FROM payment_intents p WHERE recipient_user_id=$1 AND status IN ('confirmed','overpaid')
+               AND parent_id IS NULL AND confirmed_at >= $2 AND confirmed_at < $3 AND {HIDDEN_P} LIMIT 5000""",
             user_id, dt(since), dt(until))
         return [_intent(r) for r in rows]
 
@@ -1267,23 +1269,23 @@ class PgStore(Store):
 
     async def user_analytics(self, user_id: int, since: float) -> dict[str, Any]:
         tot = await self.pool.fetchrow(
-            """SELECT count(*) AS total_orders,
+            f"""SELECT count(*) AS total_orders,
                       count(*) FILTER (WHERE status IN ('confirmed','overpaid')) AS paid_orders
-               FROM payment_intents
-               WHERE recipient_user_id=$1 AND parent_id IS NULL AND created_at >= $2""",
+               FROM payment_intents p
+               WHERE recipient_user_id=$1 AND parent_id IS NULL AND created_at >= $2 AND {HIDDEN_P}""",
             user_id, dt(since))
         assets = await self.pool.fetch(
-            """SELECT asset, COALESCE(SUM(COALESCE(received_nano, amount_nano)), 0) AS total
-               FROM payment_intents
+            f"""SELECT asset, COALESCE(SUM(COALESCE(received_nano, amount_nano)), 0) AS total
+               FROM payment_intents p
                WHERE recipient_user_id=$1 AND parent_id IS NULL AND created_at >= $2
-                 AND status IN ('confirmed','overpaid')
+                 AND status IN ('confirmed','overpaid') AND {HIDDEN_P}
                GROUP BY asset""",
             user_id, dt(since))
         top = await self.pool.fetch(
-            """SELECT link_id, count(*) AS cnt
-               FROM payment_intents
+            f"""SELECT link_id, count(*) AS cnt
+               FROM payment_intents p
                WHERE recipient_user_id=$1 AND parent_id IS NULL AND created_at >= $2
-                 AND link_id IS NOT NULL AND status IN ('confirmed','overpaid')
+                 AND link_id IS NOT NULL AND status IN ('confirmed','overpaid') AND {HIDDEN_P}
                GROUP BY link_id ORDER BY cnt DESC LIMIT 5""",
             user_id, dt(since))
         return {

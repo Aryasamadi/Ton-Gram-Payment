@@ -724,10 +724,12 @@ class MemoryStore(Store):
 
     async def hide_payments(self, user_id: int, intent_ids: list[str]) -> int:
         h = self._hidden(user_id)
+        id_set = set(intent_ids)
         n = 0
-        for i in intent_ids:
-            x = self.intents.get(i)
-            if x and user_id in (x.payer_user_id, x.recipient_user_id) and i not in h:
+        for i, x in self.intents.items():
+            if (i in id_set or (x.parent_id is not None and x.parent_id in id_set)) and (
+                user_id in (x.payer_user_id, x.recipient_user_id) and i not in h
+            ):
                 h.add(i)
                 n += 1
         return n
@@ -771,7 +773,9 @@ class MemoryStore(Store):
             return True
 
     async def user_income(self, user_id: int, since: float, until: float) -> list[Intent]:
-        return [x for x in await self.daily_income(since, until) if x.recipient_user_id == user_id]
+        hidden = self._hidden(user_id)
+        return [x for x in await self.daily_income(since, until)
+                if x.recipient_user_id == user_id and x.id not in hidden]
 
     async def daily_income(self, since: float, until: float) -> list[Intent]:
         return [_c(x) for x in self.intents.values() if x.status in ("confirmed", "overpaid") and x.parent_id is None
@@ -1002,8 +1006,10 @@ class MemoryStore(Store):
                 m.removed_at = self.clock()
 
     async def user_analytics(self, user_id: int, since: float) -> dict[str, Any]:
+        hidden = self._hidden(user_id)
         mine = [it for it in self.intents.values()
-                if it.recipient_user_id == user_id and it.created_at >= since and it.parent_id is None]
+                if it.recipient_user_id == user_id and it.created_at >= since
+                and it.parent_id is None and it.id not in hidden]
         paid = [it for it in mine if it.status in ("confirmed", "overpaid")]
         by_asset: dict[str, int] = {}
         by_link: dict[int, int] = {}

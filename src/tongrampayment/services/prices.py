@@ -51,16 +51,16 @@ class PriceService:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def usd_rate(self, asset: str) -> Decimal | None:
+    async def usd_rate(self, asset: str, *, force: bool = False) -> Decimal | None:
         """USD per one whole unit of ``asset`` (e.g. per 1 TON), or None when no source answered."""
         if asset in STABLE:
             return Decimal(1)
         hit = self._cache.get(asset)
         now = self._clock()
-        if hit and now - hit[0] < CACHE_SECONDS:
+        if not force and hit and now - hit[0] < CACHE_SECONDS:
             return hit[1]
         stale = hit[1] if hit and now - hit[0] < 10 * CACHE_SECONDS else None
-        if now - self._failed_at.get(asset, float("-inf")) < FAIL_BACKOFF_SECONDS:
+        if not force and now - self._failed_at.get(asset, float("-inf")) < FAIL_BACKOFF_SECONDS:
             return stale
         rate = await self._coingecko(asset) or await self._tonapi(asset) or await self._binance(asset)
         if rate is not None:

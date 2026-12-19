@@ -44,8 +44,8 @@ The bot then checks the **finalized transaction on the blockchain** before telli
 | | |
 |---|---|
 | 💳 **Payment links & Promo codes** | Fixed or open amount, priced in crypto or USD, with atomic merchant discount/promo codes (`max_uses`, expiry), limited seats, and HTTPS `return_url`. |
-| 💎 **Telegram Mini App (`TonGram`)** | Liquid-glass Telegram WebApp (`/app`, wired to Telegram's Menu button via HMAC-verified `initData`) with live wallet portfolio balances, interactive 7/30-day revenue charts, live market prices, **POS Keypad Mode**, **Non-Custodial Send & Swap** (STON.fi / DeDust / Tonkeeper / MyTonWallet), and a collapsible **Advanced** developer section. |
-| ⚡ **Telegram Inline Mode** | Type `@YourBot 10 TON`, `@YourBot $25`, or `@YourBot 5 USDT` in any Telegram chat to send an instant payment card without leaving the conversation. |
+| 💎 **Telegram Mini App (`TonGram`)** | Liquid-glass Telegram WebApp (`/app`, wired to Telegram's Menu button via HMAC-verified `initData`) with live wallet portfolio balances, interactive 7/30-day revenue charts, live market prices, **POS Keypad Mode**, **In-App TON Connect 2.0 Send & Swap** (sign native TON/USDT transfers & STON.fi swaps directly inside the Mini App, with Tonkeeper/MyTonWallet/DeDust fallback), 1-tap synced history cleanup, and a collapsible **Advanced** developer section. |
+| ⚡ **Telegram Inline Mode** | Type `@YourBot 10 TON`, `@YourBot $25`, or `@YourBot 5 USDT` in any Telegram chat to send an instant payment card without leaving the conversation (enable once in `@BotFather` → *Bot Settings* → *Inline Mode*). |
 | 🎁 **Public Donate / Support Pages** | Creator-friendly glassy donate pages (`/d/<slug>` & `/start d_<slug>`) with preset amounts, custom crypto/USD amounts, bio, and 0% bot fee. |
 | 🖼 **Verified Receipt Cards (SVG / PNG)** | Branded, privacy-safe on-chain receipt cards (`/api/o/<tracking>/receipt.svg`) with embedded verification QR and 1-tap 2× PNG download in Mini App, Web Checkout, and Bot. |
 | 🔌 **Merchant API & Webhooks** | Generate AES-256-GCM encrypted Bearer API keys (`/api/v1/*`, revealable by owner) and SSRF-safe, HMAC-SHA256 signed webhooks ([Merchant API guide](docs/MERCHANT_API.md)), plus one-line website checkout (`/checkout.js`). |
@@ -53,7 +53,7 @@ The bot then checks the **finalized transaction on the blockchain** before telli
 | 🪪 **Privacy-First Proven Identity** | Wallet ownership verified via `signData` or micro-payment; counterparties see only your chosen alias by default (opt-in `@username` toggle, never numeric Telegram IDs). |
 | ⛓️ **On-chain verification** | Finality, destination, asset, execution status, duplicates and bounces are checked; failover between Toncenter & TonAPI, plus automatic TronGrid system fallback. |
 | 📥 **Direct transfers** | Money sent to a user's address without a payment link is reported clearly, naming the sender when they are a bot user with a verified wallet. |
-| 🧾 **Analytics, reports & cleanup** | USD value locked at confirmation time, searchable history, 1-tap history cleanup presets, Excel reports, and daily summaries. |
+| 🧾 **Analytics, reports & cleanup** | USD value locked at confirmation time, searchable history, 1-tap history cleanup presets synced between Bot & Mini App, Excel reports, and daily summaries. |
 | 🛠️ **Admin panel in Telegram** | Users, payments, providers and API keys (encrypted), support tickets, system events, broadcasts — in the admin's language. |
 | 🔒 **Hardened by default** | Secrets encrypted with AES-256-GCM, gzip HTTP compression, append-only audit log, read-only non-root containers, encrypted backups, internal `/healthz` and Prometheus `/metrics`. |
 | 🔁 **Reliable worker** | PostgreSQL job queue with leases, retries with backoff, scan cursors and reconciliation, so a restart never loses a payment. |
@@ -93,6 +93,9 @@ chmod +x scripts/*.sh
 
 It then builds the image, runs the database migrations and starts all services.
 Open your bot in Telegram and send `/start`.
+
+> [!TIP]
+> To enable **Inline Mode** (`@YourBot 10 TON` in any chat), open [@BotFather](https://t.me/BotFather) → `/mybots` → your bot → **Bot Settings** → **Inline Mode** → **Turn on** (optional placeholder: `10 TON or $25`).
 
 > [!IMPORTANT]
 > Copy `MASTER_KEY` and `BACKUP_PASSPHRASE` from `.env` into a password manager **outside the server** right away.

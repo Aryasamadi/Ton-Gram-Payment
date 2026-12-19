@@ -13,10 +13,11 @@ from typing import Any, Callable
 
 import httpx
 
-from ..assets import USDT_TON_MASTER, USDT_TRON_CONTRACT
+from ..assets import USDT_TON_MASTER, USDT_TON_MASTER_RAW, USDT_TRON_CONTRACT
 from ..security.crypto import CryptoError, SecretBox
 from ..security.redact import register_secret
 from ..store.base import Store
+from ..ton.address import AddressError, same_address
 from ..ton.providers.registry import key_context
 from ..tron.trongrid import stored_trongrid_key
 
@@ -56,15 +57,15 @@ class BalanceService:
     def _empty(self, chain: str) -> dict[str, int | None]:
         return {"TRX": None, "USDT_TRON": None} if chain == "tron" else {"TON": None, "USDT_TON": None}
 
-    async def wallet(self, chain: str, address: str) -> dict[str, int | None]:
+    async def wallet(self, chain: str, address: str, *, force: bool = False) -> dict[str, int | None]:
         """{asset code: balance in smallest units or None}."""
         key = (chain, address)
         now = self._clock()
         hit = self._cache.get(key)
-        if hit and now - hit[0] < CACHE_SECONDS:
+        if not force and hit and now - hit[0] < CACHE_SECONDS:
             return hit[1]
         failed = self._failed_at.get(key)
-        if failed is not None and now - failed < FAIL_BACKOFF_SECONDS:
+        if not force and failed is not None and now - failed < FAIL_BACKOFF_SECONDS:
             return hit[1] if hit else self._empty(chain)
         out = await (self._tron(address) if chain == "tron" else self._ton(address))
         if any(v is not None for v in out.values()):
@@ -85,14 +86,44 @@ class BalanceService:
         data, jw = await asyncio.gather(
             self._get(f"{self._tc}/api/v3/walletStates", {"address": address}, self._tc_h),
             self._get(f"{self._tc}/api/v3/jetton/wallets",
-                      {"owner_address": address, "jetton_address": USDT_TON_MASTER, "limit": 1}, self._tc_h),
+                      {"owner_address": address, "jetton_address": USDT_TON_MASTER, "limit": 10}, self._tc_h),
         )
         if isinstance(data, dict) and isinstance(data.get("wallets"), list):
             ws = data["wallets"]
-            ton = _int(ws[0].get("balance")) if ws and isinstance(ws[0], dict) else 0
+            if ws and isinstance(ws[0], dict):
+                ton = _int(ws[0].get("balance"))
+            else:
+                # Some W5 / Telegram Wallet or uninitialized accounts return empty from walletStates;
+                # fall back to accountStates so real TON balances are never misread as 0.
+                acc = await self._get(f"{self._tc}/api/v3/accountStates", {"address": address}, self._tc_h)
+                if isinstance(acc, dict) and isinstance(acc.get("accounts"), list):
+                    accs = acc["accounts"]
+                    ton = _int(accs[0].get("balance")) if accs and isinstance(accs[0], dict) else 0
+                else:
+                    ton = 0
         if isinstance(jw, dict) and isinstance(jw.get("jetton_wallets"), list):
-            items = jw["jetton_wallets"]
-            usdt = _int(items[0].get("balance")) if items and isinstance(items[0], dict) else 0
+            usdt = 0
+            for item in jw["jetton_wallets"]:
+                if not isinstance(item, dict):
+                    continue
+                master = item.get("jetton") or item.get("jetton_master")
+                if master is not None:
+                    try:
+                        if not same_address(str(master), USDT_TON_MASTER_RAW):
+                            continue
+                    except AddressError:
+                        continue
+                owner = item.get("owner")
+                if owner is not None:
+                    try:
+                        if not same_address(str(owner), address):
+                            continue
+                    except AddressError:
+                        continue
+                bal = _int(item.get("balance"))
+                if bal is not None:
+                    usdt = bal
+                    break
         return {"TON": ton, "USDT_TON": usdt}
 
     async def _tron(self, address: str) -> dict[str, int | None]:

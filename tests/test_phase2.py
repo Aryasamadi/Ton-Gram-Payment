@@ -14,12 +14,23 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 import httpx
 
+from tongrampayment.assets import USDT_TON_MASTER_RAW
 from tongrampayment.payments.codes import new_link_code, new_tracking_code
 from tongrampayment.payments.engine import PaymentError
+from tongrampayment.services.balances import BalanceService
 from tongrampayment.services.receipt_card import render_receipt_svg
-from tongrampayment.services.swap import SwapService, build_ton_send_links
+from tongrampayment.services.swap import (
+    OP_JETTON_TRANSFER,
+    OP_STONFI_V1_SWAP,
+    STONFI_PTON_V1_WALLET,
+    STONFI_ROUTER_V1,
+    SwapService,
+    build_ton_send_links,
+)
 from tongrampayment.store.models import Intent, PaymentLink
-from tongrampayment.ton.address import Address
+from tongrampayment.ton.address import Address, parse_address
+from tongrampayment.ton.cell import CellBuilder, boc_from_base64, boc_to_base64
+from tongrampayment.ton.comment import parse_comment_boc
 from tongrampayment.web_gateway import attach_web_gateway
 from tests.test_bot_flows import Base
 from tests.test_miniapp import _sign_init_data
@@ -29,7 +40,7 @@ class _FakePrices:
     def __init__(self, ton_usd: Decimal = Decimal("5.0")) -> None:
         self._ton = ton_usd
 
-    async def usd_rate(self, asset: str) -> Decimal | None:
+    async def usd_rate(self, asset: str, *, force: bool = False) -> Decimal | None:
         if asset in ("USDT_TON", "USDT_TRON"):
             return Decimal("1")
         if asset == "TON":
@@ -48,7 +59,7 @@ class Phase2Tests(Base):
         self.engine.prices = _FakePrices(Decimal("5.0"))
         self.recipient = Address(0, bytes([0x11] * 32))
 
-    def _make_app(self, *, swap: SwapService | None = None) -> web.Application:
+    def _make_app(self, *, swap: SwapService | None = None, balances: Any = None) -> web.Application:
         app = web.Application()
         attach_web_gateway(
             app,
@@ -56,6 +67,7 @@ class Phase2Tests(Base):
             engine=self.engine,
             settings=self.s,
             box=self.box,
+            balances=balances,
             swap=swap,
         )
         return app
@@ -447,6 +459,264 @@ class Phase2Tests(Base):
             self.assertEqual(len(j["promos"]), 1)
             self.assertEqual(j["promos"][0]["code"], "BOOT15")
             self.assertLessEqual(j["user"]["telegram_id"], int(time.time()))
+
+    # ------------------------------------------------------------ Phase 2.1: Balance Accuracy & Force Refresh
+    async def test_balance_ignores_spam_jetton_and_falls_back_to_account_states(self) -> None:
+        await self._seed_merchant(2060, name="Bal User")
+        calls = {"n": 0}
+        spam_master = Address(0, bytes([0xEE] * 32)).raw
+        owner_raw = self.recipient.raw
+        ton_val = [246_000_000]  # 0.246 TON = $1.23 at $5/TON
+        include_real_usdt = [False]
+
+        def _tc_handler(request: httpx.Request) -> httpx.Response:
+            calls["n"] += 1
+            path = request.url.path
+            if path.endswith("/walletStates"):
+                return httpx.Response(200, json={"wallets": []})  # e.g. W5 / Telegram Wallet
+            if path.endswith("/accountStates"):
+                return httpx.Response(200, json={"accounts": [{"balance": str(ton_val[0])}]})
+            if path.endswith("/jetton/wallets"):
+                items = [{"balance": "1270000", "jetton": spam_master, "owner": owner_raw}]
+                if include_real_usdt[0]:
+                    items.append({"balance": "500000", "jetton": USDT_TON_MASTER_RAW, "owner": owner_raw})
+                return httpx.Response(200, json={"jetton_wallets": items})
+            return httpx.Response(404)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_tc_handler)) as cli_http:
+            bsvc = BalanceService(client=cli_http, clock=self.clock)
+            app = self._make_app(balances=bsvc)
+            async with TestClient(TestServer(app)) as cli:
+                r1 = await cli.get("/api/app/balances", headers=self._hdr(2060))
+                self.assertEqual(r1.status, 200)
+                self.assertEqual(r1.headers.get("Cache-Control"), "no-store")
+                j1 = await r1.json()
+                # Spam jetton MUST be ignored; total is exactly 0.246 * $5 = $1.23 (NOT $2.50!)
+                self.assertEqual(j1["total_usd"], 1.23)
+                self.assertEqual(j1["wallets"][0]["total_usd"], 1.23)
+                usdt_row = next(a for a in j1["totals"] if a["asset"] == "USDT_TON")
+                self.assertEqual(usdt_row["units"], 0)
+
+                # Update on-chain state; cached call returns old $1.23, ?force=1 fetches live $1.73
+                include_real_usdt[0] = True
+                r_cached = await cli.get("/api/app/balances", headers=self._hdr(2060))
+                self.assertEqual((await r_cached.json())["total_usd"], 1.23)
+
+                r_force = await cli.get("/api/app/balances?force=1", headers=self._hdr(2060))
+                j_force = await r_force.json()
+                self.assertEqual(j_force["total_usd"], 1.73)
+
+    # ------------------------------------------------------------ Phase 2.1: History Sync (Bot <-> Mini App)
+    async def test_history_cleanup_syncs_bot_and_miniapp_stats_and_chart(self) -> None:
+        w = await self._seed_merchant(2070, name="Hist Owner")
+        now = time.time()
+        trk1, trk2 = new_tracking_code(), new_tracking_code()
+        it1 = Intent(
+            id="22222222-2222-3333-4444-555555555551", tracking_code=trk1, comment=trk1,
+            recipient_user_id=2070, recipient_address_raw=w.address_raw,
+            amount_nano=2_000_000_000, status="confirmed", payer_user_id=9001,
+            matched_tx_hash="f" * 64,
+            received_nano=2_000_000_000, usd_rate="5.0",
+            expires_at=now + 3600, created_at=now - 100, confirmed_at=now - 50,
+        )
+        it2 = Intent(
+            id="22222222-2222-3333-4444-555555555552", tracking_code=trk2, comment=trk2,
+            recipient_user_id=2070, recipient_address_raw=w.address_raw,
+            amount_nano=1_000_000_000, status="expired", payer_user_id=9002,
+            expires_at=now - 10, created_at=now - 200,
+        )
+        await self.store.create_intent(it1, actor="test")
+        await self.store.create_intent(it2, actor="test")
+        self.store.intents[it1.id].created_at = now - 100
+        self.store.intents[it2.id].created_at = now - 200
+
+        app = self._make_app()
+        async with TestClient(TestServer(app)) as cli:
+            # Before clearing: both orders and $10 revenue appear in bootstrap
+            r0 = await cli.get("/api/app/bootstrap", headers=self._hdr(2070))
+            j0 = await r0.json()
+            self.assertEqual(r0.headers.get("Cache-Control"), "no-store")
+            self.assertEqual(len(j0["orders"]), 2)
+            self.assertEqual(j0["stats_30d"]["paid_orders"], 1)
+            self.assertEqual(j0["stats_30d"]["total_orders"], 2)
+            self.assertGreater(sum(p["usd"] for p in j0["chart_30d"]), 0)
+
+            # Another user cannot hide 2070's order
+            r_forb = await cli.post("/api/app/history/hide", headers=self._hdr(9999),
+                                    json={"tracking_code": trk1})
+            self.assertEqual(r_forb.status, 404)
+
+            # Clear one order via Mini App API -> immediately excluded from orders, stats & chart
+            r_one = await cli.post("/api/app/history/hide", headers=self._hdr(2070),
+                                   json={"tracking_code": trk1})
+            self.assertEqual(r_one.status, 200)
+            self.assertEqual((await r_one.json())["hidden"], 1)
+
+            r1 = await cli.get("/api/app/bootstrap", headers=self._hdr(2070))
+            j1 = await r1.json()
+            self.assertEqual(len(j1["orders"]), 1)
+            self.assertEqual(j1["stats_30d"]["paid_orders"], 0)
+            self.assertEqual(sum(p["usd"] for p in j1["chart_30d"]), 0)
+
+            # Clear remaining via range="all" -> completely empty
+            r_all = await cli.post("/api/app/history/hide", headers=self._hdr(2070), json={"range": "all"})
+            self.assertEqual(r_all.status, 200)
+            self.assertEqual((await r_all.json())["hidden"], 1)
+
+            r2 = await cli.get("/api/app/bootstrap", headers=self._hdr(2070))
+            j2 = await r2.json()
+            self.assertEqual(j2["orders"], [])
+            self.assertEqual(j2["stats_30d"]["total_orders"], 0)
+
+    # ------------------------------------------------------------ Phase 2.1: CellBuilder & TON Connect 2.0 Send/Swap
+    def test_cell_builder_coins_and_address_roundtrip(self) -> None:
+        a0 = Address(0, bytes([0x22] * 32))
+        am1 = Address(-1, bytes([0x33] * 32))
+        cell = (
+            CellBuilder()
+            .store_coins(0)
+            .store_coins(1)
+            .store_coins(1_234_567_890)
+            .store_address(None)
+            .store_address(a0)
+            .store_address(am1)
+            .end()
+        )
+        decoded = boc_from_base64(boc_to_base64(cell))
+        rd = decoded.reader()
+        self.assertEqual(rd.read_coins(), 0)
+        self.assertEqual(rd.read_coins(), 1)
+        self.assertEqual(rd.read_coins(), 1_234_567_890)
+        self.assertIsNone(rd.read_address())
+        self.assertEqual(rd.read_address(), a0)
+        self.assertEqual(rd.read_address(), am1)
+
+    async def test_inapp_tonconnect_send_tx_and_stonfi_swap_tx(self) -> None:
+        await self._seed_merchant(2080)
+        sender = Address(0, bytes([0x44] * 32))
+        sender_usdt_jw = Address(0, bytes([0x55] * 32))
+        router_usdt_jw = Address(0, bytes([0x66] * 32))
+        router_raw = parse_address(STONFI_ROUTER_V1)[0].raw
+        self.chain.jetton_wallets[(USDT_TON_MASTER_RAW, sender.raw)] = sender_usdt_jw.raw
+        self.chain.jetton_wallets[(USDT_TON_MASTER_RAW, router_raw)] = router_usdt_jw.raw
+
+        def _ston_handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/v1/swap/simulate"):
+                self.assertEqual(request.url.params.get("dex_v2"), "false")
+                return httpx.Response(200, json={
+                    "ask_units": "49850000",
+                    "min_ask_units": "49351500",
+                    "router_address": STONFI_ROUTER_V1,
+                    "price_impact": "0.001",
+                })
+            if "/v1/routers/" in request.url.path:
+                return httpx.Response(200, json={
+                    "router": {
+                        "address": STONFI_ROUTER_V1,
+                        "major_version": 1,
+                        "pton_wallet_address": STONFI_PTON_V1_WALLET,
+                    }
+                })
+            return httpx.Response(404)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_ston_handler)) as cli_http:
+            swap = SwapService(prices=_FakePrices(Decimal("5.0")), client=cli_http, clock=self.clock)
+            app = self._make_app(swap=swap)
+            async with TestClient(TestServer(app)) as cli:
+                # 1. Native TON in-app send tx with comment
+                r_ton = await cli.post("/api/app/send-tx", headers=self._hdr(2080), json={
+                    "sender": sender.friendly(bounceable=False),
+                    "to": self.recipient.friendly(bounceable=False),
+                    "asset": "TON",
+                    "amount": "1.5",
+                    "comment": "Invoice #7",
+                })
+                self.assertEqual(r_ton.status, 200)
+                tx_ton = (await r_ton.json())["tx"]
+                self.assertEqual(tx_ton["messages"][0]["amount"], "1500000000")
+                self.assertEqual(parse_comment_boc(tx_ton["messages"][0]["payload"]), "Invoice #7")
+
+                # 2. USDT Jetton in-app send tx -> verify TEP-74 BoC bit-by-bit
+                r_usdt = await cli.post("/api/app/send-tx", headers=self._hdr(2080), json={
+                    "sender": sender.friendly(bounceable=False),
+                    "to": self.recipient.friendly(bounceable=False),
+                    "asset": "USDT_TON",
+                    "amount": "12.5",
+                    "comment": "USDT test",
+                })
+                self.assertEqual(r_usdt.status, 200)
+                msg_u = (await r_usdt.json())["tx"]["messages"][0]
+                self.assertEqual(parse_address(msg_u["address"])[0].raw, sender_usdt_jw.raw)
+                rd = boc_from_base64(msg_u["payload"]).reader()
+                self.assertEqual(rd.read_uint(32), OP_JETTON_TRANSFER)
+                _ = rd.read_uint(64)
+                self.assertEqual(rd.read_coins(), 12_500_000)
+                self.assertEqual(rd.read_address(), self.recipient)
+                self.assertEqual(rd.read_address(), sender)
+                self.assertEqual(rd.read_bit(), 0)
+                self.assertEqual(rd.read_coins(), 1)
+                self.assertEqual(rd.read_bit(), 1)
+                self.assertEqual(parse_comment_boc(boc_to_base64(rd.read_ref())), "USDT test")
+
+                # 3. STON.fi v1 TON -> USDT in-app swap tx -> verify outer TEP-74 + inner 0x25938561 swap cell
+                r_sw1 = await cli.post("/api/app/swap/tx", headers=self._hdr(2080), json={
+                    "sender": sender.friendly(bounceable=False),
+                    "from": "TON", "to": "USDT", "amount": "10",
+                })
+                self.assertEqual(r_sw1.status, 200)
+                j_sw1 = await r_sw1.json()
+                self.assertEqual(j_sw1["dex"], "stonfi_v1")
+                msg_s1 = j_sw1["tx"]["messages"][0]
+                self.assertEqual(parse_address(msg_s1["address"])[0].raw, parse_address(STONFI_PTON_V1_WALLET)[0].raw)
+                self.assertEqual(int(msg_s1["amount"]), 10_000_000_000 + 185_000_000)
+                r_out = boc_from_base64(msg_s1["payload"]).reader()
+                self.assertEqual(r_out.read_uint(32), OP_JETTON_TRANSFER)
+                _ = r_out.read_uint(64)
+                self.assertEqual(r_out.read_coins(), 10_000_000_000)
+                self.assertEqual(r_out.read_address(), parse_address(STONFI_ROUTER_V1)[0])
+                self.assertEqual(r_out.read_address(), sender)
+                self.assertEqual(r_out.read_bit(), 0)
+                self.assertEqual(r_out.read_coins(), 185_000_000)
+                self.assertEqual(r_out.read_bit(), 1)
+                r_in = r_out.read_ref().reader()
+                self.assertEqual(r_in.read_uint(32), OP_STONFI_V1_SWAP)
+                self.assertEqual(r_in.read_address(), router_usdt_jw)
+                self.assertEqual(r_in.read_coins(), 49_351_500)
+                self.assertEqual(r_in.read_address(), sender)
+                self.assertEqual(r_in.read_bit(), 0)
+
+                # 4. STON.fi v1 USDT -> TON in-app swap tx
+                r_sw2 = await cli.post("/api/app/swap/tx", headers=self._hdr(2080), json={
+                    "sender": sender.friendly(bounceable=False),
+                    "from": "USDT", "to": "TON", "amount": "20",
+                })
+                self.assertEqual(r_sw2.status, 200)
+                msg_s2 = (await r_sw2.json())["tx"]["messages"][0]
+                self.assertEqual(parse_address(msg_s2["address"])[0].raw, sender_usdt_jw.raw)
+                self.assertEqual(int(msg_s2["amount"]), 170_000_000)
+                r_out2 = boc_from_base64(msg_s2["payload"]).reader()
+                self.assertEqual(r_out2.read_uint(32), OP_JETTON_TRANSFER)
+                _ = r_out2.read_uint(64)
+                self.assertEqual(r_out2.read_coins(), 20_000_000)
+                self.assertEqual(r_out2.read_address(), parse_address(STONFI_ROUTER_V1)[0])
+                self.assertEqual(r_out2.read_address(), sender)
+                self.assertEqual(r_out2.read_bit(), 0)
+                self.assertEqual(r_out2.read_coins(), 125_000_000)
+                self.assertEqual(r_out2.read_bit(), 1)
+                r_in2 = r_out2.read_ref().reader()
+                self.assertEqual(r_in2.read_uint(32), OP_STONFI_V1_SWAP)
+                self.assertEqual(r_in2.read_address(), parse_address(STONFI_PTON_V1_WALLET)[0])
+                self.assertEqual(r_in2.read_coins(), 49_351_500)
+                self.assertEqual(r_in2.read_address(), sender)
+                self.assertEqual(r_in2.read_bit(), 0)
+
+                # 5. Mini App HTML & CSP verify TON Connect UI + non-custodial trust note
+                r_html = await cli.get("/app?lang=fa")
+                self.assertEqual(r_html.status, 200)
+                self.assertIn("https://unpkg.com", r_html.headers.get("Content-Security-Policy", ""))
+                html_txt = await r_html.text()
+                self.assertIn("@tonconnect/ui", html_txt)
+                self.assertIn("non_custodial_note", html_txt)
 
 
 if __name__ == "__main__":

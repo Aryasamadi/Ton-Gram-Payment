@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 import hashlib
 
+from .address import Address, parse_address
+
 BOC_MAGIC = bytes.fromhex("b5ee9c72")
 MAX_BITS = 1023
 MAX_REFS = 4
@@ -124,6 +126,27 @@ class BitReader:
     def read_bytes(self, n: int) -> bytes:
         return bytes(self.read_uint(8) for _ in range(n))
 
+    def read_coins(self) -> int:
+        """Read TL-B VarUInteger 16 (Coins / Grams)."""
+        nbytes = self.read_uint(4)
+        if nbytes == 0:
+            return 0
+        return int.from_bytes(self.read_bytes(nbytes), "big")
+
+    def read_address(self) -> Address | None:
+        """Read TL-B MsgAddress (addr_none or addr_std without anycast)."""
+        tag = self.read_uint(2)
+        if tag == 0:
+            return None
+        if tag != 2:
+            raise CellError(f"unsupported address tag {tag}")
+        if self.read_bit() != 0:
+            raise CellError("anycast addresses are not supported")
+        raw_wc = self.read_uint(8)
+        wc = raw_wc - 256 if raw_wc > 127 else raw_wc
+        h = self.read_bytes(32)
+        return Address(wc, h)
+
     def read_ref(self) -> Cell:
         if self.ref_pos >= len(self.cell.refs):
             raise CellError("no more refs")
@@ -150,6 +173,28 @@ class CellBuilder:
         for b in data:
             self.store_uint(b, 8)
         return self
+
+    def store_coins(self, amount: int) -> "CellBuilder":
+        """Store TL-B VarUInteger 16 (Coins / Grams)."""
+        if amount < 0:
+            raise CellError("coins amount must be non-negative")
+        if amount == 0:
+            return self.store_uint(0, 4)
+        nbytes = (amount.bit_length() + 7) // 8
+        if nbytes > 15:
+            raise CellError("coins amount exceeds 120 bits")
+        self.store_uint(nbytes, 4)
+        return self.store_bytes(amount.to_bytes(nbytes, "big"))
+
+    def store_address(self, addr: Address | str | None) -> "CellBuilder":
+        """Store TL-B MsgAddress (addr_none when None, or addr_std without anycast)."""
+        if addr is None:
+            return self.store_uint(0, 2)
+        a = addr if isinstance(addr, Address) else parse_address(addr)[0]
+        self.store_uint(2, 2)  # addr_std$10
+        self.store_bit(0)      # anycast:(Maybe Anycast) = nothing$0
+        self.store_uint(a.workchain & 0xFF, 8)
+        return self.store_bytes(a.hash)
 
     def store_ref(self, cell: Cell) -> "CellBuilder":
         self.refs.append(cell)

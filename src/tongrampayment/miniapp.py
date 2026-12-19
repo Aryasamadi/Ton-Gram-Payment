@@ -24,7 +24,7 @@ from urllib.parse import parse_qsl
 
 from aiohttp import web
 
-from .assets import AmountError, NETWORK_ASSETS, format_amount, get_asset, parse_amount
+from .assets import AmountError, NETWORK_ASSETS, USDT_TON_MASTER, format_amount, get_asset, parse_amount
 from .bot import texts as T
 from .config import Settings
 from .i18n import LANGS, RTL, norm, tr_in
@@ -35,7 +35,12 @@ from .security.crypto import CryptoError, SecretBox
 from .security.ratelimit import RateLimiter
 from .services.prices import usd_value
 from .services.qr import qr_svg
-from .services.swap import SwapService, build_ton_send_links
+from .services.swap import (
+    SwapService,
+    build_jetton_transfer_tx,
+    build_ton_send_links,
+    build_ton_transfer_tx,
+)
 from .services.webhooks import WebhookUrlError, validate_webhook_url
 from .store.base import DuplicateError, Store
 from .store.models import Cursor, PaymentLink, User
@@ -81,8 +86,9 @@ _SEC_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'unsafe-inline'; "
-        "script-src 'unsafe-inline' https://telegram.org; "
-        "img-src 'self' data: blob:; connect-src 'self'; form-action 'self'"
+        "script-src 'unsafe-inline' https://telegram.org https://unpkg.com; "
+        "img-src 'self' https: data: blob:; font-src 'self' https: data:; "
+        "connect-src 'self' https:; form-action 'self'"
     ),
 }
 
@@ -215,6 +221,16 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "promo_pct": "Discount % (1-95)", "promo_max": "Max Uses (optional)", "promo_days": "Valid Days (optional)",
             "promo_create": "Create Promo", "no_promos": "No active promo codes.", "confirm_del_promo": "Disable this promo code?",
             "receipt": "Receipt", "dl_png": "Download PNG",
+            "clear_hist": "Clear", "clear_title": "Clear History",
+            "clr_1d": "Today", "clr_7d": "Last 7 Days", "clr_30d": "Last 30 Days",
+            "clr_old30": "Older than 30d", "clr_all": "Clear All",
+            "cleared_ok": "Cleared from history", "hide_ord": "Hide",
+            "confirm_hide_ord": "Hide this order from your history?",
+            "tc_connect": "Connect TON Wallet", "tc_disconnect": "Disconnect",
+            "tc_send_now": "Send Now (In-App)", "tc_swap_now": "Swap Now (In-App)",
+            "tc_signing": "Confirm in your wallet…", "tc_sent": "Transaction sent on-chain ✓",
+            "tc_rejected": "Transaction cancelled", "tc_or_ext": "Or open in external app",
+            "non_custodial_note": "Your funds always stay in your own personal wallet; swaps execute directly on-chain via STON.fi.",
         },
         "ru": {
             "brand": "Ton Gram", "sub": "Некастодиальный криптошлюз",
@@ -270,6 +286,16 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "promo_pct": "Скидка % (1-95)", "promo_max": "Лимит (необяз.)", "promo_days": "Дней (необяз.)",
             "promo_create": "Создать промокод", "no_promos": "Активных промокодов нет.", "confirm_del_promo": "Отключить этот промокод?",
             "receipt": "Чек", "dl_png": "Скачать PNG",
+            "clear_hist": "Очистить", "clear_title": "Очистка истории",
+            "clr_1d": "Сегодня", "clr_7d": "За 7 дней", "clr_30d": "За 30 дней",
+            "clr_old30": "Старше 30 дн.", "clr_all": "Очистить всё",
+            "cleared_ok": "История очищена", "hide_ord": "Скрыть",
+            "confirm_hide_ord": "Скрыть этот заказ из вашей истории?",
+            "tc_connect": "Подключить TON-кошелёк", "tc_disconnect": "Отключить",
+            "tc_send_now": "Отправить прямо здесь", "tc_swap_now": "Обменять прямо здесь",
+            "tc_signing": "Подтвердите в кошельке…", "tc_sent": "Транзакция отправлена ✓",
+            "tc_rejected": "Транзакция отменена", "tc_or_ext": "Или открыть во внешнем приложении",
+            "non_custodial_note": "Средства всегда остаются на вашем личном кошельке; обмен идёт напрямую в блокчейне TON через STON.fi.",
         },
         "ar": {
             "brand": "Ton Gram", "sub": "بوابة دفع لامركزية",
@@ -325,6 +351,16 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "promo_pct": "نسبة الخصم % (1-95)", "promo_max": "الحد الأقصى (اختياري)", "promo_days": "أيام الصلاحية (اختياري)",
             "promo_create": "إنشاء كود الخصم", "no_promos": "لا توجد أكواد خصم نشطة.", "confirm_del_promo": "تعطيل كود الخصم هذا؟",
             "receipt": "إيصال", "dl_png": "تحميل PNG",
+            "clear_hist": "تنظيف", "clear_title": "تنظيف السجل",
+            "clr_1d": "اليوم", "clr_7d": "آخر ٧ أيام", "clr_30d": "آخر ٣٠ يوماً",
+            "clr_old30": "أقدم من ٣٠ يوماً", "clr_all": "مسح الكل",
+            "cleared_ok": "تم التنظيف من السجل", "hide_ord": "إخفاء",
+            "confirm_hide_ord": "إخفاء هذا الطلب من سجلك؟",
+            "tc_connect": "ربط محفظة TON", "tc_disconnect": "قطع الاتصال",
+            "tc_send_now": "إرسال مباشر هنا", "tc_swap_now": "تبديل مباشر هنا",
+            "tc_signing": "أكّد المعاملة في محفظتك…", "tc_sent": "تم إرسال المعاملة بنجاح ✓",
+            "tc_rejected": "تم إلغاء المعاملة", "tc_or_ext": "أو فتح في تطبيق خارجي",
+            "non_custodial_note": "تبقى أموالك دائماً في محفظتك الشخصية؛ التبديل يتم مباشرة على بلوكشين TON عبر عقود STON.fi.",
         },
         "fa": {
             "brand": "Ton Gram", "sub": "درگاه غیرمتمرکز پرداخت",
@@ -380,6 +416,16 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "promo_pct": "درصد تخفیف (۱ تا ۹۵)", "promo_max": "سقف استفاده (اختیاری)", "promo_days": "اعتبار به روز (اختیاری)",
             "promo_create": "ساخت کد تخفیف", "no_promos": "هنوز کد تخفیفی ثبت نشده است.", "confirm_del_promo": "این کد تخفیف غیرفعال شود؟",
             "receipt": "رسید", "dl_png": "دانلود PNG",
+            "clear_hist": "پاکسازی", "clear_title": "پاکسازی تاریخچه",
+            "clr_1d": "امروز", "clr_7d": "۷ روز اخیر", "clr_30d": "۳۰ روز اخیر",
+            "clr_old30": "قدیمی‌تر از ۳۰ روز", "clr_all": "پاکسازی همه",
+            "cleared_ok": "از تاریخچه پاک شد", "hide_ord": "حذف",
+            "confirm_hide_ord": "این سفارش از تاریخچهٔ شما حذف شود؟",
+            "tc_connect": "اتصال کیف پول TON", "tc_disconnect": "قطع اتصال",
+            "tc_send_now": "ارسال مستقیم همین‌جا", "tc_swap_now": "تبدیل مستقیم همین‌جا",
+            "tc_signing": "تراکنش را در کیف پول تأیید کنید…", "tc_sent": "تراکنش روی شبکه ارسال شد ✓",
+            "tc_rejected": "تراکنش لغو شد", "tc_or_ext": "یا باز کردن در اپلیکیشن کیف پول",
+            "non_custodial_note": "دارایی شما همیشه در کیف پول شخصی خودتان می‌ماند؛ تبدیل ارز مستقیم روی بلاکچین TON (قرارداد هوشمند STON.fi) انجام می‌شود.",
         },
     }
 
@@ -390,6 +436,7 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Ton Gram Payment</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://unpkg.com/@tonconnect/ui@2.0.9/dist/tonconnect-ui.min.js" defer></script>
 <style>
 :root{{
   --bg-mesh:linear-gradient(160deg,#ffffff 0%,#edf6ff 52%,#dceeff 100%);
@@ -933,8 +980,34 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     markets:[],
     revealed:{{}},
     modalOpen:false,
+    tcAddr:null,
     initData:(tg&&tg.initData)||""
   }};
+  var tcUI=null;
+  function initTonConnect(){{
+    if(tcUI||!window.TON_CONNECT_UI||!window.TON_CONNECT_UI.TonConnectUI)return;
+    try{{
+      var cfg={{manifestUrl:location.origin+"/tonconnect-manifest.json"}};
+      if(BOT_URL&&BOT_URL.indexOf("https://t.me/")===0&&BOT_URL.length>14){{
+        cfg.actionsConfiguration={{twaReturnUrl:BOT_URL}};
+      }}
+      tcUI=new window.TON_CONNECT_UI.TonConnectUI(cfg);
+      tcUI.onStatusChange(function(w){{
+        S.tcAddr=(w&&w.account&&w.account.address)||null;
+        if(S.data&&!S.modalOpen)render();
+      }});
+      if(tcUI.wallet&&tcUI.wallet.account){{S.tcAddr=tcUI.wallet.account.address;}}
+    }}catch(_e){{tcUI=null;}}
+  }}
+  window.addEventListener("load",initTonConnect);
+  function shortAddr(a){{if(!a)return"";return a.length>16?(a.slice(0,6)+"…"+a.slice(-4)):a;}}
+  function toggleTonConnect(){{
+    initTonConnect();
+    if(!tcUI){{toast("TON Connect loading…");return;}}
+    haptic("tap");
+    if(S.tcAddr){{tcUI.disconnect().catch(function(){{}});}}
+    else{{tcUI.openModal().catch(function(){{}});}}
+  }}
   var isDark=(tg&&tg.colorScheme==="dark")||(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);
   function applyTheme(){{
     document.documentElement.setAttribute("data-theme",isDark?"dark":"light");
@@ -949,7 +1022,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   function t(k){{var d=I18N[S.lang]||I18N.en;return d[k]||I18N.en[k]||k;}}
   function esc(s){{return String(s==null?"":s).replace(/[&<>"']/g,function(c){{return{{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c];}});}}
   function haptic(k){{if(!tg||!tg.HapticFeedback)return;if(k==="ok")tg.HapticFeedback.notificationOccurred("success");else if(k==="sel")tg.HapticFeedback.selectionChanged();else tg.HapticFeedback.impactOccurred("light");}}
-  function toast(m){{var el=document.getElementById("toast");el.textContent=m;el.classList.add("show");clearTimeout(el._tm);el._tm=setTimeout(function(){{el.classList.remove("show");}},2000);}}
+  function toast(m){{var el=document.getElementById("toast");el.textContent=m;el.classList.add("show");clearTimeout(el._tm);el._tm=setTimeout(function(){{el.classList.remove("show");}},2400);}}
   function copyText(v){{if(navigator.clipboard)navigator.clipboard.writeText(v);haptic("tap");toast(t("copied"));}}
   function fmtUsd(v){{var n=Number(v||0);return "$"+(n>=1000?n.toLocaleString(undefined,{{maximumFractionDigits:2}}):(n>=1?n.toFixed(2):n.toFixed(4)));}}
 
@@ -1028,7 +1101,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   document.querySelectorAll("#dock button").forEach(function(b){{b.onclick=function(){{setTab(Number(b.getAttribute("data-tab")));}};}});
 
   async function api(method,path,body){{
-    var opts={{method:method,headers:{{"X-Telegram-Init-Data":S.initData,"Accept-Language":S.lang}}}};
+    var opts={{method:method,cache:"no-store",headers:{{"X-Telegram-Init-Data":S.initData,"Accept-Language":S.lang}}}};
     if(body!==undefined){{opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify(body);}}
     var r=await fetch(path+(path.indexOf("?")>=0?"&":"?")+"lang="+encodeURIComponent(S.lang),opts);
     var j=await r.json().catch(function(){{return{{error:"network"}};}});
@@ -1059,7 +1132,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       send:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
       gift:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>',
       tag:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
-      rcpt:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>'
+      rcpt:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+      trash:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'
     }};
     return m[name]||"";
   }}
@@ -1143,24 +1217,28 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     if(uIn&&sIn){{uIn.oninput=calc;sIn.onchange=calc;calc();}}
   }}
 
-  function orderCard(o){{
+  function orderCard(o,allowHide){{
     var sc=stClass(o.status),dir=o.direction==="in";
     var acts=[];
     if(o.checkout_url&&o.is_open)acts.push('<a class="chip pri" href="'+esc(o.checkout_url)+'?lang='+esc(S.lang)+'&from=app">'+svgIcon("ext")+esc(t("open_pay"))+'</a>');
     if(o.status==="confirmed"||o.status==="overpaid")acts.push('<button class="chip pri" data-rcpt="'+esc(o.tracking_code)+'" type="button">'+svgIcon("rcpt")+esc(t("receipt"))+'</button>');
     if(o.explorer_url)acts.push('<a class="chip" href="'+esc(o.explorer_url)+'" target="_blank" rel="noopener">'+svgIcon("ext")+esc(t("explorer"))+'</a>');
     if(o.can_cancel)acts.push('<button class="chip er" data-cancel-ord="'+esc(o.tracking_code)+'" type="button">'+esc(t("cancel_ord"))+'</button>');
+    if(allowHide&&!o.is_open)acts.push('<button class="chip" data-hide-ord="'+esc(o.tracking_code)+'" type="button">'+svgIcon("trash")+esc(t("hide_ord"))+'</button>');
     return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(dir?"ok":"")+'">'+(dir?svgIcon("arrIn"):svgIcon("arrOut"))+'</div><div class="meta"><b>'+esc(o.formatted_amount)+'</b><small>'+esc(o.counterparty||"—")+' · '+esc(o.tracking_code)+'</small></div></div><span class="badge '+sc+'">'+esc(o.status_label)+'</span></div>'+(acts.length?'<div class="acts">'+acts.join("")+'</div>':'')+'</div>';
   }}
 
   function buildBalanceCard(d){{
     var hasVer=d.wallets.some(function(w){{return w.status==="verified";}});
+    var tcBtn='<button type="button" class="chip '+(S.tcAddr?"ok":"pri")+'" id="btn-tc" style="font-size:.73rem;padding:5px 10px">'
+      +(S.tcAddr?('🟢 '+esc(shortAddr(S.tcAddr))):('💎 '+esc(t("tc_connect"))))+'</button>';
     var actBtns='<div class="act-row" style="margin-top:12px;margin-bottom:0">'
       +'<button class="btn-sec" id="btn-send" type="button" style="padding:10px 12px">'+svgIcon("send")+'<span>'+esc(t("send_btn"))+'</span></button>'
       +'<button class="btn-main" id="btn-swap" type="button" style="padding:10px 12px">'+svgIcon("swap")+'<span>'+esc(t("swap_btn"))+'</span></button>'
-      +'</div>';
+      +'</div>'
+      +'<div style="font-size:.71rem;color:var(--mu);line-height:1.5;margin-top:10px">'+esc(t("non_custodial_note"))+'</div>';
     if(!hasVer){{
-      return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small></div><div style="font-size:.82rem;color:var(--mu)">'+esc(t("bal_none"))+'</div>'+actBtns+'</div>';
+      return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small>'+tcBtn+'</div><div style="font-size:.82rem;color:var(--mu)">'+esc(t("bal_none"))+'</div>'+actBtns+'</div>';
     }}
     var b=S.balances;
     var totTxt=b?(b.total_usd!=null?fmtUsd(b.total_usd):"—"):(S.balLoading?t("bal_loading"):"—");
@@ -1168,7 +1246,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     if(b&&b.totals&&b.totals.length){{
       chips='<div class="bal-chips">'+b.totals.map(function(x){{return '<span class="bal-chip">'+esc(x.formatted)+(x.usd!=null?' · '+esc(fmtUsd(x.usd)):'')+'</span>';}}).join("")+'</div>';
     }}
-    return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small><button type="button" class="icon-btn" id="bal-ref" style="padding:5px 8px" aria-label="Refresh">'+svgIcon("refresh")+'</button></div><div class="bal-total" id="bal-total-val">'+esc(totTxt)+'</div>'+chips+actBtns+'</div>';
+    return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small><div style="display:flex;gap:6px;align-items:center">'+tcBtn+'<button type="button" class="icon-btn" id="bal-ref" style="padding:5px 8px" aria-label="Refresh">'+svgIcon("refresh")+'</button></div></div><div class="bal-total" id="bal-total-val">'+esc(totTxt)+'</div>'+chips+actBtns+'</div>';
   }}
 
   function renderGuest(){{
@@ -1183,7 +1261,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     document.getElementById("dock-wrap").style.display="block";
     var d=S.data,st=S.days===7?d.stats_7d:d.stats_30d,pts=S.days===7?(d.chart_7d||[]):(d.chart_30d||[]);
     var rev=st.by_asset.length?st.by_asset.map(function(x){{return x.formatted;}}).join(" · "):"0 TON";
-    var recentHtml=d.orders.slice(0,4).map(orderCard).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>';
+    var recentHtml=d.orders.slice(0,4).map(function(o){{return orderCard(o,false);}}).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>';
     var balPill=(S.balances&&S.balances.total_usd!=null)
       ?'<div class="hero-bal-pill" id="go-bal">'+svgIcon("wallet")+'<span>'+esc(t("bal_total"))+': '+esc(fmtUsd(S.balances.total_usd))+'</span></div>'
       :"";
@@ -1235,13 +1313,15 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       if(S.orderFilter==="open")return o.can_cancel||o.status==="submitted"||o.status==="pending_verification";
       return true;
     }});
+    var clrBtn=d.orders.length?'<button class="fbtn" id="btn-clear-hist" type="button" style="margin-inline-start:auto;display:inline-flex;align-items:center;gap:4px">'+svgIcon("trash")+'<span>'+esc(t("clear_hist"))+'</span></button>':"";
     var v2='<section class="view '+(S.tab===2?"on":"")+'">'
       +'<div class="filters">'
       +'<button class="fbtn '+(S.orderFilter==="all"?"on":"")+'" data-of="all" type="button">'+esc(t("f_all"))+'</button>'
       +'<button class="fbtn '+(S.orderFilter==="paid"?"on":"")+'" data-of="paid" type="button">'+esc(t("f_paid"))+'</button>'
       +'<button class="fbtn '+(S.orderFilter==="open"?"on":"")+'" data-of="open" type="button">'+esc(t("f_open"))+'</button>'
+      +clrBtn
       +'</div>'
-      +(filtered.map(orderCard).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>')
+      +(filtered.map(function(o){{return orderCard(o,true);}}).join("")||'<div class="card glass empty">'+esc(t("no_orders"))+'</div>')
       +'</section>';
 
     var balMap={{}};
@@ -1250,10 +1330,11 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }}
     var wHtml=d.wallets.map(function(w){{
       var ver=w.status==="verified",wb=balMap[w.id];
+      var wSub=(wb&&wb.total_usd!=null)?(' · '+fmtUsd(wb.total_usd)):'';
       var wbChips=(wb&&wb.assets&&wb.assets.length)
         ?'<div class="bal-chips">'+wb.assets.map(function(a){{return '<span class="bal-chip">'+esc(a.formatted)+(a.usd!=null?' · '+esc(fmtUsd(a.usd)):'')+'</span>';}}).join("")+'</div>'
         :"";
-      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(ver?"ok":"wn")+'">'+svgIcon("wallet")+'</div><div class="meta"><b>'+esc(w.chain.toUpperCase())+(w.is_default?' · '+esc(t("default")):'')+'</b><small style="direction:ltr;text-align:left">'+esc(w.address.slice(0,10)+'…'+w.address.slice(-8))+'</small></div></div><span class="badge '+(ver?"ok":"wn")+'">'+esc(ver?t("verified"):t("unverified"))+'</span></div>'+wbChips+'<div class="acts"><button class="chip" data-copy="'+esc(w.address)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button></div></div>';
+      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(ver?"ok":"wn")+'">'+svgIcon("wallet")+'</div><div class="meta"><b>'+esc(w.chain.toUpperCase())+(w.is_default?' · '+esc(t("default")):'')+esc(wSub)+'</b><small style="direction:ltr;text-align:left">'+esc(w.address.slice(0,10)+'…'+w.address.slice(-8))+'</small></div></div><span class="badge '+(ver?"ok":"wn")+'">'+esc(ver?t("verified"):t("unverified"))+'</span></div>'+wbChips+'<div class="acts"><button class="chip" data-copy="'+esc(w.address)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button></div></div>';
     }}).join("")||'<div class="card glass empty">'+esc(t("no_wallets"))+'</div>';
 
     var privCard='<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(d.user.show_username?"wn":"ok")+'">'+svgIcon("shield")+'</div><div class="meta"><b>'+esc(t("priv_lbl"))+'</b><small>'+esc(d.user.show_username?t("priv_user"):t("priv_alias"))+'</small></div></div><button class="chip" id="btn-priv" type="button">'+(d.user.show_username?"🔓":"🔒")+'</button></div></div>';
@@ -1320,6 +1401,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     if(qn)qn.onclick=openCreateLink;if(bn)bn.onclick=openCreateLink;if(qp)qp.onclick=openPosModal;
     var bs=document.getElementById("btn-send"),bsw=document.getElementById("btn-swap"),bdon=document.getElementById("btn-donate");
     if(bs)bs.onclick=openSendModal;if(bsw)bsw.onclick=openSwapModal;if(bdon)bdon.onclick=openDonateModal;
+    var btc=document.getElementById("btn-tc");if(btc)btc.onclick=toggleTonConnect;
+    var bch=document.getElementById("btn-clear-hist");if(bch)bch.onclick=openClearHistoryModal;
     var ga=document.getElementById("go-all-ord");if(ga)ga.onclick=function(){{setTab(2);}};
     var gb=document.getElementById("go-bal");if(gb)gb.onclick=function(){{setTab(3);}};
     var br=document.getElementById("bal-ref");if(br)br.onclick=function(){{haptic("tap");loadBalances(true);}};
@@ -1377,6 +1460,14 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
         }});
       }};
     }});
+    r.querySelectorAll("[data-hide-ord]").forEach(function(b){{
+      b.onclick=function(){{
+        var trk=b.getAttribute("data-hide-ord");
+        confirmSheet(t("confirm_hide_ord"),function(){{
+          api("POST","/api/app/history/hide",{{tracking_code:trk}}).then(function(){{haptic("ok");toast(t("cleared_ok"));closeModal();loadBootstrap();}}).catch(function(e){{toast(e.message);}});
+        }});
+      }};
+    }});
     r.querySelectorAll("[data-eye-key]").forEach(function(b){{
       b.onclick=function(){{
         var id=Number(b.getAttribute("data-eye-key"));
@@ -1398,6 +1489,23 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
             delete S.revealed[id];haptic("ok");closeModal();loadBootstrap();
           }}).catch(function(e){{toast(e.message);}});
         }});
+      }};
+    }});
+  }}
+
+  function openClearHistoryModal(){{
+    var opts=[["1d","clr_1d"],["7d","clr_7d"],["30d","clr_30d"],["old30","clr_old30"],["all","clr_all"]];
+    openModal('<h3>'+esc(t("clear_title"))+'</h3>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">'
+      +opts.map(function(o){{return '<button type="button" class="btn-sec" data-clr="'+o[0]+'" style="padding:11px 8px;font-size:.82rem'+(o[0]==="all"?';grid-column:span 2;color:var(--er)':'')+'">'+esc(t(o[1]))+'</button>';}}).join("")
+      +'</div><button class="btn-sec" id="clr-no" type="button">'+esc(t("cancel"))+'</button>');
+    document.getElementById("clr-no").onclick=closeModal;
+    document.querySelectorAll("[data-clr]").forEach(function(b){{
+      b.onclick=function(){{
+        var rng=b.getAttribute("data-clr");
+        api("POST","/api/app/history/hide",{{range:rng}}).then(function(res){{
+          haptic("ok");closeModal();toast(t("cleared_ok")+" ("+(res.hidden||0)+")");loadBootstrap();
+        }}).catch(function(e){{toast(e.message);}});
       }};
     }});
   }}
@@ -1532,21 +1640,42 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   }}
 
   function openSendModal(){{
+    initTonConnect();
     var curA="TON";
+    var primaryBtn=S.tcAddr
+      ?'<button class="btn-main" id="sn-tc" type="button">'+svgIcon("send")+'<span>'+esc(t("tc_send_now"))+' ('+esc(shortAddr(S.tcAddr))+')</span></button>'
+      :'<button class="btn-main" id="sn-conn" type="button">💎 '+esc(t("tc_connect"))+'</button>';
     openModal('<h3>'+esc(t("send_title"))+'</h3>'
       +'<div class="fld"><label>'+esc(t("asset"))+'</label><div class="seg" id="sn-as"><button type="button" data-a="TON" class="on">TON</button><button type="button" data-a="USDT_TON">USDT (TON)</button></div></div>'
       +'<div class="fld"><label>'+esc(t("to_addr"))+'</label><input id="sn-to" placeholder="UQ… / EQ…" style="direction:ltr"></div>'
       +'<div class="fld"><label>'+esc(t("amount"))+'</label><input id="sn-amt" inputmode="decimal" placeholder="1.5" style="direction:ltr"></div>'
       +'<div class="fld"><label>'+esc(t("comment_opt"))+'</label><input id="sn-cm" maxlength="100"></div>'
-      +'<div class="adv-note">'+esc(t("swap_note"))+'</div>'
+      +'<div class="adv-note">'+esc(t("non_custodial_note"))+'</div>'
       +'<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">'
-      +'<button class="btn-main" id="sn-tk" type="button">'+svgIcon("send")+'<span>'+esc(t("open_tk"))+'</span></button>'
-      +'<button class="btn-sec" id="sn-mtw" type="button">'+esc(t("open_mtw"))+'</button>'
+      +primaryBtn
+      +'<div style="text-align:center;font-size:.7rem;color:var(--mu);margin:2px 0">'+esc(t("tc_or_ext"))+'</div>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+      +'<button class="btn-sec" id="sn-tk" type="button" style="font-size:.78rem;padding:10px 6px">'+esc(t("open_tk"))+'</button>'
+      +'<button class="btn-sec" id="sn-mtw" type="button" style="font-size:.78rem;padding:10px 6px">'+esc(t("open_mtw"))+'</button>'
+      +'</div>'
       +'<button class="btn-sec" id="sn-no" type="button">'+esc(t("cancel"))+'</button></div>');
     document.getElementById("sn-no").onclick=closeModal;
     document.querySelectorAll("#sn-as button").forEach(function(b){{
       b.onclick=function(){{curA=b.getAttribute("data-a");haptic("sel");document.querySelectorAll("#sn-as button").forEach(function(x){{x.classList.toggle("on",x===b);}});}};
     }});
+    var sc=document.getElementById("sn-conn");
+    if(sc)sc.onclick=function(){{closeModal();toggleTonConnect();}};
+    var st=document.getElementById("sn-tc");
+    if(st)st.onclick=function(){{
+      var to=(document.getElementById("sn-to").value||"").trim(),amt=(document.getElementById("sn-amt").value||"").trim(),cm=(document.getElementById("sn-cm").value||"").trim();
+      toast(t("tc_signing"));
+      api("POST","/api/app/send-tx",{{sender:S.tcAddr,to:to,asset:curA,amount:amt,comment:cm}}).then(function(res){{
+        return tcUI.sendTransaction(res.tx);
+      }}).then(function(){{
+        haptic("ok");closeModal();toast(t("tc_sent"));
+        setTimeout(function(){{loadBalances(true);}},6000);
+      }}).catch(function(e){{toast((e&&e.message)||t("tc_rejected"));}});
+    }};
     function goSend(kind){{
       var to=(document.getElementById("sn-to").value||"").trim(),amt=(document.getElementById("sn-amt").value||"").trim(),cm=(document.getElementById("sn-cm").value||"").trim();
       api("POST","/api/app/send-links",{{to:to,asset:curA,amount:amt,comment:cm}}).then(function(res){{
@@ -1558,15 +1687,23 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   }}
 
   function openSwapModal(){{
+    initTonConnect();
     var pair="TON_USDT",tm=null,lastLinks=null;
+    var primaryBtn=S.tcAddr
+      ?'<button class="btn-main" id="sw-tc" type="button">'+svgIcon("swap")+'<span>'+esc(t("tc_swap_now"))+' ('+esc(shortAddr(S.tcAddr))+')</span></button>'
+      :'<button class="btn-main" id="sw-conn" type="button">💎 '+esc(t("tc_connect"))+'</button>';
     openModal('<h3>'+esc(t("swap_title"))+'</h3>'
       +'<div class="seg" id="sw-p" style="margin-bottom:12px"><button type="button" data-p="TON_USDT" class="on">TON → USDT</button><button type="button" data-p="USDT_TON">USDT → TON</button></div>'
       +'<div class="fld"><label id="sw-lbl">'+esc(t("amount"))+' (TON)</label><input id="sw-amt" inputmode="decimal" value="10" style="direction:ltr"></div>'
       +'<div class="swap-box"><div><small style="display:block;font-size:.73rem;color:var(--mu)">'+esc(t("swap_est"))+'</small><small id="sw-src" style="font-size:.68rem;color:var(--mu)"></small></div><b id="sw-out">…</b></div>'
-      +'<div class="adv-note">'+esc(t("swap_note"))+'</div>'
+      +'<div class="adv-note">'+esc(t("non_custodial_note"))+'</div>'
       +'<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">'
-      +'<button class="btn-main" id="sw-sf" type="button">'+svgIcon("swap")+'<span>'+esc(t("swap_sf"))+'</span></button>'
-      +'<button class="btn-sec" id="sw-dd" type="button">'+esc(t("swap_dd"))+'</button>'
+      +primaryBtn
+      +'<div style="text-align:center;font-size:.7rem;color:var(--mu);margin:2px 0">'+esc(t("tc_or_ext"))+'</div>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+      +'<button class="btn-sec" id="sw-sf" type="button" style="font-size:.78rem;padding:10px 6px">'+esc(t("swap_sf"))+'</button>'
+      +'<button class="btn-sec" id="sw-dd" type="button" style="font-size:.78rem;padding:10px 6px">'+esc(t("swap_dd"))+'</button>'
+      +'</div>'
       +'<button class="btn-sec" id="sw-no" type="button">'+esc(t("close"))+'</button></div>');
     document.getElementById("sw-no").onclick=closeModal;
     function fetchQuote(){{
@@ -1580,6 +1717,19 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
         if(srcEl)srcEl.textContent=q.rate?("1 "+f+" ≈ "+q.rate+" "+to+" · "+(q.source||"")):"";
       }}).catch(function(){{if(outEl)outEl.textContent="—";}});
     }}
+    var sc=document.getElementById("sw-conn");
+    if(sc)sc.onclick=function(){{closeModal();toggleTonConnect();}};
+    var st=document.getElementById("sw-tc");
+    if(st)st.onclick=function(){{
+      var parts=pair.split("_"),f=parts[0],to=parts[1],amt=(document.getElementById("sw-amt").value||"").trim();
+      toast(t("tc_signing"));
+      api("POST","/api/app/swap/tx",{{sender:S.tcAddr,from:f,to:to,amount:amt}}).then(function(res){{
+        return tcUI.sendTransaction(res.tx);
+      }}).then(function(){{
+        haptic("ok");closeModal();toast(t("tc_sent"));
+        setTimeout(function(){{loadBalances(true);}},7000);
+      }}).catch(function(e){{toast((e&&e.message)||t("tc_rejected"));}});
+    }};
     document.querySelectorAll("#sw-p button").forEach(function(b){{
       b.onclick=function(){{
         pair=b.getAttribute("data-p");haptic("sel");
@@ -1680,7 +1830,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     S.balLoading=true;
     api("GET","/api/app/balances"+(force?"?force=1":"")).then(function(b){{
       S.balances=b;S.balLoading=false;
-      if(S.data)render();
+      if(S.data&&!S.modalOpen)render();
     }}).catch(function(){{S.balLoading=false;}});
   }}
 
@@ -1689,7 +1839,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     api("GET","/api/app/bootstrap").then(function(d){{
       S.data=d;
       if(d.user&&d.user.language&&I18N[d.user.language]){{S.lang=d.user.language;syncLangUI();}}
-      render();
+      if(!S.modalOpen)render();
       if(!S.balances)loadBalances(false);
     }}).catch(function(e){{
       toast(e.message);
@@ -1697,7 +1847,13 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }});
   }}
 
+  // Automatically re-sync whenever returning from Bot chat to Mini App so cleared history/orders update immediately.
+  document.addEventListener("visibilitychange",function(){{
+    if(!document.hidden&&S.initData){{loadBootstrap();}}
+  }});
+
   syncLangUI();
+  initTonConnect();
   loadBootstrap();
   loadMarkets(false);
   setInterval(function(){{if(!document.hidden)loadMarkets(false);}},30000);
@@ -1911,30 +2067,54 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 "public_base": base,
                 "require_verified_recipient": settings.require_verified_recipient,
             },
-        })
+        }, headers={"Cache-Control": "no-store"})
 
     async def api_balances(request: web.Request) -> web.Response:
         user, _ = await _auth_webapp(request)
         svc = _balance_svc()
-        ws = [w for w in await store.list_wallets(user.telegram_id) if w.status == "verified"][:5]
+        force = request.query.get("force") == "1"
+        raw_ws = sorted(
+            (w for w in await store.list_wallets(user.telegram_id) if w.status == "verified"),
+            key=lambda w: (not w.is_default, w.id),
+        )
+        # Deduplicate by canonical raw address so the same wallet can never be counted twice.
+        seen_raw: set[str] = set()
+        ws = []
+        for w in raw_ws:
+            if w.address_raw in seen_raw:
+                continue
+            seen_raw.add(w.address_raw)
+            ws.append(w)
+            if len(ws) >= 5:
+                break
         if not ws or svc is None:
-            return web.json_response({"total_usd": 0.0 if ws else None, "totals": [], "wallets": [], "ts": int(time.time())})
+            return web.json_response(
+                {"total_usd": 0.0 if ws else None, "totals": [], "wallets": [], "ts": int(time.time())},
+                headers={"Cache-Control": "no-store"},
+            )
 
         assets = sorted({a for w in ws for a in (("TRX", "USDT_TRON") if w.chain == "tron" else ("TON", "USDT_TON"))})
 
         async def _safe(coro: Any, fallback: Any) -> Any:
             try:
-                return await asyncio.wait_for(coro, 3.5)
+                return await asyncio.wait_for(coro, 4.0)
             except Exception:  # noqa: BLE001
                 return fallback
 
+        def _call_wallet(chain: str, addr: str) -> Any:
+            return svc.wallet(chain, addr, force=True) if force else svc.wallet(chain, addr)
+
+        def _call_rate(asset_code: str) -> Any:
+            assert engine.prices is not None
+            return engine.prices.usd_rate(asset_code, force=True) if force else engine.prices.usd_rate(asset_code)
+
         bal_tasks = [
-            _safe(svc.wallet(w.chain, w.address_friendly),
+            _safe(_call_wallet(w.chain, w.address_friendly),
                   {"TRX": None, "USDT_TRON": None} if w.chain == "tron" else {"TON": None, "USDT_TON": None})
             for w in ws
         ]
         rate_tasks = (
-            [_safe(engine.prices.usd_rate(a), None) for a in assets]
+            [_safe(_call_rate(a), None) for a in assets]
             if engine.prices is not None else []
         )
         results = await asyncio.gather(*(bal_tasks + rate_tasks))
@@ -1947,30 +2127,42 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         wallets_out = []
         for w, bal in zip(ws, bal_rows, strict=True):
             w_assets = []
+            w_usd = Decimal(0)
+            w_has_usd = False
             for code, units in (bal or {}).items():
                 if units is None:
                     continue
                 any_read = True
                 totals_units[code] = totals_units.get(code, 0) + int(units)
-                v = usd_value(int(units), code, rates.get(code)) if rates.get(code) is not None else None
+                rate = rates.get(code)
+                v = usd_value(int(units), code, rate) if rate is not None else None
                 if v is not None:
                     total_usd += v
+                    w_usd += v
+                    w_has_usd = True
                 w_assets.append({
                     "asset": code,
                     "units": int(units),
                     "formatted": format_amount(int(units), code, symbol=True),
                     "usd": round(float(v), 2) if v is not None else None,
+                    "rate_usd": round(float(rate), 4) if rate is not None else None,
                 })
-            wallets_out.append({"id": w.id, "chain": w.chain, "address": w.address_friendly, "assets": w_assets})
+            wallets_out.append({
+                "id": w.id, "chain": w.chain, "address": w.address_friendly,
+                "total_usd": round(float(w_usd), 2) if w_has_usd else None,
+                "assets": w_assets,
+            })
 
         totals_out = []
         for code, units in sorted(totals_units.items()):
-            v = usd_value(units, code, rates.get(code)) if rates.get(code) is not None else None
+            rate = rates.get(code)
+            v = usd_value(units, code, rate) if rate is not None else None
             totals_out.append({
                 "asset": code,
                 "units": units,
                 "formatted": format_amount(units, code, symbol=True),
                 "usd": round(float(v), 2) if v is not None else None,
+                "rate_usd": round(float(rate), 4) if rate is not None else None,
             })
 
         return web.json_response({
@@ -1978,7 +2170,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             "totals": totals_out,
             "wallets": wallets_out,
             "ts": int(time.time()),
-        })
+        }, headers={"Cache-Control": "no-store"})
 
     async def api_create_link(request: web.Request) -> web.Response:
         user, _ = await _auth_webapp(request)
@@ -2302,6 +2494,116 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         comment = str(body.get("comment") or "")[:120]
         return web.json_response(build_ton_send_links(to_addr, real_asset, units, comment))
 
+    async def api_send_tx(request: web.Request) -> web.Response:
+        await _auth_webapp(request)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid_json"}, status=400)
+        to_addr = str(body.get("to") or "").strip()
+        asset_code = str(body.get("asset") or "TON").upper()
+        if asset_code not in ("TON", "USDT_TON", "USDT"):
+            return web.json_response({"error": "unsupported_asset"}, status=400)
+        real_asset = "USDT_TON" if asset_code in ("USDT", "USDT_TON") else "TON"
+        try:
+            parse_address(to_addr)
+        except AddressError:
+            return web.json_response({"error": "invalid_address"}, status=400)
+        try:
+            units = parse_amount(str(body.get("amount") or ""), get_asset(real_asset))
+        except AmountError:
+            return web.json_response({"error": "invalid_amount"}, status=400)
+        if units <= 0:
+            return web.json_response({"error": "invalid_amount"}, status=400)
+        comment = str(body.get("comment") or "")[:120]
+        if real_asset == "TON":
+            return web.json_response({"ok": True, "tx": build_ton_transfer_tx(to_addr, units, comment)})
+        sender_raw_in = str(body.get("sender") or "").strip()
+        try:
+            sender_obj, _ = parse_address(sender_raw_in)
+        except AddressError:
+            return web.json_response({"error": "invalid_sender_address"}, status=400)
+        sender_jw: str | None = None
+        try:
+            sender_jw = await engine.recipient_jetton_wallet(sender_obj.raw, "USDT_TON")
+        except Exception:  # noqa: BLE001
+            sender_jw = None
+        if not sender_jw:
+            sender_jw = await swap_svc.resolve_jetton_wallet(USDT_TON_MASTER, sender_obj.friendly(bounceable=False))
+        if not sender_jw:
+            return web.json_response({"error": "sender_jetton_wallet_unavailable"}, status=503)
+        tx = build_jetton_transfer_tx(
+            sender_jetton_wallet=sender_jw,
+            to_address=to_addr,
+            response_address=sender_obj.friendly(bounceable=False),
+            jetton_amount=units,
+            comment=comment,
+            query_id=int(time.time() * 1000) & ((1 << 64) - 1),
+        )
+        return web.json_response({"ok": True, "tx": tx})
+
+    async def api_swap_tx(request: web.Request) -> web.Response:
+        await _auth_webapp(request)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid_json"}, status=400)
+        sender = str(body.get("sender") or "").strip()
+        from_a = str(body.get("from") or "TON")
+        to_a = str(body.get("to") or "USDT")
+        amount_s = str(body.get("amount") or "").strip()
+
+        async def _resolve_usdt_jw(owner_raw: str) -> str | None:
+            return await engine.recipient_jetton_wallet(owner_raw, "USDT_TON")
+
+        try:
+            res = await swap_svc.build_swap_tx(
+                from_a, to_a, amount_s, sender, jetton_wallet_resolver=_resolve_usdt_jw,
+            )
+        except (ValueError, AddressError) as exc:
+            return web.json_response({"error": "swap_tx_failed", "detail": str(exc)}, status=400)
+        return web.json_response(res)
+
+    async def api_hide_history(request: web.Request) -> web.Response:
+        user, _ = await _auth_webapp(request)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid_json"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid_json"}, status=400)
+        tracking = str(body.get("tracking_code") or "").strip()
+        rng = str(body.get("range") or "").strip().lower()
+        now = time.time()
+        if tracking:
+            if not TRACKING_RE.match(tracking):
+                return web.json_response({"error": "invalid_tracking_code"}, status=400)
+            it = await store.get_intent_by_tracking(tracking)
+            if it is None or user.telegram_id not in (it.payer_user_id, it.recipient_user_id):
+                return web.json_response({"error": "not_found"}, status=404)
+            n = await store.hide_payments(user.telegram_id, [it.id])
+            await store.audit(user.telegram_id, "miniapp.history.hide", "payment", it.id, {"count": n})
+            return web.json_response({"hidden": n})
+        bounds: dict[str, tuple[float, float]] = {
+            "1d": (now - 86400, now + 1),
+            "7d": (now - 7 * 86400, now + 1),
+            "30d": (now - 30 * 86400, now + 1),
+            "old30": (0.0, now - 30 * 86400),
+            "all": (0.0, now + 1),
+        }
+        if rng not in bounds:
+            return web.json_response({"error": "invalid_range"}, status=400)
+        since, until = bounds[rng]
+        ids = await store.payments_in_range(user.telegram_id, since, until)
+        n = await store.hide_payments(user.telegram_id, ids)
+        await store.audit(user.telegram_id, "miniapp.history.hide_range", "user", str(user.telegram_id),
+                          {"range": rng, "count": n})
+        return web.json_response({"hidden": n})
+
     async def api_set_donate(request: web.Request) -> web.Response:
         user, _ = await _auth_webapp(request)
         try:
@@ -2413,7 +2715,10 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     app.router.add_get("/api/app/markets", api_markets)
     app.router.add_post("/api/app/pos", api_pos_create)
     app.router.add_get("/api/app/swap/quote", api_swap_quote)
+    app.router.add_post("/api/app/swap/tx", api_swap_tx)
     app.router.add_post("/api/app/send-links", api_send_links)
+    app.router.add_post("/api/app/send-tx", api_send_tx)
+    app.router.add_post("/api/app/history/hide", api_hide_history)
     app.router.add_post("/api/app/donate", api_set_donate)
     app.router.add_get("/api/app/promos", api_list_promos)
     app.router.add_post("/api/app/promos", api_create_promo)
