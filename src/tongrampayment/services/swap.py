@@ -36,10 +36,11 @@ OP_JETTON_TRANSFER = 0x0F8A7EA5
 OP_STONFI_V1_SWAP = 0x25938561
 
 # Recommended STON.fi v1 & TEP-74 gas reserves (excess TON is automatically refunded on-chain).
-JETTON_SEND_TON_NANO = 50_000_000      # 0.05 TON for standard USDT transfer
+JETTON_SEND_TON_NANO = 50_000_000          # 0.05 TON for standard USDT transfer
+TON_SEND_FEE_BUFFER_NANO = 15_000_000      # ~0.015 TON safety margin for native TON send
 STONFI_V1_TON_TO_JETTON_FWD = 185_000_000  # 0.185 TON forward gas (TON -> USDT)
-STONFI_V1_JETTON_TO_TON_GAS = 170_000_000  # 0.17 TON attached gas (USDT -> TON)
-STONFI_V1_JETTON_TO_TON_FWD = 125_000_000  # 0.125 TON forward gas (USDT -> TON)
+STONFI_V1_JETTON_TO_TON_GAS = 200_000_000  # 0.20 TON attached gas (USDT -> TON; 0.05 TON jetton + 0.15 fwd)
+STONFI_V1_JETTON_TO_TON_FWD = 150_000_000  # 0.15 TON forward gas (USDT -> TON)
 
 _DECIMALS = {"TON": 9, "USDT": 6}
 _STONFI_ADDR = {"TON": TON_NATIVE_ADDR, "USDT": USDT_TON_MASTER}
@@ -450,6 +451,7 @@ class SwapService:
             min_dec = Decimal(min_ask_int) / (Decimal(10) ** _DECIMALS[t_norm])
             rate_dec = out_dec / amt if amt > 0 else Decimal(0)
             impact = str(data.get("price_impact") or "0")
+            gas_nano = STONFI_V1_TON_TO_JETTON_FWD if f_norm == "TON" else STONFI_V1_JETTON_TO_TON_GAS
             return {
                 "ok": True,
                 "from": f_norm,
@@ -463,6 +465,11 @@ class SwapService:
                 "router_address": str(data.get("router_address") or ""),
                 "rate": _fmt_dec(rate_dec, 6),
                 "price_impact": impact,
+                "gas_nano": gas_nano,
+                "gas_ton": _fmt_dec(Decimal(gas_nano) / Decimal(10**9), 3),
+                "pool_fee": "~0.3%",
+                "bot_fee": "0%",
+                "slippage_pct": "1%",
                 "source": "ston.fi",
                 "links": links,
             }
@@ -478,6 +485,8 @@ class SwapService:
         amt_str: str,
         links: dict[str, str],
     ) -> dict[str, Any]:
+        gas_nano = STONFI_V1_TON_TO_JETTON_FWD if f_norm == "TON" else STONFI_V1_JETTON_TO_TON_GAS
+        gas_ton = _fmt_dec(Decimal(gas_nano) / Decimal(10**9), 3)
         ton_usd: Decimal | None = None
         if self._prices is not None:
             try:
@@ -492,14 +501,21 @@ class SwapService:
             else:
                 out_dec = (amt / ton_usd) * Decimal("0.997")
                 rate_dec = Decimal(1) / ton_usd
+            min_dec = out_dec * Decimal("0.99")
             return {
                 "ok": True,
                 "from": f_norm,
                 "to": t_norm,
                 "amount_in": amt_str,
                 "amount_out": _fmt_dec(out_dec, 4),
+                "min_amount_out": _fmt_dec(min_dec, 4),
                 "rate": _fmt_dec(rate_dec, 6),
                 "price_impact": "~0.3%",
+                "gas_nano": gas_nano,
+                "gas_ton": gas_ton,
+                "pool_fee": "~0.3%",
+                "bot_fee": "0%",
+                "slippage_pct": "1%",
                 "source": "market_estimate",
                 "links": links,
             }
@@ -509,8 +525,14 @@ class SwapService:
             "to": t_norm,
             "amount_in": amt_str,
             "amount_out": None,
+            "min_amount_out": None,
             "rate": None,
             "price_impact": None,
+            "gas_nano": gas_nano,
+            "gas_ton": gas_ton,
+            "pool_fee": "~0.3%",
+            "bot_fee": "0%",
+            "slippage_pct": "1%",
             "source": "unavailable",
             "links": links,
         }

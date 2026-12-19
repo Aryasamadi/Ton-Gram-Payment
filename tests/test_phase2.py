@@ -693,7 +693,7 @@ class Phase2Tests(Base):
                 self.assertEqual(r_sw2.status, 200)
                 msg_s2 = (await r_sw2.json())["tx"]["messages"][0]
                 self.assertEqual(parse_address(msg_s2["address"])[0].raw, sender_usdt_jw.raw)
-                self.assertEqual(int(msg_s2["amount"]), 170_000_000)
+                self.assertEqual(int(msg_s2["amount"]), 200_000_000)
                 r_out2 = boc_from_base64(msg_s2["payload"]).reader()
                 self.assertEqual(r_out2.read_uint(32), OP_JETTON_TRANSFER)
                 _ = r_out2.read_uint(64)
@@ -701,7 +701,7 @@ class Phase2Tests(Base):
                 self.assertEqual(r_out2.read_address(), parse_address(STONFI_ROUTER_V1)[0])
                 self.assertEqual(r_out2.read_address(), sender)
                 self.assertEqual(r_out2.read_bit(), 0)
-                self.assertEqual(r_out2.read_coins(), 125_000_000)
+                self.assertEqual(r_out2.read_coins(), 150_000_000)
                 self.assertEqual(r_out2.read_bit(), 1)
                 r_in2 = r_out2.read_ref().reader()
                 self.assertEqual(r_in2.read_uint(32), OP_STONFI_V1_SWAP)
@@ -710,13 +710,69 @@ class Phase2Tests(Base):
                 self.assertEqual(r_in2.read_address(), sender)
                 self.assertEqual(r_in2.read_bit(), 0)
 
-                # 5. Mini App HTML & CSP verify TON Connect UI + non-custodial trust note
+                # 5. Mini App HTML & CSP verify TON Connect UI + (i) info sheets + breakdown UI
                 r_html = await cli.get("/app?lang=fa")
                 self.assertEqual(r_html.status, 200)
                 self.assertIn("https://unpkg.com", r_html.headers.get("Content-Security-Policy", ""))
                 html_txt = await r_html.text()
                 self.assertIn("@tonconnect/ui", html_txt)
                 self.assertIn("non_custodial_note", html_txt)
+                self.assertIn("openInfoSheet", html_txt)
+                self.assertIn("info_wallet_t", html_txt)
+                self.assertIn("info_swap_t", html_txt)
+                self.assertIn("view_tonviewer", html_txt)
+
+    async def test_wallet_balance_max_limits_and_low_gas_guard(self) -> None:
+        await self._seed_merchant(2090, name="Limit User")
+        ton_nano = [1_000_000_000]  # 1.0 TON
+        usdt_units = [5_500_000]    # 5.5 USDT
+        owner_raw = self.recipient.raw
+
+        def _tc_handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/walletStates"):
+                return httpx.Response(200, json={"wallets": [{"balance": str(ton_nano[0])}]})
+            if request.url.path.endswith("/jetton/wallets"):
+                return httpx.Response(200, json={"jetton_wallets": [{
+                    "balance": str(usdt_units[0]), "jetton": USDT_TON_MASTER_RAW, "owner": owner_raw,
+                }]})
+            return httpx.Response(404)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_tc_handler)) as cli_http:
+            bsvc = BalanceService(client=cli_http, clock=self.clock)
+            app = self._make_app(balances=bsvc)
+            async with TestClient(TestServer(app)) as cli:
+                addr = self.recipient.friendly(bounceable=False)
+                # 1. Comfortable TON balance: exact gas-adjusted MAX limits returned
+                r1 = await cli.get(f"/api/app/wallet-balance?address={addr}&force=1", headers=self._hdr(2090))
+                self.assertEqual(r1.status, 200)
+                self.assertEqual(r1.headers.get("Cache-Control"), "no-store")
+                j1 = await r1.json()
+                self.assertEqual(j1["ton_nano"], 1_000_000_000)
+                self.assertEqual(j1["usdt_units"], 5_500_000)
+                self.assertEqual(j1["limits"]["send_ton_max_nano"], 985_000_000)
+                self.assertEqual(j1["limits"]["swap_ton_max_nano"], 795_000_000)
+                self.assertEqual(j1["limits"]["send_usdt_max_units"], 5_500_000)
+                self.assertEqual(j1["limits"]["swap_usdt_max_units"], 5_500_000)
+
+                # 2. Low TON (0.10 TON < 0.22 TON swap gas): swap MAX drops to 0, while USDT send still allowed
+                ton_nano[0] = 100_000_000
+                r2 = await cli.get(f"/api/app/wallet-balance?address={addr}&force=1", headers=self._hdr(2090))
+                j2 = await r2.json()
+                self.assertEqual(j2["limits"]["swap_ton_max_nano"], 0)
+                self.assertEqual(j2["limits"]["swap_usdt_max_units"], 0)
+                self.assertEqual(j2["limits"]["send_usdt_max_units"], 5_500_000)
+
+                # 3. Swap quote includes transparent fee & gas metadata
+                rq = await cli.get("/api/app/swap/quote?from=USDT&to=TON&amount=5", headers=self._hdr(2090))
+                self.assertEqual(rq.status, 200)
+                jq = await rq.json()
+                self.assertEqual(jq["bot_fee"], "0%")
+                self.assertEqual(jq["gas_ton"], "0.2")
+                self.assertEqual(jq["slippage_pct"], "1%")
+
+                # 4. Invalid address rejected cleanly
+                r_bad = await cli.get("/api/app/wallet-balance?address=bad", headers=self._hdr(2090))
+                self.assertEqual(r_bad.status, 400)
 
 
 if __name__ == "__main__":

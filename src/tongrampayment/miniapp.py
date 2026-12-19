@@ -36,6 +36,10 @@ from .security.ratelimit import RateLimiter
 from .services.prices import usd_value
 from .services.qr import qr_svg
 from .services.swap import (
+    JETTON_SEND_TON_NANO,
+    STONFI_V1_JETTON_TO_TON_GAS,
+    STONFI_V1_TON_TO_JETTON_FWD,
+    TON_SEND_FEE_BUFFER_NANO,
     SwapService,
     build_jetton_transfer_tx,
     build_ton_send_links,
@@ -231,6 +235,32 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "tc_signing": "Confirm in your wallet…", "tc_sent": "Transaction sent on-chain ✓",
             "tc_rejected": "Transaction cancelled", "tc_or_ext": "Or open in external app",
             "non_custodial_note": "Your funds always stay in your own personal wallet; swaps execute directly on-chain via STON.fi.",
+            "avail_bal": "Available", "max_allowed": "Max allowed", "sending_net": "Net sent",
+            "min_recv": "Minimum received (1% slippage)", "pool_fee_lbl": "STON.fi pool fee",
+            "bot_fee_lbl": "Bot fee", "gas_res_lbl": "Network gas reserve",
+            "gas_refund_hint": "Unused gas is automatically refunded to your wallet.",
+            "err_over_max": "Amount exceeds your available balance",
+            "err_low_gas": "Not enough free TON for network gas",
+            "loading_bal": "Checking balance…", "conn_for_bal": "Connect wallet to see exact balance & MAX",
+            "view_tonviewer": "Verify on Tonviewer",
+            "info_wallet_t": "Where are my funds stored?",
+            "info_wallet_b": [
+                "100% of your TON and USDT stays in your own personal wallet (Telegram Wallet, Tonkeeper, or MyTonWallet) on the TON blockchain — never on our server.",
+                "Even if this bot goes offline, simply open your wallet app (or restore your 24-word recovery phrase) to access, send, or swap your funds anytime.",
+                "You can independently verify your exact balance and history on tonviewer.com using your wallet address."
+            ],
+            "info_send_t": "How Direct Send Works",
+            "info_send_b": [
+                "Transfers are signed directly inside your personal wallet via TON Connect 2.0.",
+                "Sending TON reserves ~0.015 TON for blockchain fees. Sending USDT attaches 0.05 TON as gas; unused TON is automatically refunded.",
+                "Bot fee is 0%. Your private key never leaves your wallet."
+            ],
+            "info_swap_t": "How Instant Swap (STON.fi) Works",
+            "info_swap_b": [
+                "Swapped TON or USDT is deposited directly into your own connected wallet on the TON blockchain — never held by this bot.",
+                "The STON.fi API only calculates live rates and builds the standard smart-contract message. Execution happens directly between your wallet and STON.fi contracts.",
+                "Network gas reserve: ~0.185 TON (TON → USDT) or ~0.20 TON (USDT → TON). Unused gas is refunded automatically. Bot fee: 0%."
+            ],
         },
         "ru": {
             "brand": "Ton Gram", "sub": "Некастодиальный криптошлюз",
@@ -296,6 +326,32 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "tc_signing": "Подтвердите в кошельке…", "tc_sent": "Транзакция отправлена ✓",
             "tc_rejected": "Транзакция отменена", "tc_or_ext": "Или открыть во внешнем приложении",
             "non_custodial_note": "Средства всегда остаются на вашем личном кошельке; обмен идёт напрямую в блокчейне TON через STON.fi.",
+            "avail_bal": "Доступно", "max_allowed": "Макс. доступно", "sending_net": "К отправке",
+            "min_recv": "Минимум к получению (1%)", "pool_fee_lbl": "Комиссия пула STON.fi",
+            "bot_fee_lbl": "Комиссия бота", "gas_res_lbl": "Резерв газа сети",
+            "gas_refund_hint": "Неиспользованный газ автоматически вернётся на кошелёк.",
+            "err_over_max": "Сумма превышает доступный баланс",
+            "err_low_gas": "Недостаточно свободных TON для газа сети",
+            "loading_bal": "Проверка баланса…", "conn_for_bal": "Подключите кошелёк для точного баланса и MAX",
+            "view_tonviewer": "Проверить в Tonviewer",
+            "info_wallet_t": "Где хранятся мои средства?",
+            "info_wallet_b": [
+                "100% ваших TON и USDT находятся в вашем личном кошельке (Telegram Wallet, Tonkeeper или MyTonWallet) в блокчейне TON — не на нашем сервере.",
+                "Даже если бот перестанет работать, просто откройте приложение кошелька (или восстановите его по 24 словам), чтобы распоряжаться средствами.",
+                "Проверить баланс независимо от бота всегда можно на tonviewer.com по вашему адресу."
+            ],
+            "info_send_t": "Как работает прямой перевод",
+            "info_send_b": [
+                "Перевод подписывается напрямую в вашем кошельке через TON Connect 2.0.",
+                "Для перевода TON нужно ~0.015 TON на комиссию; для USDT прикрепляется 0.05 TON газа (излишек вернётся).",
+                "Комиссия бота 0%. Приватные ключи никогда не покидают ваш кошелёк."
+            ],
+            "info_swap_t": "Как работает обмен через STON.fi",
+            "info_swap_b": [
+                "Обменянные TON или USDT сразу зачисляются на ваш личный подключённый кошелёк в блокчейне TON.",
+                "API STON.fi только рассчитывает курс и формирует стандартную транзакцию. Обмен выполняется напрямую смарт-контрактом STON.fi.",
+                "Резерв газа: ~0.185 TON (TON → USDT) или ~0.20 TON (USDT → TON). Излишек газа возвращается автоматически. Комиссия бота: 0%."
+            ],
         },
         "ar": {
             "brand": "Ton Gram", "sub": "بوابة دفع لامركزية",
@@ -361,6 +417,32 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "tc_signing": "أكّد المعاملة في محفظتك…", "tc_sent": "تم إرسال المعاملة بنجاح ✓",
             "tc_rejected": "تم إلغاء المعاملة", "tc_or_ext": "أو فتح في تطبيق خارجي",
             "non_custodial_note": "تبقى أموالك دائماً في محفظتك الشخصية؛ التبديل يتم مباشرة على بلوكشين TON عبر عقود STON.fi.",
+            "avail_bal": "الرصيد المتاح", "max_allowed": "الحد الأقصى المسموح", "sending_net": "المبلغ المرسل",
+            "min_recv": "الحد الأدنى للاستلام (١٪)", "pool_fee_lbl": "رسوم مجمع STON.fi",
+            "bot_fee_lbl": "عمولة البوت", "gas_res_lbl": "احتياطي رسوم الشبكة",
+            "gas_refund_hint": "الرصيد الزائد من الرسوم يُعاد تلقائياً إلى محفظتك.",
+            "err_over_max": "المبلغ يتجاوز رصيدك المتاح",
+            "err_low_gas": "رصيد TON الحر غير كافٍ لرسوم الشبكة",
+            "loading_bal": "جارٍ فحص الرصيد…", "conn_for_bal": "اربط محفظتك لعرض الرصيد الدقيق و MAX",
+            "view_tonviewer": "التحقق عبر Tonviewer",
+            "info_wallet_t": "أين تُحفظ أموالك؟",
+            "info_wallet_b": [
+                "تبقى ١٠٠٪ من عملات TON و USDT داخل محفظتك الشخصية (Telegram Wallet أو Tonkeeper أو MyTonWallet) على بلوكشين TON — ولا تُحفظ أبداً على خوادمنا.",
+                "في أي وقت وبمعزل عن هذا البوت، افتح تطبيق محفظتك (أو استرجعها بكلمات الاسترداد الـ ٢٤) للوصول الكامل لأموالك.",
+                "يمكنك دائماً التحقق من رصيدك مباشرة على tonviewer.com باستخدام عنوان محفظتك."
+            ],
+            "info_send_t": "كيف يعمل الإرسال المباشر",
+            "info_send_b": [
+                "تُوقَّع التحويلات مباشرة من محفظتك الشخصية عبر TON Connect 2.0.",
+                "إرسال TON يحتاج ~0.015 TON لرسوم الشبكة، وإرسال USDT يرفق 0.05 TON (والفائض يُعاد تلقائياً).",
+                "عمولة البوت 0% ومفاتيحك الخاصة لا تغادر محفظتك أبداً."
+            ],
+            "info_swap_t": "كيف يعمل التبديل الفوري (STON.fi)",
+            "info_swap_b": [
+                "تُودَع عملات TON أو USDT المُبدَّلة مباشرة في محفظتك الشخصية على بلوكشين TON.",
+                "واجهة STON.fi API تحسب السعر المباشر وتُنشئ رسالة العقد الذكي فقط، بينما يتم التنفيذ بالكامل على البلوكشين.",
+                "احتياطي رسوم الشبكة: ~0.185 TON (TON → USDT) أو ~0.20 TON (USDT → TON) ويُعاد الفائض تلقائياً. عمولة البوت: 0%."
+            ],
         },
         "fa": {
             "brand": "Ton Gram", "sub": "درگاه غیرمتمرکز پرداخت",
@@ -426,6 +508,32 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             "tc_signing": "تراکنش را در کیف پول تأیید کنید…", "tc_sent": "تراکنش روی شبکه ارسال شد ✓",
             "tc_rejected": "تراکنش لغو شد", "tc_or_ext": "یا باز کردن در اپلیکیشن کیف پول",
             "non_custodial_note": "دارایی شما همیشه در کیف پول شخصی خودتان می‌ماند؛ تبدیل ارز مستقیم روی بلاکچین TON (قرارداد هوشمند STON.fi) انجام می‌شود.",
+            "avail_bal": "موجودی فعلی", "max_allowed": "حداکثر مجاز", "sending_net": "مبلغ خالص ارسالی",
+            "min_recv": "حداقل تضمین‌شده (۱٪ نوسان)", "pool_fee_lbl": "کارمزد استخر STON.fi",
+            "bot_fee_lbl": "کارمزد ربات", "gas_res_lbl": "رزرو گس شبکه TON",
+            "gas_refund_hint": "بخش اضافهٔ گس پس از اجرا خودکار به کیف پول شما برمی‌گردد.",
+            "err_over_max": "مبلغ واردشده از سقف مجاز موجودی شما بیشتر است",
+            "err_low_gas": "موجودی TON آزاد شما برای گس شبکه کافی نیست",
+            "loading_bal": "در حال دریافت موجودی دقیق…", "conn_for_bal": "برای دیدن موجودی دقیق و MAX کیف پول را متصل کنید",
+            "view_tonviewer": "مشاهده در Tonviewer",
+            "info_wallet_t": "دارایی من دقیقاً کجا نگهداری می‌شود؟",
+            "info_wallet_b": [
+                "۱۰۰٪ دارایی TON و USDT شما همیشه روی بلاکچین TON و داخل کیف پول شخصی خودتان (Telegram Wallet، Tonkeeper یا MyTonWallet) قرار دارد — نه در ربات یا سرور ما.",
+                "در هر زمان و کاملاً مستقل از ربات، با باز کردن اپلیکیشن کیف پول خودتان (یا بازیابی با ۲۴ کلمهٔ بازیابی) دسترسی کامل به تمام TON و USDT خود دارید.",
+                "با وارد کردن آدرس کیف پولتان در سایت tonviewer.com همیشه می‌توانید موجودی و تراکنش‌ها را مستقیم روی بلاکچین ببینید."
+            ],
+            "info_send_t": "راهنمای ارسال مستقیم",
+            "info_send_b": [
+                "ارسال ارز از طریق TON Connect 2.0 و فقط با امضای خود شما در کیف پول شخصی انجام می‌شود.",
+                "برای ارسال TON حدود 0.015 TON و برای ارسال USDT مبلغ 0.05 TON به‌عنوان رزرو گس لازم است؛ بخش اضافی گس خودکار برمی‌گردد.",
+                "کارمزد ربات ۰٪ است و کلید خصوصی شما هرگز از کیف پولتان خارج نمی‌شود."
+            ],
+            "info_swap_t": "راهنمای تبدیل ارز (STON.fi)",
+            "info_swap_b": [
+                "ارز تبدیل‌شده (USDT یا TON) مستقیماً به همان کیف پول شخصی متصل‌شدهٔ خودتان روی بلاکچین TON واریز می‌شود.",
+                "API صرافی STON.fi فقط نرخ لحظه‌ای را محاسبه و پیام قرارداد هوشمند را آماده می‌کند؛ تبدیل واقعی ۱۰۰٪ مستقیم روی بلاکچین انجام می‌شود.",
+                "رزرو گس شبکه: حدود 0.185 TON (تبدیل TON به USDT) یا 0.20 TON (تبدیل USDT به TON) که بخش اضافی آن خودکار به کیف پولتان برمی‌گردد. کارمزد ربات: ۰٪."
+            ],
         },
     }
 
@@ -879,6 +987,39 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 }}
 .swap-box b{{font-size:1.15rem;color:var(--ac);direction:ltr}}
 .rcpt-img{{width:100%;border-radius:18px;border:1px solid var(--glass-edge);box-shadow:var(--sh-sm);display:block;margin:10px 0 14px;background:#fff}}
+.modal-hd{{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}}
+.modal-hd h3{{margin:0}}
+.info-btn{{
+  display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;border-radius:999px;
+  border:1px solid var(--glass-edge);background:var(--glass-in);color:var(--ac);font-size:.78rem;
+  font-weight:900;font-family:ui-serif,Georgia,serif;cursor:pointer;flex-shrink:0;box-shadow:var(--sh-sm);
+  transition:transform .16s cubic-bezier(.34,1.56,.64,1);
+}}
+.info-btn:active{{transform:scale(.88)}}
+.bal-bar{{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.76rem;color:var(--mu);
+  padding:8px 11px;border-radius:13px;background:var(--glass-in);border:1px solid var(--glass-edge);margin-bottom:10px;
+}}
+.bal-bar b{{color:var(--tx);direction:ltr}}
+.pct-row{{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:7px}}
+.pct-btn{{
+  padding:6px 4px;border-radius:10px;border:1px solid var(--glass-edge);background:var(--glass-strong);
+  color:var(--ac);font-size:.73rem;font-weight:800;cursor:pointer;transition:transform .14s;
+}}
+.pct-btn:active{{transform:scale(.92)}}
+.bd-box{{
+  padding:11px 13px;border-radius:15px;background:var(--glass-in);border:1px solid var(--glass-edge);
+  margin:10px 0;display:flex;flex-direction:column;gap:6px;font-size:.77rem;
+}}
+.bd-row{{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--mu)}}
+.bd-row b{{color:var(--tx);direction:ltr;font-weight:800}}
+.bd-row.hi b{{color:var(--ac);font-size:.86rem}}
+.bd-row.ok b{{color:var(--ok)}}
+.warn-box{{
+  padding:9px 12px;border-radius:13px;background:rgba(225,29,72,.10);border:1px solid rgba(225,29,72,.30);
+  color:var(--er);font-size:.76rem;font-weight:700;line-height:1.5;margin:8px 0;display:none;
+}}
+.info-list{{margin:0 0 14px;padding-inline-start:18px;display:flex;flex-direction:column;gap:9px;font-size:.84rem;line-height:1.65;color:var(--tx)}}
 </style>
 </head>
 <body>
@@ -1230,6 +1371,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
   function buildBalanceCard(d){{
     var hasVer=d.wallets.some(function(w){{return w.status==="verified";}});
+    var infoBtn='<button type="button" class="info-btn" id="bal-info" aria-label="Info">i</button>';
     var tcBtn='<button type="button" class="chip '+(S.tcAddr?"ok":"pri")+'" id="btn-tc" style="font-size:.73rem;padding:5px 10px">'
       +(S.tcAddr?('🟢 '+esc(shortAddr(S.tcAddr))):('💎 '+esc(t("tc_connect"))))+'</button>';
     var actBtns='<div class="act-row" style="margin-top:12px;margin-bottom:0">'
@@ -1238,7 +1380,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'</div>'
       +'<div style="font-size:.71rem;color:var(--mu);line-height:1.5;margin-top:10px">'+esc(t("non_custodial_note"))+'</div>';
     if(!hasVer){{
-      return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small>'+tcBtn+'</div><div style="font-size:.82rem;color:var(--mu)">'+esc(t("bal_none"))+'</div>'+actBtns+'</div>';
+      return '<div class="card glass bal-card"><div class="bal-hd"><div style="display:flex;align-items:center;gap:6px"><small>'+esc(t("bal_total"))+'</small>'+infoBtn+'</div>'+tcBtn+'</div><div style="font-size:.82rem;color:var(--mu)">'+esc(t("bal_none"))+'</div>'+actBtns+'</div>';
     }}
     var b=S.balances;
     var totTxt=b?(b.total_usd!=null?fmtUsd(b.total_usd):"—"):(S.balLoading?t("bal_loading"):"—");
@@ -1246,7 +1388,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     if(b&&b.totals&&b.totals.length){{
       chips='<div class="bal-chips">'+b.totals.map(function(x){{return '<span class="bal-chip">'+esc(x.formatted)+(x.usd!=null?' · '+esc(fmtUsd(x.usd)):'')+'</span>';}}).join("")+'</div>';
     }}
-    return '<div class="card glass bal-card"><div class="bal-hd"><small>'+esc(t("bal_total"))+'</small><div style="display:flex;gap:6px;align-items:center">'+tcBtn+'<button type="button" class="icon-btn" id="bal-ref" style="padding:5px 8px" aria-label="Refresh">'+svgIcon("refresh")+'</button></div></div><div class="bal-total" id="bal-total-val">'+esc(totTxt)+'</div>'+chips+actBtns+'</div>';
+    return '<div class="card glass bal-card"><div class="bal-hd"><div style="display:flex;align-items:center;gap:6px"><small>'+esc(t("bal_total"))+'</small>'+infoBtn+'</div><div style="display:flex;gap:6px;align-items:center">'+tcBtn+'<button type="button" class="icon-btn" id="bal-ref" style="padding:5px 8px" aria-label="Refresh">'+svgIcon("refresh")+'</button></div></div><div class="bal-total" id="bal-total-val">'+esc(totTxt)+'</div>'+chips+actBtns+'</div>';
   }}
 
   function renderGuest(){{
@@ -1402,6 +1544,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     var bs=document.getElementById("btn-send"),bsw=document.getElementById("btn-swap"),bdon=document.getElementById("btn-donate");
     if(bs)bs.onclick=openSendModal;if(bsw)bsw.onclick=openSwapModal;if(bdon)bdon.onclick=openDonateModal;
     var btc=document.getElementById("btn-tc");if(btc)btc.onclick=toggleTonConnect;
+    var bi=document.getElementById("bal-info");if(bi)bi.onclick=function(){{haptic("tap");openInfoSheet("wallet");}};
     var bch=document.getElementById("btn-clear-hist");if(bch)bch.onclick=openClearHistoryModal;
     var ga=document.getElementById("go-all-ord");if(ga)ga.onclick=function(){{setTab(2);}};
     var gb=document.getElementById("go-bal");if(gb)gb.onclick=function(){{setTab(3);}};
@@ -1639,18 +1782,48 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }};
   }}
 
+  function activeTonAddr(){{
+    if(S.tcAddr)return S.tcAddr;
+    var ws=(S.data&&S.data.wallets)||[];
+    var defW=ws.find(function(w){{return w.chain==="ton"&&w.status==="verified"&&w.is_default;}})||ws.find(function(w){{return w.chain==="ton"&&w.status==="verified";}});
+    return defW?defW.address:null;
+  }}
+
+  function openInfoSheet(kind,onBack){{
+    var title=t("info_"+kind+"_t"),bullets=t("info_"+kind+"_b");
+    if(!Array.isArray(bullets))bullets=[String(bullets||"")];
+    var addr=activeTonAddr();
+    var tvBtn=addr?'<button class="btn-sec" id="inf-tv" type="button" style="margin-bottom:8px">'+svgIcon("ext")+'<span>'+esc(t("view_tonviewer"))+' ('+esc(shortAddr(addr))+')</span></button>':"";
+    openModal('<div class="modal-hd"><h3>'+esc(title)+'</h3></div>'
+      +'<ul class="info-list">'+bullets.map(function(b){{return '<li>'+esc(b)+'</li>';}}).join("")+'</ul>'
+      +tvBtn
+      +'<button class="btn-main" id="inf-ok" type="button">'+esc(onBack?t("back"):t("close"))+'</button>');
+    var tv=document.getElementById("inf-tv");
+    if(tv)tv.onclick=function(){{openExternal("https://tonviewer.com/"+encodeURIComponent(addr));}};
+    document.getElementById("inf-ok").onclick=function(){{if(onBack)onBack();else closeModal();}};
+  }}
+
+  function trimDec(n,places){{
+    if(!isFinite(n)||n<=0)return "0";
+    var f=Math.pow(10,places);
+    return (Math.floor(n*f)/f).toFixed(places).replace(/\\.?0+$/,"")||"0";
+  }}
+
   function openSendModal(){{
     initTonConnect();
-    var curA="TON";
+    var curA="TON",wb=null,addr=activeTonAddr();
     var primaryBtn=S.tcAddr
       ?'<button class="btn-main" id="sn-tc" type="button">'+svgIcon("send")+'<span>'+esc(t("tc_send_now"))+' ('+esc(shortAddr(S.tcAddr))+')</span></button>'
       :'<button class="btn-main" id="sn-conn" type="button">💎 '+esc(t("tc_connect"))+'</button>';
-    openModal('<h3>'+esc(t("send_title"))+'</h3>'
+    openModal('<div class="modal-hd"><h3>'+esc(t("send_title"))+'</h3><button type="button" class="info-btn" id="sn-info" aria-label="Info">i</button></div>'
       +'<div class="fld"><label>'+esc(t("asset"))+'</label><div class="seg" id="sn-as"><button type="button" data-a="TON" class="on">TON</button><button type="button" data-a="USDT_TON">USDT (TON)</button></div></div>'
+      +'<div class="bal-bar" id="sn-bal"><span>'+esc(addr?t("loading_bal"):t("conn_for_bal"))+'</span><b>—</b></div>'
       +'<div class="fld"><label>'+esc(t("to_addr"))+'</label><input id="sn-to" placeholder="UQ… / EQ…" style="direction:ltr"></div>'
-      +'<div class="fld"><label>'+esc(t("amount"))+'</label><input id="sn-amt" inputmode="decimal" placeholder="1.5" style="direction:ltr"></div>'
+      +'<div class="fld"><label>'+esc(t("amount"))+'</label><input id="sn-amt" inputmode="decimal" placeholder="0.00" style="direction:ltr">'
+      +'<div class="pct-row" id="sn-pct"><button type="button" class="pct-btn" data-pc="0.25">25%</button><button type="button" class="pct-btn" data-pc="0.5">50%</button><button type="button" class="pct-btn" data-pc="0.75">75%</button><button type="button" class="pct-btn" data-pc="1">MAX</button></div></div>'
       +'<div class="fld"><label>'+esc(t("comment_opt"))+'</label><input id="sn-cm" maxlength="100"></div>'
-      +'<div class="adv-note">'+esc(t("non_custodial_note"))+'</div>'
+      +'<div class="bd-box" id="sn-bd"></div>'
+      +'<div class="warn-box" id="sn-warn"></div>'
       +'<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">'
       +primaryBtn
       +'<div style="text-align:center;font-size:.7rem;color:var(--mu);margin:2px 0">'+esc(t("tc_or_ext"))+'</div>'
@@ -1660,9 +1833,56 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'</div>'
       +'<button class="btn-sec" id="sn-no" type="button">'+esc(t("cancel"))+'</button></div>');
     document.getElementById("sn-no").onclick=closeModal;
+    document.getElementById("sn-info").onclick=function(){{haptic("tap");openInfoSheet("send",openSendModal);}};
+
+    function curMax(){{
+      if(!wb||!wb.limits)return null;
+      return curA==="TON"?(wb.limits.send_ton_max_nano/1e9):(wb.limits.send_usdt_max_units/1e6);
+    }}
+    function updateSendUI(){{
+      var sym=curA==="TON"?"TON":"USDT";
+      var balEl=document.getElementById("sn-bal"),bdEl=document.getElementById("sn-bd"),wEl=document.getElementById("sn-warn"),btn=document.getElementById("sn-tc");
+      var amt=parseFloat((document.getElementById("sn-amt")||{{}}).value)||0;
+      var gasTon=curA==="TON"?0.015:0.06;
+      var maxV=curMax(),tonAvail=wb?(wb.ton_nano/1e9):null;
+      if(balEl){{
+        if(wb){{
+          var avStr=curA==="TON"?(wb.ton_formatted+" TON"):(wb.usdt_formatted+" USDT");
+          var mxStr=curA==="TON"?(wb.limits.send_ton_max+" TON"):(wb.limits.send_usdt_max+" USDT");
+          balEl.innerHTML='<span>'+esc(t("avail_bal"))+': <b>'+esc(avStr)+'</b></span><span>'+esc(t("max_allowed"))+': <b>'+esc(mxStr)+'</b></span>';
+        }}else{{
+          balEl.innerHTML='<span>'+esc(addr?t("loading_bal"):t("conn_for_bal"))+'</span><b>—</b>';
+        }}
+      }}
+      if(bdEl){{
+        bdEl.innerHTML='<div class="bd-row hi"><span>'+esc(t("sending_net"))+'</span><b>'+(amt>0?(trimDec(amt,curA==="TON"?4:2)+" "+sym):"—")+'</b></div>'
+          +'<div class="bd-row"><span>'+esc(t("gas_res_lbl"))+'</span><b>'+(curA==="TON"?"~0.015 TON":"0.05 TON")+'</b></div>'
+          +'<div class="bd-row ok"><span>'+esc(t("bot_fee_lbl"))+'</span><b>0%</b></div>'
+          +'<div style="font-size:.69rem;color:var(--mu);margin-top:2px">'+esc(t("gas_refund_hint"))+'</div>';
+      }}
+      var err="";
+      if(wb&&tonAvail!==null&&tonAvail<gasTon){{
+        err=t("err_low_gas")+" ("+gasTon+" TON · "+t("avail_bal")+": "+wb.ton_formatted+" TON)";
+      }}else if(wb&&maxV!==null&&amt>0&&amt>maxV+1e-9){{
+        err=t("err_over_max")+" ("+t("max_allowed")+": "+(curA==="TON"?wb.limits.send_ton_max:wb.limits.send_usdt_max)+" "+sym+")";
+      }}
+      if(wEl){{wEl.style.display=err?"block":"none";wEl.textContent=err;}}
+      if(btn){{btn.disabled=!!err;btn.style.opacity=err?".55":"1";}}
+    }}
     document.querySelectorAll("#sn-as button").forEach(function(b){{
-      b.onclick=function(){{curA=b.getAttribute("data-a");haptic("sel");document.querySelectorAll("#sn-as button").forEach(function(x){{x.classList.toggle("on",x===b);}});}};
+      b.onclick=function(){{curA=b.getAttribute("data-a");haptic("sel");document.querySelectorAll("#sn-as button").forEach(function(x){{x.classList.toggle("on",x===b);}});updateSendUI();}};
     }});
+    document.querySelectorAll("#sn-pct button").forEach(function(b){{
+      b.onclick=function(){{
+        var pc=parseFloat(b.getAttribute("data-pc"))||0,mx=curMax();
+        if(mx===null||mx<=0){{toast(wb?t("err_low_gas"):t("conn_for_bal"));return;}}
+        haptic("sel");
+        var v=pc>=1?(curA==="TON"?wb.limits.send_ton_max:wb.limits.send_usdt_max):trimDec(mx*pc,curA==="TON"?4:2);
+        document.getElementById("sn-amt").value=v;
+        updateSendUI();
+      }};
+    }});
+    document.getElementById("sn-amt").oninput=updateSendUI;
     var sc=document.getElementById("sn-conn");
     if(sc)sc.onclick=function(){{closeModal();toggleTonConnect();}};
     var st=document.getElementById("sn-tc");
@@ -1684,19 +1904,28 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }}
     document.getElementById("sn-tk").onclick=function(){{goSend("tonkeeper");}};
     document.getElementById("sn-mtw").onclick=function(){{goSend("mytonwallet");}};
+    updateSendUI();
+    if(addr){{
+      api("GET","/api/app/wallet-balance?address="+encodeURIComponent(addr)+"&force=1").then(function(res){{
+        wb=res;updateSendUI();
+      }}).catch(function(){{}});
+    }}
   }}
 
   function openSwapModal(){{
     initTonConnect();
-    var pair="TON_USDT",tm=null,lastLinks=null;
+    var pair="TON_USDT",tm=null,lastLinks=null,lastQ=null,wb=null,addr=activeTonAddr();
     var primaryBtn=S.tcAddr
       ?'<button class="btn-main" id="sw-tc" type="button">'+svgIcon("swap")+'<span>'+esc(t("tc_swap_now"))+' ('+esc(shortAddr(S.tcAddr))+')</span></button>'
       :'<button class="btn-main" id="sw-conn" type="button">💎 '+esc(t("tc_connect"))+'</button>';
-    openModal('<h3>'+esc(t("swap_title"))+'</h3>'
-      +'<div class="seg" id="sw-p" style="margin-bottom:12px"><button type="button" data-p="TON_USDT" class="on">TON → USDT</button><button type="button" data-p="USDT_TON">USDT → TON</button></div>'
-      +'<div class="fld"><label id="sw-lbl">'+esc(t("amount"))+' (TON)</label><input id="sw-amt" inputmode="decimal" value="10" style="direction:ltr"></div>'
-      +'<div class="swap-box"><div><small style="display:block;font-size:.73rem;color:var(--mu)">'+esc(t("swap_est"))+'</small><small id="sw-src" style="font-size:.68rem;color:var(--mu)"></small></div><b id="sw-out">…</b></div>'
-      +'<div class="adv-note">'+esc(t("non_custodial_note"))+'</div>'
+    openModal('<div class="modal-hd"><h3>'+esc(t("swap_title"))+'</h3><button type="button" class="info-btn" id="sw-info" aria-label="Info">i</button></div>'
+      +'<div class="seg" id="sw-p" style="margin-bottom:10px"><button type="button" data-p="TON_USDT" class="on">TON → USDT</button><button type="button" data-p="USDT_TON">USDT → TON</button></div>'
+      +'<div class="bal-bar" id="sw-bal"><span>'+esc(addr?t("loading_bal"):t("conn_for_bal"))+'</span><b>—</b></div>'
+      +'<div class="fld"><label id="sw-lbl">'+esc(t("amount"))+' (TON)</label><input id="sw-amt" inputmode="decimal" placeholder="0.00" style="direction:ltr">'
+      +'<div class="pct-row" id="sw-pct"><button type="button" class="pct-btn" data-pc="0.25">25%</button><button type="button" class="pct-btn" data-pc="0.5">50%</button><button type="button" class="pct-btn" data-pc="0.75">75%</button><button type="button" class="pct-btn" data-pc="1">MAX</button></div></div>'
+      +'<div class="swap-box"><div><small style="display:block;font-size:.73rem;color:var(--mu)">'+esc(t("swap_est"))+'</small><small id="sw-src" style="font-size:.68rem;color:var(--mu)"></small></div><b id="sw-out">—</b></div>'
+      +'<div class="bd-box" id="sw-bd"></div>'
+      +'<div class="warn-box" id="sw-warn"></div>'
       +'<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">'
       +primaryBtn
       +'<div style="text-align:center;font-size:.7rem;color:var(--mu);margin:2px 0">'+esc(t("tc_or_ext"))+'</div>'
@@ -1706,22 +1935,76 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'</div>'
       +'<button class="btn-sec" id="sw-no" type="button">'+esc(t("close"))+'</button></div>');
     document.getElementById("sw-no").onclick=closeModal;
+    document.getElementById("sw-info").onclick=function(){{haptic("tap");openInfoSheet("swap",openSwapModal);}};
+
+    function curMax(){{
+      if(!wb||!wb.limits)return null;
+      return pair==="TON_USDT"?(wb.limits.swap_ton_max_nano/1e9):(wb.limits.swap_usdt_max_units/1e6);
+    }}
+    function updateSwapUI(){{
+      var parts=pair.split("_"),f=parts[0],to=parts[1];
+      var amt=parseFloat((document.getElementById("sw-amt")||{{}}).value)||0;
+      var balEl=document.getElementById("sw-bal"),bdEl=document.getElementById("sw-bd"),wEl=document.getElementById("sw-warn"),btn=document.getElementById("sw-tc");
+      var reqGasTon=f==="TON"?0.205:0.22;
+      var gasLabel=f==="TON"?"0.185 TON":"0.20 TON";
+      var maxV=curMax(),tonAvail=wb?(wb.ton_nano/1e9):null;
+      if(balEl){{
+        if(wb){{
+          var avStr=f==="TON"?(wb.ton_formatted+" TON"):(wb.usdt_formatted+" USDT");
+          var mxStr=f==="TON"?(wb.limits.swap_ton_max+" TON"):(wb.limits.swap_usdt_max+" USDT");
+          balEl.innerHTML='<span>'+esc(t("avail_bal"))+': <b>'+esc(avStr)+'</b></span><span>'+esc(t("max_allowed"))+': <b>'+esc(mxStr)+'</b></span>';
+        }}else{{
+          balEl.innerHTML='<span>'+esc(addr?t("loading_bal"):t("conn_for_bal"))+'</span><b>—</b>';
+        }}
+      }}
+      if(bdEl){{
+        var minOut=(lastQ&&lastQ.min_amount_out)?(lastQ.min_amount_out+" "+to):"—";
+        var pFee=(lastQ&&lastQ.pool_fee)||"~0.3%";
+        bdEl.innerHTML='<div class="bd-row hi"><span>'+esc(t("min_recv"))+'</span><b>'+esc(minOut)+'</b></div>'
+          +'<div class="bd-row"><span>'+esc(t("pool_fee_lbl"))+'</span><b>'+esc(pFee)+'</b></div>'
+          +'<div class="bd-row"><span>'+esc(t("gas_res_lbl"))+'</span><b>'+esc(gasLabel)+'</b></div>'
+          +'<div class="bd-row ok"><span>'+esc(t("bot_fee_lbl"))+'</span><b>0%</b></div>'
+          +'<div style="font-size:.69rem;color:var(--mu);margin-top:2px">'+esc(t("gas_refund_hint"))+'</div>';
+      }}
+      var err="";
+      if(wb&&tonAvail!==null&&tonAvail<reqGasTon){{
+        err=t("err_low_gas")+" ("+reqGasTon+" TON · "+t("avail_bal")+": "+wb.ton_formatted+" TON)";
+      }}else if(wb&&maxV!==null&&amt>0&&amt>maxV+1e-9){{
+        err=t("err_over_max")+" ("+t("max_allowed")+": "+(f==="TON"?wb.limits.swap_ton_max:wb.limits.swap_usdt_max)+" "+f+")";
+      }}
+      if(wEl){{wEl.style.display=err?"block":"none";wEl.textContent=err;}}
+      if(btn){{btn.disabled=!!err;btn.style.opacity=err?".55":"1";}}
+    }}
+
     function fetchQuote(){{
       var parts=pair.split("_"),f=parts[0],to=parts[1],amt=(document.getElementById("sw-amt").value||"").trim();
       var outEl=document.getElementById("sw-out"),srcEl=document.getElementById("sw-src");
-      if(!amt||!(parseFloat(amt)>0)){{if(outEl)outEl.textContent="—";return;}}
+      updateSwapUI();
+      if(!amt||!(parseFloat(amt)>0)){{lastQ=null;if(outEl)outEl.textContent="—";if(srcEl)srcEl.textContent="";updateSwapUI();return;}}
       if(outEl)outEl.textContent="…";
       api("GET","/api/app/swap/quote?from="+f+"&to="+to+"&amount="+encodeURIComponent(amt)).then(function(q){{
-        lastLinks=q.links||null;
+        lastLinks=q.links||null;lastQ=q;
         if(outEl)outEl.textContent=q.amount_out?(q.amount_out+" "+to):"—";
         if(srcEl)srcEl.textContent=q.rate?("1 "+f+" ≈ "+q.rate+" "+to+" · "+(q.source||"")):"";
-      }}).catch(function(){{if(outEl)outEl.textContent="—";}});
+        updateSwapUI();
+      }}).catch(function(){{lastQ=null;if(outEl)outEl.textContent="—";updateSwapUI();}});
     }}
+    document.querySelectorAll("#sw-pct button").forEach(function(b){{
+      b.onclick=function(){{
+        var pc=parseFloat(b.getAttribute("data-pc"))||0,mx=curMax();
+        if(mx===null||mx<=0){{toast(wb?t("err_low_gas"):t("conn_for_bal"));return;}}
+        haptic("sel");
+        var v=pc>=1?(pair==="TON_USDT"?wb.limits.swap_ton_max:wb.limits.swap_usdt_max):trimDec(mx*pc,pair==="TON_USDT"?4:2);
+        document.getElementById("sw-amt").value=v;
+        fetchQuote();
+      }};
+    }});
     var sc=document.getElementById("sw-conn");
     if(sc)sc.onclick=function(){{closeModal();toggleTonConnect();}};
     var st=document.getElementById("sw-tc");
     if(st)st.onclick=function(){{
       var parts=pair.split("_"),f=parts[0],to=parts[1],amt=(document.getElementById("sw-amt").value||"").trim();
+      if(!amt||!(parseFloat(amt)>0)){{toast("Invalid amount");return;}}
       toast(t("tc_signing"));
       api("POST","/api/app/swap/tx",{{sender:S.tcAddr,from:f,to:to,amount:amt}}).then(function(res){{
         return tcUI.sendTransaction(res.tx);
@@ -1735,13 +2018,27 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
         pair=b.getAttribute("data-p");haptic("sel");
         document.querySelectorAll("#sw-p button").forEach(function(x){{x.classList.toggle("on",x===b);}});
         var lbl=document.getElementById("sw-lbl");if(lbl)lbl.textContent=t("amount")+" ("+pair.split("_")[0]+")";
+        lastQ=null;
+        var inp=document.getElementById("sw-amt");
+        if(inp&&wb){{
+          var mx=curMax();
+          inp.value=(mx&&mx>0)?trimDec(mx*0.5,pair==="TON_USDT"?4:2):"";
+        }}
         fetchQuote();
       }};
     }});
-    document.getElementById("sw-amt").oninput=function(){{clearTimeout(tm);tm=setTimeout(fetchQuote,350);}};
+    document.getElementById("sw-amt").oninput=function(){{updateSwapUI();clearTimeout(tm);tm=setTimeout(fetchQuote,350);}};
     document.getElementById("sw-sf").onclick=function(){{haptic("ok");if(lastLinks&&lastLinks.stonfi)openExternal(lastLinks.stonfi);}};
     document.getElementById("sw-dd").onclick=function(){{haptic("ok");if(lastLinks&&lastLinks.dedust)openExternal(lastLinks.dedust);}};
-    fetchQuote();
+    updateSwapUI();
+    if(addr){{
+      api("GET","/api/app/wallet-balance?address="+encodeURIComponent(addr)+"&force=1").then(function(res){{
+        wb=res;
+        var inp=document.getElementById("sw-amt"),mx=curMax();
+        if(inp&&!inp.value&&mx&&mx>0){{inp.value=trimDec(mx*0.5,pair==="TON_USDT"?4:2);}}
+        fetchQuote();
+      }}).catch(function(){{updateSwapUI();}});
+    }}
   }}
 
   function openDonateModal(){{
@@ -2169,6 +2466,81 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             "total_usd": round(float(total_usd), 2) if any_read else None,
             "totals": totals_out,
             "wallets": wallets_out,
+            "ts": int(time.time()),
+        }, headers={"Cache-Control": "no-store"})
+
+    async def api_wallet_balance(request: web.Request) -> web.Response:
+        """Live TON & USDT balance + exact gas-adjusted MAX limits for the active Send/Swap wallet."""
+        await _auth_webapp(request)
+        svc = _balance_svc()
+        if svc is None:
+            return web.json_response({"error": "balance_service_unavailable"}, status=503)
+        raw_addr = str(request.query.get("address") or "").strip()
+        try:
+            addr_obj, _ = parse_address(raw_addr)
+        except AddressError:
+            return web.json_response({"error": "invalid_address"}, status=400)
+        friendly = addr_obj.friendly(bounceable=False)
+        force = request.query.get("force") == "1"
+
+        async def _safe(coro: Any, fallback: Any) -> Any:
+            try:
+                return await asyncio.wait_for(coro, 4.0)
+            except Exception:  # noqa: BLE001
+                return fallback
+
+        bal_coro = svc.wallet("ton", friendly, force=True) if force else svc.wallet("ton", friendly)
+        rate_coro = (
+            (engine.prices.usd_rate("TON", force=True) if force else engine.prices.usd_rate("TON"))
+            if engine.prices is not None else None
+        )
+        if rate_coro is not None:
+            bal, ton_rate = await asyncio.gather(_safe(bal_coro, {"TON": None, "USDT_TON": None}), _safe(rate_coro, None))
+        else:
+            bal, ton_rate = await _safe(bal_coro, {"TON": None, "USDT_TON": None}), None
+
+        ton_nano = int(bal.get("TON") or 0) if isinstance(bal, dict) and bal.get("TON") is not None else 0
+        usdt_units = int(bal.get("USDT_TON") or 0) if isinstance(bal, dict) and bal.get("USDT_TON") is not None else 0
+
+        # Exact integer gas reserves (attached gas + ~0.02 TON wallet execution fee buffer)
+        send_ton_gas = TON_SEND_FEE_BUFFER_NANO                # 0.015 TON
+        send_usdt_gas = JETTON_SEND_TON_NANO + 10_000_000      # 0.06 TON
+        swap_ton_gas = STONFI_V1_TON_TO_JETTON_FWD + 20_000_000   # 0.205 TON
+        swap_usdt_gas = STONFI_V1_JETTON_TO_TON_GAS + 20_000_000  # 0.22 TON
+
+        send_ton_max = max(0, ton_nano - send_ton_gas)
+        swap_ton_max = max(0, ton_nano - swap_ton_gas)
+        send_usdt_max = usdt_units if ton_nano >= send_usdt_gas else 0
+        swap_usdt_max = usdt_units if ton_nano >= swap_usdt_gas else 0
+
+        ton_usd = usd_value(ton_nano, "TON", ton_rate) if ton_rate is not None else None
+        usdt_usd = usd_value(usdt_units, "USDT_TON", Decimal(1))
+        total_usd = (ton_usd or Decimal(0)) + (usdt_usd or Decimal(0))
+
+        return web.json_response({
+            "address": friendly,
+            "ton_nano": ton_nano,
+            "ton_formatted": format_amount(ton_nano, "TON", symbol=False),
+            "usdt_units": usdt_units,
+            "usdt_formatted": format_amount(usdt_units, "USDT_TON", symbol=False),
+            "ton_usd": round(float(ton_usd), 2) if ton_usd is not None else None,
+            "usdt_usd": round(float(usdt_usd), 2) if usdt_usd is not None else None,
+            "total_usd": round(float(total_usd), 2),
+            "ton_rate_usd": round(float(ton_rate), 4) if ton_rate is not None else None,
+            "limits": {
+                "send_ton_max_nano": send_ton_max,
+                "send_ton_max": format_amount(send_ton_max, "TON", symbol=False),
+                "send_ton_gas_nano": send_ton_gas,
+                "send_usdt_max_units": send_usdt_max,
+                "send_usdt_max": format_amount(send_usdt_max, "USDT_TON", symbol=False),
+                "send_usdt_gas_nano": send_usdt_gas,
+                "swap_ton_max_nano": swap_ton_max,
+                "swap_ton_max": format_amount(swap_ton_max, "TON", symbol=False),
+                "swap_ton_gas_nano": swap_ton_gas,
+                "swap_usdt_max_units": swap_usdt_max,
+                "swap_usdt_max": format_amount(swap_usdt_max, "USDT_TON", symbol=False),
+                "swap_usdt_gas_nano": swap_usdt_gas,
+            },
             "ts": int(time.time()),
         }, headers={"Cache-Control": "no-store"})
 
@@ -2712,6 +3084,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     app.router.add_get("/icon.svg", icon_svg)
     app.router.add_get("/api/app/bootstrap", api_bootstrap)
     app.router.add_get("/api/app/balances", api_balances)
+    app.router.add_get("/api/app/wallet-balance", api_wallet_balance)
     app.router.add_get("/api/app/markets", api_markets)
     app.router.add_post("/api/app/pos", api_pos_create)
     app.router.add_get("/api/app/swap/quote", api_swap_quote)
