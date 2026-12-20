@@ -270,16 +270,15 @@ class Phase2Tests(Base):
         self.assertNotIn("4002", first_url)
         self.assertNotIn("mina_hidden", first_msg)
         self.assertIn(f"start=qi_{w.id}_TON_10000000000", first_url)
-        # Unified branded card format + direct /q/{payload} checkout button on second row
+        # Unified branded card format with a single clean Telegram bot payment button
         self.assertIn("Ton Gram Payment", first_msg)
         self.assertIn("<blockquote>", first_msg)
         self.assertIn("Coffee", first_msg)
-        self.assertEqual(len(first_kb), 2)
-        self.assertEqual(first_kb[1][0]["url"], f"https://pay.example.com/q/qi_{w.id}_TON_10000000000")
-        # Donate card points directly to qdi_ payload & /q/qdi_ checkout page
+        self.assertEqual(len(first_kb), 1)
+        # Donate card points directly to qdi_ bot deep link
         don_kb = res2[1]["reply_markup"]["inline_keyboard"]
+        self.assertEqual(len(don_kb), 1)
         self.assertIn(f"start=qdi_{w.id}_TON_10000000000", don_kb[0][0]["url"])
-        self.assertEqual(don_kb[1][0]["url"], f"https://pay.example.com/q/qdi_{w.id}_TON_10000000000")
 
         # 2b. Persian digits ("۵ تون") work cleanly and hide old saved links
         await self.bot.handle_update(self.upd("inline_query", {
@@ -291,7 +290,7 @@ class Phase2Tests(Base):
         self.assertFalse(any(r["id"].startswith("lk_") for r in res2fa))
         self.assertTrue(any("5 TON" in r["title"] for r in res2fa))
 
-        # 2c. Empty query lists saved links in unified card format with direct /p/{code} button & thumbnail
+        # 2c. Empty query lists saved links in unified card format with single bot button & thumbnail
         await self.bot.handle_update(self.upd("inline_query", {
             "id": "iq_2c", "from": {"id": 4002, "first_name": "Mina"}, "query": "",
         }))
@@ -302,7 +301,8 @@ class Phase2Tests(Base):
             self.assertEqual(card["thumbnail_url"], "https://pay.example.com/inline-icon.png")
             self.assertIn("Ton Gram Payment", card["input_message_content"]["message_text"])
             self.assertIn("<blockquote>", card["input_message_content"]["message_text"])
-            self.assertIn("/p/PAYOLD99", card["reply_markup"]["inline_keyboard"][1][0]["url"])
+            self.assertEqual(len(card["reply_markup"]["inline_keyboard"]), 1)
+            self.assertIn("start=PAYOLD99", card["reply_markup"]["inline_keyboard"][0][0]["url"])
 
         # 3. Verified user typing "$25" gets USD TON, USDT_TON & exact-amount USD Donate (no saved links)
         await self.bot.handle_update(self.upd("inline_query", {
