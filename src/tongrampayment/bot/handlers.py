@@ -52,10 +52,10 @@ MIN_USD_CENTS, MAX_USD_CENTS = 100, 100_000_000
 _USD_RE = re.compile(r"^\s*(?:\$\s*([0-9]{1,7}(?:[.][0-9]{1,2})?)|([0-9]{1,7}(?:[.][0-9]{1,2})?)\s*(?:\$|usd|USD|دلار))\s*$")
 DONATE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,31}$")
 _DONATE_START_RE = re.compile(r"^d_([a-z0-9][a-z0-9_-]{2,31})$", re.I)
-_QUICK_PAY_RE = re.compile(r"^(qi|qd)_(\d+)_(TON|USDT_TON|TRX)_(\d+)$")
+_QUICK_PAY_RE = re.compile(r"^(qi|qd|qdi|qdd)_(\d+)_(TON|USDT_TON|TRX)_(\d+)$")
 _INLINE_Q_RE = re.compile(
     r"^\s*(?:(?:\$\s*([0-9]{1,7}(?:\.[0-9]{1,2})?))|([0-9]{1,7}(?:\.[0-9]{1,6})?))"
-    r"\s*(TON|USDT|TRX|USD|\$)?(?:\s+(.{1,48}))?\s*$",
+    r"\s*(TON|USDT|TRX|USD|\$|تون|تتر|ترون|دلار)?(?:\s+(.{1,48}))?\s*$",
     re.I,
 )
 
@@ -2204,13 +2204,14 @@ class BotHandlers:
                                             {"wallet_id": int(parts[2]), "asset": parts[3]}, ttl=900)
             await self.show(cid, mid, T.ask_pay_amount(parts[3]), kb(back("m:home", tr("✖️ انصراف"))))
         elif parts[0] == "qpay" and len(parts) == 5:
-            # qpay:<qi|qd>:<wallet_id>:<asset>:<val>
+            # qpay:<qi|qd|qdi|qdd>:<wallet_id>:<asset>:<val>
             qkind, wid_s, qasset, qval = parts[1], parts[2], parts[3], int(parts[4])
-            if qkind == "qd":
+            actor = "donate" if qkind in ("qdi", "qdd") else "inline"
+            if qkind in ("qd", "qdd"):
                 await self.start_direct_payment(user, cid, int(wid_s), qasset, 0,
-                                                usd_price_cents=qval, actor="inline")
+                                                usd_price_cents=qval, actor=actor)
             else:
-                await self.start_direct_payment(user, cid, int(wid_s), qasset, qval, actor="inline")
+                await self.start_direct_payment(user, cid, int(wid_s), qasset, qval, actor=actor)
         elif parts[:2] == ["pm", "list"]:
             await self.payments(user, cid, mid, page)
         elif parts[0] == "hc" and len(parts) > 1:
@@ -2453,15 +2454,26 @@ class BotHandlers:
             await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
             return
         val = int(val_s)
-        amt_txt = f"${val / 100:.2f} ({asset_label(asset_code)})" if qkind == "qd" else format_amount(
+        is_usd = qkind in ("qd", "qdd")
+        is_donate = qkind in ("qdi", "qdd")
+        amt_txt = f"${val / 100:.2f} ({asset_label(asset_code)})" if is_usd else format_amount(
             val, asset_code, symbol=True)
-        card = tr("🧾 <b>درخواست پرداخت</b>\n\n<b>گیرنده:</b> {p0}\n<b>مبلغ:</b> <code>{p1}</code>",
-                  p0=T.e(owner.public_label), p1=T.e(amt_txt))
-        await self.send(
-            cid, card,
-            kb([btn(tr("💳 ادامهٔ پرداخت {p0}", p0=amt_txt), f"qpay:{qkind}:{w.id}:{asset_code}:{val}")],
-               [btn(tr("✖️ انصراف"), "m:home")]),
-        )
+        if is_donate:
+            card = tr("🎁 <b>حمایت از {p0}</b>\n\n<b>مبلغ:</b> <code>{p1}</code>",
+                      p0=T.e(owner.public_label), p1=T.e(amt_txt))
+            cta_txt = tr("🎁 ادامهٔ حمایت {p0}", p0=amt_txt)
+        else:
+            card = tr("🧾 <b>درخواست پرداخت</b>\n\n<b>گیرنده:</b> {p0}\n<b>مبلغ:</b> <code>{p1}</code>",
+                      p0=T.e(owner.public_label), p1=T.e(amt_txt))
+            cta_txt = tr("💳 ادامهٔ پرداخت {p0}", p0=amt_txt)
+        rows: list[list[dict[str, Any]]] = [
+            [btn(cta_txt, f"qpay:{qkind}:{w.id}:{asset_code}:{val}")],
+        ]
+        base = (self.s.webhook_public_url or "").strip().rstrip("/")
+        if base.startswith("https://"):
+            rows.append([btn(tr("💎 صفحهٔ پرداخت"), web_app=f"{base}/q/{payload}?from=app")])
+        rows.append([btn(tr("✖️ انصراف"), "m:home")])
+        await self.send(cid, card, kb(*rows))
 
     async def start_direct_payment(
         self,
@@ -2547,6 +2559,20 @@ class BotHandlers:
         except Exception:  # noqa: BLE001
             return None
 
+    def _public_base(self) -> str:
+        base = (self.s.webhook_public_url or "").strip().rstrip("/")
+        return base if base.startswith("https://") else ""
+
+    def _inline_thumb(self) -> dict[str, Any]:
+        base = self._public_base()
+        if not base:
+            return {}
+        return {
+            "thumbnail_url": f"{base}/inline-icon.png",
+            "thumbnail_width": 256,
+            "thumbnail_height": 256,
+        }
+
     def _inline_invoice_card(
         self,
         *,
@@ -2554,6 +2580,7 @@ class BotHandlers:
         recipient: str,
         asset_code: str,
         pay_url: str,
+        web_pay_url: str | None = None,
         title: str | None = None,
         usd_hint: str | None = None,
         btn_label: str | None = None,
@@ -2575,34 +2602,43 @@ class BotHandlers:
         )
         pay_txt = btn_label or tr("💳 پرداخت {p0}", p0=amt_label)
         kb_rows: list[list[dict[str, Any]]] = [[btn(pay_txt, url=pay_url)]]
-        if self.bot_username:
-            kb_rows.append([btn(tr("🚀 مینی‌اپ TonGram"), url=f"https://t.me/{self.bot_username}?start=app")])
+        if web_pay_url:
+            kb_rows.append([btn(tr("💎 صفحهٔ پرداخت مستقیم"), url=web_pay_url)])
         return msg_html, kb(*kb_rows)
 
     def _inline_donate_card(
         self,
         *,
         recipient: str,
-        bio: str | None,
         don_url: str,
+        bio: str | None = None,
+        amt_label: str | None = None,
+        asset_code: str | None = None,
+        usd_hint: str | None = None,
+        web_pay_url: str | None = None,
     ) -> tuple[str, dict[str, Any]]:
         quote_lines: list[str] = [tr("🎁 <b>حمایت از {p0}</b>", p0=T.e(recipient))]
+        if amt_label:
+            usd_part = f" <i>(≈ {T.e(usd_hint)})</i>" if usd_hint else ""
+            quote_lines.append(tr("💰 <b>مبلغ:</b> <code>{p0}</code>", p0=T.e(amt_label)) + usd_part)
         if bio and bio.strip():
             quote_lines.append(f"💬 <i>{T.e(bio.strip())}</i>")
-        quote_lines.append(tr("🌐 <b>شبکه:</b> {p0} · <b>کارمزد ربات:</b> ۰٪", p0="TON · USDT"))
+        net_txt = get_asset(asset_code).network.upper() if asset_code else "TON · USDT"
+        quote_lines.append(tr("🌐 <b>شبکه:</b> {p0} · <b>کارمزد ربات:</b> ۰٪", p0=net_txt))
         quote_body = "\n".join(quote_lines)
         msg_html = (
             "💎 <b>Ton Gram Payment</b>\n"
             f"<blockquote>{quote_body}</blockquote>\n"
             f"<i>{tr('🔒 پرداخت مستقیم و غیرحضانتی روی بلاکچین')}</i>"
         )
-        kb_rows: list[list[dict[str, Any]]] = [[btn(tr("🎁 حمایت / دونیت"), url=don_url)]]
-        if self.bot_username:
-            kb_rows.append([btn(tr("🚀 مینی‌اپ TonGram"), url=f"https://t.me/{self.bot_username}?start=app")])
+        btn_txt = tr("🎁 حمایت {p0}", p0=amt_label) if amt_label else tr("🎁 حمایت / دونیت")
+        kb_rows: list[list[dict[str, Any]]] = [[btn(btn_txt, url=don_url)]]
+        if web_pay_url:
+            kb_rows.append([btn(tr("💎 صفحهٔ پرداخت مستقیم"), url=web_pay_url)])
         return msg_html, kb(*kb_rows)
 
     async def on_inline_query(self, q: dict[str, Any]) -> None:
-        """Telegram Inline Mode: @BotUsername 10 TON | $25 | 5 USDT | (empty = active links & donate)."""
+        """Telegram Inline Mode: @BotUsername 10 TON | $25 | 5 USDT | (empty = donate & active links)."""
         qid = str(q.get("id") or "")
         frm = q.get("from") or {}
         if not qid or not isinstance(frm.get("id"), int):
@@ -2618,15 +2654,21 @@ class BotHandlers:
                 button={"text": tr("💎 ابتدا کیف پول خود را در ربات ثبت کنید"), "start_parameter": "inline"},
             )
             return
-        query = (q.get("query") or "").strip()
+        raw_query = (q.get("query") or "").strip()
+        query = raw_query.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
         results: list[dict[str, Any]] = []
-        seen_instant: set[tuple[str, int | None, int | None]] = set()
+        thumb = self._inline_thumb()
+        base = self._public_base()
 
-        # 1. Quick invoice card parsed from "@bot 10 TON", "@bot $25", "@bot 5 USDT Coffee"
+        # 1. Amount query ("5", "5 TON", "$5", "5 USDT", "5 TON Coffee") -> ONLY instant invoice + exact-amount donate
         m = _INLINE_Q_RE.match(query)
         if m:
-            usd_part, num_part, sym_part, note_part = m.group(1), m.group(2), (m.group(3) or "").upper(), (m.group(4) or "").strip()
-            is_usd = bool(usd_part) or sym_part in ("USD", "$")
+            usd_part = m.group(1)
+            num_part = m.group(2)
+            sym_raw = (m.group(3) or "").strip()
+            sym_up = sym_raw.upper()
+            note_part = (m.group(4) or "").strip()
+            is_usd = bool(usd_part) or sym_up in ("USD", "$") or sym_raw == "دلار"
             raw_num = usd_part or num_part or ""
             ton_w = next((w for w in ws if w.chain == "ton" and w.is_default), None) or next(
                 (w for w in ws if w.chain == "ton"), None)
@@ -2642,14 +2684,15 @@ class BotHandlers:
                             amt_label = f"${cents / 100:.2f} ({asset_label(asset_code)})"
                             start_param = f"qd_{ton_w.id}_{asset_code}_{cents}"
                             pay_url = f"https://t.me/{self.bot_username}?start={start_param}"
+                            web_pay = f"{base}/q/{start_param}" if base else None
                             msg_html, markup = self._inline_invoice_card(
                                 amt_label=amt_label,
                                 recipient=user.public_label,
                                 asset_code=asset_code,
                                 pay_url=pay_url,
+                                web_pay_url=web_pay,
                                 title=note_part or None,
                             )
-                            seen_instant.add((asset_code, None, cents))
                             results.append({
                                 "type": "article",
                                 "id": f"in_usd_{asset_code}_{cents}",
@@ -2657,45 +2700,132 @@ class BotHandlers:
                                 "description": tr("ارسال فاکتور فوری برای {p0}", p0=user.public_label),
                                 "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
                                 "reply_markup": markup,
+                                **thumb,
                             })
-                else:
-                    target_asset = "TON"
-                    if sym_part == "USDT":
-                        target_asset = "USDT_TON"
-                    elif sym_part == "TRX":
-                        target_asset = "TRX"
-                    w = tron_w if target_asset == "TRX" else ton_w
-                    if w is not None and target_asset in self.s.enabled_assets:
-                        units = parse_amount(raw_num, get_asset(target_asset))
-                        lo, hi = self.engine.amount_limits(target_asset)
-                        if lo <= units <= hi:
-                            amt_label = format_amount(units, target_asset, symbol=True)
-                            start_param = f"qi_{w.id}_{target_asset}_{units}"
-                            pay_url = f"https://t.me/{self.bot_username}?start={start_param}"
-                            usd_hint = await self._safe_usd_hint(units, target_asset)
-                            msg_html, markup = self._inline_invoice_card(
-                                amt_label=amt_label,
+                        # Exact-amount Donate option in USD (TON)
+                        don_asset = "TON" if "TON" in self.s.enabled_assets else "USDT_TON"
+                        if don_asset in self.s.enabled_assets:
+                            don_amt = f"${cents / 100:.2f} ({asset_label(don_asset)})"
+                            don_param = f"qdd_{ton_w.id}_{don_asset}_{cents}"
+                            don_url = f"https://t.me/{self.bot_username}?start={don_param}"
+                            don_web = f"{base}/q/{don_param}" if base else None
+                            d_html, d_mk = self._inline_donate_card(
                                 recipient=user.public_label,
-                                asset_code=target_asset,
-                                pay_url=pay_url,
-                                title=note_part or None,
-                                usd_hint=usd_hint,
+                                bio=note_part or user.donate_bio,
+                                amt_label=don_amt,
+                                asset_code=don_asset,
+                                don_url=don_url,
+                                web_pay_url=don_web,
                             )
-                            seen_instant.add((target_asset, units, None))
                             results.append({
                                 "type": "article",
-                                "id": f"in_c_{target_asset}_{units}",
-                                "title": f"💳 {amt_label}" + (f" · {note_part}" if note_part else ""),
-                                "description": tr("ارسال فاکتور فوری برای {p0}", p0=user.public_label),
-                                "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
-                                "reply_markup": markup,
+                                "id": f"in_don_usd_{don_asset}_{cents}",
+                                "title": tr("🎁 دونیت {p0}", p0=don_amt),
+                                "description": tr("دریافت حمایت مستقیم برای {p0}", p0=user.public_label),
+                                "input_message_content": {"message_text": d_html, "parse_mode": "HTML"},
+                                "reply_markup": d_mk,
+                                **thumb,
                             })
+                else:
+                    # Explicit currency vs bare number (e.g. "5" -> offer enabled TON / USDT_TON / TRX)
+                    if sym_up == "USDT" or sym_raw == "تتر":
+                        candidates = [("USDT_TON", ton_w)]
+                    elif sym_up == "TRX" or sym_raw == "ترون":
+                        candidates = [("TRX", tron_w)]
+                    elif sym_up == "TON" or sym_raw == "تون":
+                        candidates = [("TON", ton_w)]
+                    else:
+                        candidates = [("TON", ton_w), ("USDT_TON", ton_w), ("TRX", tron_w)]
+
+                    first_don: tuple[str, Any, int, str, str | None] | None = None
+                    for target_asset, w in candidates:
+                        if w is None or target_asset not in self.s.enabled_assets:
+                            continue
+                        units = parse_amount(raw_num, get_asset(target_asset))
+                        lo, hi = self.engine.amount_limits(target_asset)
+                        if not lo <= units <= hi:
+                            continue
+                        amt_label = format_amount(units, target_asset, symbol=True)
+                        start_param = f"qi_{w.id}_{target_asset}_{units}"
+                        pay_url = f"https://t.me/{self.bot_username}?start={start_param}"
+                        web_pay = f"{base}/q/{start_param}" if base else None
+                        usd_hint = await self._safe_usd_hint(units, target_asset)
+                        msg_html, markup = self._inline_invoice_card(
+                            amt_label=amt_label,
+                            recipient=user.public_label,
+                            asset_code=target_asset,
+                            pay_url=pay_url,
+                            web_pay_url=web_pay,
+                            title=note_part or None,
+                            usd_hint=usd_hint,
+                        )
+                        results.append({
+                            "type": "article",
+                            "id": f"in_c_{target_asset}_{units}",
+                            "title": f"💳 {amt_label}" + (f" · {note_part}" if note_part else ""),
+                            "description": tr("ارسال فاکتور فوری برای {p0}", p0=user.public_label),
+                            "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
+                            "reply_markup": markup,
+                            **thumb,
+                        })
+                        if first_don is None:
+                            first_don = (target_asset, w, units, amt_label, usd_hint)
+
+                    # Exact-amount Donate option for the primary matched asset
+                    if first_don is not None:
+                        d_asset, d_w, d_units, d_amt_lbl, d_usd = first_don
+                        don_param = f"qdi_{d_w.id}_{d_asset}_{d_units}"
+                        don_url = f"https://t.me/{self.bot_username}?start={don_param}"
+                        don_web = f"{base}/q/{don_param}" if base else None
+                        d_html, d_mk = self._inline_donate_card(
+                            recipient=user.public_label,
+                            bio=note_part or user.donate_bio,
+                            amt_label=d_amt_lbl,
+                            asset_code=d_asset,
+                            usd_hint=d_usd,
+                            don_url=don_url,
+                            web_pay_url=don_web,
+                        )
+                        results.append({
+                            "type": "article",
+                            "id": f"in_don_c_{d_asset}_{d_units}",
+                            "title": tr("🎁 دونیت {p0}", p0=d_amt_lbl),
+                            "description": tr("دریافت حمایت مستقیم برای {p0}", p0=user.public_label),
+                            "input_message_content": {"message_text": d_html, "parse_mode": "HTML"},
+                            "reply_markup": d_mk,
+                            **thumb,
+                        })
             except Exception:  # noqa: BLE001
                 pass
+            await self.api.answer_inline_query(qid, results, cache_time=10, is_personal=True)
+            return
 
-        # 2. User's active payment links (filtered by query if non-empty, unified card format, deduplicated)
+        # 2. Empty or text search query -> Donate page (if configured) + matching active saved payment links
+        q_low = raw_query.lower()
+        if user.donate_slug and (
+            not q_low
+            or q_low in user.donate_slug.lower()
+            or q_low in ("donate", "دونیت", "حمایت")
+        ):
+            don_url = f"https://t.me/{self.bot_username}?start=d_{user.donate_slug}"
+            don_web = f"{base}/d/{user.donate_slug}" if base else None
+            msg_html, markup = self._inline_donate_card(
+                recipient=user.public_label,
+                bio=user.donate_bio,
+                don_url=don_url,
+                web_pay_url=don_web,
+            )
+            results.append({
+                "type": "article",
+                "id": f"don_{user.donate_slug}",
+                "title": tr("🎁 صفحهٔ دونیت من ({p0})", p0=user.donate_slug),
+                "description": user.donate_bio or tr("دریافت حمایت مستقیم با TON / USDT"),
+                "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
+                "reply_markup": markup,
+                **thumb,
+            })
+
         links = [x for x in await self.store.list_links(user.telegram_id) if x.status == "active"]
-        q_low = query.lower()
         for lk in links:
             if len(results) >= 8:
                 break
@@ -2710,16 +2840,15 @@ class BotHandlers:
             display_title = title or amt_txt
             if q_low and q_low not in display_title.lower() and q_low not in lk.code.lower() and q_low not in lk.asset.lower():
                 continue
-            # Avoid showing an identical duplicate card when the user just typed the same amount inline
-            if (lk.asset, lk.fixed_amount_nano, lk.usd_price_cents) in seen_instant and (not title or title == amt_txt):
-                continue
             pay_url = f"https://t.me/{self.bot_username}?start={lk.code}"
+            web_pay = f"{base}/p/{lk.code}" if base else None
             usd_hint = await self._safe_usd_hint(lk.fixed_amount_nano, lk.asset) if lk.usd_price_cents is None else None
             msg_html, markup = self._inline_invoice_card(
                 amt_label=amt_txt,
                 recipient=user.public_label,
                 asset_code=lk.asset,
                 pay_url=pay_url,
+                web_pay_url=web_pay,
                 title=title or None,
                 usd_hint=usd_hint,
                 btn_label=tr("💳 پرداخت") if is_open_amt else None,
@@ -2731,23 +2860,7 @@ class BotHandlers:
                 "description": amt_txt,
                 "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
                 "reply_markup": markup,
-            })
-
-        # 3. User's Donate page card (if configured)
-        if user.donate_slug and len(results) < 10:
-            don_url = f"https://t.me/{self.bot_username}?start=d_{user.donate_slug}"
-            msg_html, markup = self._inline_donate_card(
-                recipient=user.public_label,
-                bio=user.donate_bio,
-                don_url=don_url,
-            )
-            results.append({
-                "type": "article",
-                "id": f"don_{user.donate_slug}",
-                "title": tr("🎁 صفحهٔ دونیت من ({p0})", p0=user.donate_slug),
-                "description": user.donate_bio or tr("دریافت حمایت مستقیم با TON / USDT"),
-                "input_message_content": {"message_text": msg_html, "parse_mode": "HTML"},
-                "reply_markup": markup,
+                **thumb,
             })
 
         await self.api.answer_inline_query(qid, results, cache_time=10, is_personal=True)

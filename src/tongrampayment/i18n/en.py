@@ -2005,4 +2005,16 @@ T: dict[str, str] = {
      "<blockquote>برای مدیریت کیف پول‌ها، ساخت لینک پرداخت، مشاهدهٔ آمار و تبدیل ارز وارد مینی‌اپ شوید.</blockquote>"):
         ("💎 <b>Ton Gram Payment</b>\n"
          "<blockquote>Open the Mini App to manage wallets, create payment links, view analytics, and swap assets.</blockquote>"),
+    "💎 صفحهٔ پرداخت مستقیم":
+        "💎 Direct Payment Page",
+    "🎁 حمایت {p0}":
+        "🎁 Donate {p0}",
+    "🎁 دونیت {p0}":
+        "🎁 Donate {p0}",
+    "دریافت حمایت مستقیم برای {p0}":
+        "Direct on-chain tip for {p0}",
+    "🎁 <b>حمایت از {p0}</b>\n\n<b>مبلغ:</b> <code>{p1}</code>":
+        "🎁 <b>Support {p0}</b>\n\n<b>Amount:</b> <code>{p1}</code>",
+    "🎁 ادامهٔ حمایت {p0}":
+        "🎁 Continue Donation {p0}",
 }

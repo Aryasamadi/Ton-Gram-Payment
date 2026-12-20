@@ -1030,8 +1030,112 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             await store.save_cursor(Cursor(w.address_raw, 0, None, min_utime=int(time.time()) - 60))
         raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}{q_extra}")
 
+    _quick_re = re.compile(r"^(qi|qd|qdi|qdd)_(\d+)_(TON|USDT_TON|TRX)_(\d+)$")
+
+    async def _resolve_quick_payload(payload: str) -> tuple[str, Any, Any, str, int] | None:
+        m = _quick_re.match(payload)
+        if not m:
+            return None
+        qkind, wid_s, asset_code, val_s = m.group(1), m.group(2), m.group(3), m.group(4)
+        if asset_code not in settings.enabled_assets:
+            return None
+        w = await store.get_wallet(int(wid_s))
+        if w is None or w.status != "verified" or asset_code not in NETWORK_ASSETS[w.chain]:
+            return None
+        owner = await store.get_user(w.user_id)
+        if owner is None or owner.status == "blocked":
+            return None
+        val = int(val_s)
+        if qkind in ("qd", "qdd"):
+            if not 50 <= val <= 100_000_000:
+                return None
+        else:
+            lo, hi = engine.amount_limits(asset_code)
+            if not lo <= val <= hi:
+                return None
+        return qkind, owner, w, asset_code, val
+
+    async def quick_pay_page(request: web.Request) -> web.Response:
+        payload = (request.match_info.get("payload", "") or "").strip()
+        lang = _pick_lang(request)
+        from_app = request.query.get("from") == "app"
+        resolved = await _resolve_quick_payload(payload)
+        if resolved is None:
+            not_found = html.escape(tr_in(lang, "این لینک پرداخت نامعتبر است یا دیگر وجود ندارد."))
+            nf = f'{_brand_header(f"/q/{html.escape(payload)}", lang, from_app=from_app)}<h1>{not_found}</h1>'
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
+        qkind, owner, _w, asset_code, val = resolved
+        lang = _pick_lang(request, fallback=(owner.language or "en"))
+        is_donate = qkind in ("qdi", "qdd")
+        name = html.escape(owner.public_label)
+        ver_lbl = html.escape(tr_in(lang, "✅ تأییدشده").lstrip("✅ "))
+        if qkind in ("qd", "qdd"):
+            usd_str = html.escape(fmt_usd(Decimal(val) / 100))
+            price_block = f'<div class="amt">{usd_str}</div><div class="usd">{html.escape(asset_label(asset_code))}</div>'
+        else:
+            price_block = f'<div class="amt">{html.escape(format_amount(val, asset_code, symbol=True))}</div>'
+        bio_html = f'<p class="sub">{html.escape(owner.donate_bio)}</p>' if (is_donate and owner.donate_bio) else ""
+        err_msg = html.escape(request.query.get("err", ""))
+        err_html = f'<div class="err">{err_msg}</div>' if err_msg else ""
+        payer_lbl = tr_in(lang, "نام یا پیام کوتاه شما (اختیاری)") if is_donate else tr_in(lang, "نام یا ایمیل شما (اختیاری)")
+        cta_lbl = tr_in(lang, "ادامه و حمایت مستقیم") if is_donate else tr_in(lang, "ادامه و دریافت آدرس پرداخت")
+        tg_btn = ""
+        if settings.bot_username:
+            tg_url = f"https://t.me/{settings.bot_username}?start={payload}"
+            tg_txt = tr_in(lang, "حمایت داخل تلگرام") if is_donate else tr_in(lang, "پرداخت داخل تلگرام")
+            tg_btn = f'<a class="btn sec" href="{html.escape(tg_url)}">{html.escape(tg_txt)}</a>'
+        q_extra = "&from=app" if from_app else ""
+        heading = f"🎁 {name}" if is_donate else name
+        body = (
+            f'{_brand_header(f"/q/{html.escape(payload)}", lang, from_app=from_app)}'
+            f'<h1>{heading}</h1>'
+            f'<div class="pills"><span class="badge ok">{_ICO_CHECK} {ver_lbl}</span></div>'
+            f'{bio_html}{price_block}{err_html}'
+            f'<form method="post" action="/q/{html.escape(payload)}/order?lang={lang}{q_extra}">'
+            f'<div class="row"><div class="lbl">{html.escape(payer_lbl)}</div>'
+            '<input name="payer" maxlength="64" placeholder="Alex"></div>'
+            f'<button class="btn" type="submit">{html.escape(cta_lbl)}</button>'
+            f'</form>{tg_btn}'
+        )
+        title_prefix = "Support" if is_donate else "Pay"
+        return _html(_page_shell(f"{title_prefix} {name}", body, lang, from_app=from_app))
+
+    async def create_quick_pay_order(request: web.Request) -> web.Response:
+        if not order_limiter.allow(_client_ip(request)):
+            return web.Response(status=429, text="Too many requests")
+        payload = (request.match_info.get("payload", "") or "").strip()
+        lang = _pick_lang(request)
+        q_extra = "&from=app" if request.query.get("from") == "app" else ""
+        resolved = await _resolve_quick_payload(payload)
+        if resolved is None:
+            return web.Response(status=404, text="Not found")
+        qkind, owner, w, asset_code, val = resolved
+        is_donate = qkind in ("qdi", "qdd")
+        form = await request.post()
+        payer_label = str(form.get("payer") or "").strip() or ("Supporter" if is_donate else "Web Payer")
+        try:
+            if qkind in ("qd", "qdd"):
+                it = await engine.create_direct_intent(
+                    owner, w, asset_code, 0,
+                    payer_label=payer_label, usd_price_cents=val,
+                    actor="donate" if is_donate else "inline",
+                )
+            else:
+                it = await engine.create_direct_intent(
+                    owner, w, asset_code, val,
+                    payer_label=payer_label,
+                    actor="donate" if is_donate else "inline",
+                )
+        except PaymentError as exc:
+            raise web.HTTPFound(f"/q/{payload}?lang={lang}{q_extra}&err={quote_plus(str(exc)[:120])}") from None
+        if await store.get_cursor(w.address_raw) is None:
+            await store.save_cursor(Cursor(w.address_raw, 0, None, min_utime=int(time.time()) - 60))
+        raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}{q_extra}")
+
     app.router.add_get("/p/{code}", link_page)
     app.router.add_post("/p/{code}/order", create_web_order)
+    app.router.add_get("/q/{payload}", quick_pay_page)
+    app.router.add_post("/q/{payload}/order", create_quick_pay_order)
     app.router.add_get("/o/{tracking}", order_page)
     app.router.add_get("/api/o/{tracking}/receipt.svg", order_receipt_svg)
     app.router.add_get("/d/{slug}", donate_page)

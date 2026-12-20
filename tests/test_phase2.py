@@ -235,9 +235,16 @@ class Phase2Tests(Base):
         self.assertEqual(ans1[0]["results"], [])
         self.assertIsNotNone(ans1[0]["button"])
 
-        # 2. Verified user typing "10 TON Coffee" gets instant invoice with zero DB link pollution
+        # 2. Verified user typing "10 TON Coffee" gets ONLY instant invoice + exact-amount donate (with thumbnail & direct /q/ link)
+        from dataclasses import replace as _dc_replace
+        self.bot.s = _dc_replace(self.bot.s, webhook_public_url="https://pay.example.com")
         w = await self._seed_merchant(4002, name="Mina Shop", username="mina_hidden")
         await self.store.set_donate_profile(4002, "mina_tips", "Coffee fund")
+        await self.store.create_link(PaymentLink(
+            id=0, code="PAYOLD99", owner_user_id=4002, wallet_id=w.id,
+            recipient_address_raw=w.address_raw, title="Old Saved Link",
+            fixed_amount_nano=10_000_000_000, asset="TON",
+        ))
         links_before = len(await self.store.list_links(4002))
         await self.bot.handle_update(self.upd("inline_query", {
             "id": "iq_2", "from": {"id": 4002, "first_name": "Mina"}, "query": "10 TON Coffee",
@@ -245,8 +252,16 @@ class Phase2Tests(Base):
         ans2 = [a for a in getattr(self.api, "inline_answers", []) if a["inline_query_id"] == "iq_2"]
         self.assertEqual(len(ans2), 1)
         res2 = ans2[0]["results"]
+        # Exactly 2 results: instant invoice + exact-amount donate — NO old saved links!
+        self.assertEqual(len(res2), 2)
+        self.assertFalse(any(r["id"].startswith("lk_") for r in res2))
         self.assertTrue(any("10 TON" in r["title"] for r in res2))
+        self.assertTrue(any(r["id"].startswith("in_don_c_") for r in res2))
         self.assertEqual(len(await self.store.list_links(4002)), links_before)
+        # Thumbnails present on every inline result
+        for r in res2:
+            self.assertEqual(r["thumbnail_url"], "https://pay.example.com/inline-icon.png")
+            self.assertEqual(r["thumbnail_width"], 256)
         # Ensure privacy: numeric telegram_id 4002 never appears in inline start parameter or message!
         first_msg = res2[0]["input_message_content"]["message_text"]
         first_kb = res2[0]["reply_markup"]["inline_keyboard"]
@@ -255,33 +270,28 @@ class Phase2Tests(Base):
         self.assertNotIn("4002", first_url)
         self.assertNotIn("mina_hidden", first_msg)
         self.assertIn(f"start=qi_{w.id}_TON_10000000000", first_url)
-        # Unified branded card format + Mini App CTA button on second row
+        # Unified branded card format + direct /q/{payload} checkout button on second row
         self.assertIn("Ton Gram Payment", first_msg)
         self.assertIn("<blockquote>", first_msg)
         self.assertIn("Coffee", first_msg)
         self.assertEqual(len(first_kb), 2)
-        self.assertTrue(first_kb[1][0]["url"].endswith("?start=app"))
+        self.assertEqual(first_kb[1][0]["url"], f"https://pay.example.com/q/qi_{w.id}_TON_10000000000")
+        # Donate card points directly to qdi_ payload & /q/qdi_ checkout page
+        don_kb = res2[1]["reply_markup"]["inline_keyboard"]
+        self.assertIn(f"start=qdi_{w.id}_TON_10000000000", don_kb[0][0]["url"])
+        self.assertEqual(don_kb[1][0]["url"], f"https://pay.example.com/q/qdi_{w.id}_TON_10000000000")
 
-        # 2b. Saved untitled link matching exact same amount is deduplicated; titled link uses identical card format
-        await self.store.create_link(PaymentLink(
-            id=0, code="PAYDUP10", owner_user_id=4002, wallet_id=w.id,
-            recipient_address_raw=w.address_raw, title=None,
-            fixed_amount_nano=10_000_000_000, asset="TON",
-        ))
-        await self.store.create_link(PaymentLink(
-            id=0, code="PAYVIP10", owner_user_id=4002, wallet_id=w.id,
-            recipient_address_raw=w.address_raw, title="VIP Pass",
-            fixed_amount_nano=10_000_000_000, asset="TON",
-        ))
+        # 2b. Persian digits ("۵ تون") work cleanly and hide old saved links
         await self.bot.handle_update(self.upd("inline_query", {
-            "id": "iq_2b", "from": {"id": 4002, "first_name": "Mina"}, "query": "10 TON",
+            "id": "iq_2fa", "from": {"id": 4002, "first_name": "Mina"}, "query": "۵ تون",
         }))
-        ans2b = [a for a in getattr(self.api, "inline_answers", []) if a["inline_query_id"] == "iq_2b"]
-        res2b = ans2b[0]["results"]
-        # Untitled duplicate link PAYDUP10 must not appear alongside instant 10 TON card
-        self.assertEqual(len([r for r in res2b if r["id"].startswith("in_c_")]), 1)
-        self.assertFalse(any("PAYDUP10" in str(r) for r in res2b))
-        # Empty query lists saved links in the exact same unified card format with Mini App button
+        ans2fa = [a for a in getattr(self.api, "inline_answers", []) if a["inline_query_id"] == "iq_2fa"]
+        res2fa = ans2fa[0]["results"]
+        self.assertEqual(len(res2fa), 2)
+        self.assertFalse(any(r["id"].startswith("lk_") for r in res2fa))
+        self.assertTrue(any("5 TON" in r["title"] for r in res2fa))
+
+        # 2c. Empty query lists saved links in unified card format with direct /p/{code} button & thumbnail
         await self.bot.handle_update(self.upd("inline_query", {
             "id": "iq_2c", "from": {"id": 4002, "first_name": "Mina"}, "query": "",
         }))
@@ -289,28 +299,62 @@ class Phase2Tests(Base):
         lk_cards = [r for r in ans2c[0]["results"] if r["id"].startswith("lk_")]
         self.assertGreaterEqual(len(lk_cards), 1)
         for card in lk_cards:
+            self.assertEqual(card["thumbnail_url"], "https://pay.example.com/inline-icon.png")
             self.assertIn("Ton Gram Payment", card["input_message_content"]["message_text"])
             self.assertIn("<blockquote>", card["input_message_content"]["message_text"])
-            self.assertTrue(card["reply_markup"]["inline_keyboard"][1][0]["url"].endswith("?start=app"))
+            self.assertIn("/p/PAYOLD99", card["reply_markup"]["inline_keyboard"][1][0]["url"])
 
-        # 3. Verified user typing "$25" gets USD TON & USDT_TON options
+        # 3. Verified user typing "$25" gets USD TON, USDT_TON & exact-amount USD Donate (no saved links)
         await self.bot.handle_update(self.upd("inline_query", {
             "id": "iq_3", "from": {"id": 4002, "first_name": "Mina"}, "query": "$25",
         }))
         ans3 = [a for a in getattr(self.api, "inline_answers", []) if a["inline_query_id"] == "iq_3"]
-        self.assertTrue(any("$25.00" in r["title"] for r in ans3[0]["results"]))
+        res3 = ans3[0]["results"]
+        self.assertTrue(any("$25.00" in r["title"] for r in res3))
+        self.assertTrue(any(r["id"].startswith("in_don_usd_") for r in res3))
+        self.assertFalse(any(r["id"].startswith("lk_") for r in res3))
 
-        # 4. Opening the inline quick-pay deep link /start qi_<wid>_TON_10000000000 works
+        # 4. Opening /start qi_... and /start qdi_... shows direct native web_app button to /q/{payload}
         await self.store.upsert_user(4003, "buyer", "Buy", None)
         await self.store.set_language(4003, "en")
         await self.store.accept_terms(4003, self.clock())
         await self.text(4003, f"/start qi_{w.id}_TON_10000000000")
-        sent_q = [txt for cid, txt, _ in self.api.sent if cid == 4003]
-        self.assertTrue(any("Mina Shop" in s and "10 TON" in s for s in sent_q))
+        cid_q, txt_q, mk_q = self.api.sent[-1]
+        self.assertEqual(cid_q, 4003)
+        self.assertIn("Mina Shop", txt_q)
+        self.assertIn("10 TON", txt_q)
+        self.assertEqual(
+            mk_q["inline_keyboard"][1][0]["web_app"]["url"],
+            f"https://pay.example.com/q/qi_{w.id}_TON_10000000000?from=app",
+        )
+        await self.text(4003, f"/start qdi_{w.id}_TON_10000000000")
+        cid_d, txt_d, mk_d = self.api.sent[-1]
+        self.assertEqual(cid_d, 4003)
+        self.assertIn("Mina Shop", txt_d)
+        self.assertEqual(
+            mk_d["inline_keyboard"][1][0]["web_app"]["url"],
+            f"https://pay.example.com/q/qdi_{w.id}_TON_10000000000?from=app",
+        )
 
-        # 5. Opening /start app shows native web_app Mini App launch button
-        from dataclasses import replace as _dc_replace
-        self.bot.s = _dc_replace(self.bot.s, webhook_public_url="https://pay.example.com")
+        # 5. Direct /q/{payload} checkout page creates the exact order and redirects to /o/{tracking}
+        app = self._make_app()
+        async with TestClient(TestServer(app)) as cli:
+            rq = await cli.get(f"/q/qi_{w.id}_TON_10000000000?lang=en")
+            self.assertEqual(rq.status, 200)
+            q_html = await rq.text()
+            self.assertIn("Mina Shop", q_html)
+            self.assertIn("10 TON", q_html)
+            ro = await cli.post(
+                f"/q/qi_{w.id}_TON_10000000000/order?lang=en&from=app",
+                data={"payer": "InlineBuyer"},
+                allow_redirects=False,
+            )
+            self.assertEqual(ro.status, 302)
+            loc = ro.headers.get("Location", "")
+            self.assertTrue(loc.startswith("/o/TP"))
+            self.assertIn("from=app", loc)
+
+        # 6. Opening /start app shows native web_app Mini App launch button
         await self.text(4003, "/start app")
         last_cid, last_txt, last_mk = self.api.sent[-1]
         self.assertEqual(last_cid, 4003)
@@ -490,9 +534,18 @@ class Phase2Tests(Base):
             self.assertEqual(ri.content_type, "image/svg+xml")
             self.assertIn("<svg", await ri.text())
 
+            rp = await cli.get("/inline-icon.png")
+            self.assertEqual(rp.status, 200)
+            self.assertEqual(rp.content_type, "image/png")
+            self.assertTrue((await rp.read()).startswith(b"\x89PNG"))
+
+            rroot = await cli.get("/", allow_redirects=False)
+            self.assertEqual(rroot.status, 302)
+            self.assertEqual(rroot.headers.get("Location"), "/app")
+
     def test_caddyfile_routes(self) -> None:
         caddy = Path("deploy/Caddyfile").read_text(encoding="utf-8")
-        for path_token in ("/d/*", "/api/o/*", "/tonconnect-manifest.json", "/icon.svg", "/app", "/api/app/*"):
+        for path_token in ("/d/*", "/q/*", "/api/o/*", "/tonconnect-manifest.json", "/icon.svg", "/inline-icon.png", "/app", "/api/app/*"):
             self.assertIn(path_token, caddy)
 
     # ------------------------------------------------------------ Bootstrap payload includes Phase 2

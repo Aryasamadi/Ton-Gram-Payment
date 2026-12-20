@@ -19,6 +19,7 @@ import logging
 import re
 import time
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl
 
@@ -3563,10 +3564,28 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         await store.audit(user.telegram_id, "miniapp.promo.delete", "promo", str(pid))
         return web.json_response({"deleted": True})
 
+    _inline_icon_path = Path(__file__).resolve().parent / "static" / "inline-icon.png"
+    _inline_icon_bytes = _inline_icon_path.read_bytes() if _inline_icon_path.is_file() else b""
+
+    async def root_redirect(request: web.Request) -> web.Response:
+        qs = f"?{request.query_string}" if request.query_string else ""
+        raise web.HTTPFound(f"/app{qs}")
+
+    async def inline_icon_png(_request: web.Request) -> web.Response:
+        if not _inline_icon_bytes:
+            return web.Response(status=404, text="Not found")
+        return web.Response(
+            body=_inline_icon_bytes,
+            content_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    app.router.add_get("/", root_redirect)
     app.router.add_get("/app", app_page)
     app.router.add_get("/app/", app_page)
     app.router.add_get("/tonconnect-manifest.json", tonconnect_manifest)
     app.router.add_get("/icon.svg", icon_svg)
+    app.router.add_get("/inline-icon.png", inline_icon_png)
     app.router.add_get("/api/app/bootstrap", api_bootstrap)
     app.router.add_get("/api/app/stats", api_stats)
     app.router.add_get("/api/app/balances", api_balances)
