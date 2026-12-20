@@ -190,7 +190,9 @@ async def run_bot(settings: Settings) -> None:
     if settings.mode == "webhook":
         app = make_webhook_app(handlers, settings.webhook_secret or "", settings.webhook_path)
         attach_web_gateway(app, store=store, engine=engine, settings=settings, box=box,
-                           balances=lambda: handlers.balances)
+                           balances=lambda: handlers.balances, api=api,
+                           micropay=lambda: handlers.micropay,
+                           on_settings_changed=admin.on_settings_changed)
         wr = web.AppRunner(app, access_log=None)
         await wr.setup()
         await web.TCPSite(wr, settings.listen_host, settings.listen_port).start()
@@ -203,7 +205,9 @@ async def run_bot(settings: Settings) -> None:
         if settings.webhook_public_url:
             web_app = web.Application(client_max_size=1 << 20, middlewares=[gzip_middleware])
             attach_web_gateway(web_app, store=store, engine=engine, settings=settings, box=box,
-                               balances=lambda: handlers.balances)
+                               balances=lambda: handlers.balances, api=api,
+                               micropay=lambda: handlers.micropay,
+                               on_settings_changed=admin.on_settings_changed)
             wr = web.AppRunner(web_app, access_log=None)
             await wr.setup()
             await web.TCPSite(wr, settings.listen_host, settings.listen_port).start()

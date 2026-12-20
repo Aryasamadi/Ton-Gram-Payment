@@ -46,6 +46,11 @@ from .services.swap import (
     build_ton_send_links,
     build_ton_transfer_tx,
 )
+from .miniapp_admin import attach_miniapp_admin
+from .miniapp_ui_ext import EXTRA_CSS, EXTRA_I18N, EXTRA_JS
+from .miniapp_wallets import attach_miniapp_wallets
+from .services.announcements import active_announcements
+from .services.stocks import STOCK_BY_SYM, VALID_RANGES, StockService
 from .services.webhooks import WebhookUrlError, validate_webhook_url
 from .store.base import DuplicateError, Store
 from .store.models import Cursor, PaymentLink, User
@@ -90,8 +95,12 @@ _SEC_HEADERS = {
     "Cache-Control": "no-store, no-cache, must-revalidate",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; "
+        "default-src 'none'; base-uri 'self'; object-src 'none'; "
+        "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me; "
+        "style-src 'unsafe-inline'; "
         "script-src 'unsafe-inline' https://telegram.org https://unpkg.com; "
         "img-src 'self' https: data: blob:; font-src 'self' https: data:; "
         "connect-src 'self' https:; form-action 'self'"
@@ -618,6 +627,9 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
             ],
         },
     }
+    for _lc, _extra in EXTRA_I18N.items():
+        if _lc in i18n_js:
+            i18n_js[_lc].update(_extra)
 
     return f'''<!DOCTYPE html>
 <html lang="{lang}" dir="{direction}">
@@ -1194,6 +1206,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   color:var(--er);font-size:.76rem;font-weight:700;line-height:1.5;margin:8px 0;display:none;
 }}
 .info-list{{margin:0 0 14px;padding-inline-start:18px;display:flex;flex-direction:column;gap:8px;font-size:.82rem;line-height:1.62;color:var(--tx)}}
+{EXTRA_CSS}
 </style>
 </head>
 <body>
@@ -1212,6 +1225,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       </div>
     </div>
     <div class="top-actions">
+      <button class="admin-pill-btn" id="admin-top-btn" type="button">👑 <span data-i="adm_btn"></span></button>
       <button class="icon-btn" id="theme-btn" type="button" aria-label="Theme"></button>
       <button class="lang-btn" id="lang-btn" type="button">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1278,6 +1292,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 <div class="bubble-bg" id="bubble-bg"><div class="bubble-box" id="bubble-box"></div></div>
 <div class="toast" id="toast"></div>
 
+<script>
+{EXTRA_JS}
+</script>
 <script>
 (function(){{
   var I18N={json.dumps(i18n_js, ensure_ascii=False)};
@@ -1566,6 +1583,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   }}
 
   function marketTileHtml(m){{
+    if(EXT)return EXT.marketTileHtml(m,0);
     var ch=Number(m.change_24h||0),cls=ch>0?"up":(ch<0?"dn":"fl"),sg=ch>0?"+":"";
     return '<div class="mkt-tile" data-coin-chart="'+esc(m.symbol)+'">'
       +'<div class="mkt-top"><span class="mkt-id">'+coinIcon(m.symbol,22)+'<span class="mkt-sym">'+esc(m.symbol)+'</span></span>'
@@ -1574,6 +1592,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   }}
 
   function buildMarketStrip(){{
+    if(EXT)return EXT.buildMarketStrip();
     var items=S.markets||[];
     var tiles=items.length?items.map(marketTileHtml).join(""):'<div style="font-size:.78rem;color:var(--mu);padding:8px 4px">'+esc(t("mkt_err"))+'</div>';
     return '<div class="sec-hd"><div style="display:flex;align-items:center;gap:6px"><h2>'+esc(t("mkt_title"))+'</h2><button type="button" class="info-btn" id="mkt-info" aria-label="Info">i</button></div><div style="display:flex;gap:6px"><button type="button" id="mkt-ref" aria-label="Refresh">'+svgIcon("refresh")+'</button><button type="button" id="mkt-all">'+esc(t("mkt_all"))+'</button></div></div>'
@@ -1581,6 +1600,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   }}
 
   function openCoinChart(symbol,onBack){{
+    if(EXT){{EXT.openAdvancedChart("crypto",symbol,onBack);return;}}
     var sym=String(symbol||"TON").toUpperCase();
     var item=(S.markets||[]).find(function(x){{return x.symbol===sym;}})||{{symbol:sym,name:sym,price:0,change_24h:0}};
     var curDays=1;
@@ -1732,8 +1752,12 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
   function renderGuest(){{
     document.getElementById("dock-wrap").style.display="none";
-    document.getElementById("app-root").innerHTML='<div class="card glass guest-card">{LOGO_SVG}<h1>Ton Gram Payment</h1><p>'+esc(t("need_tg"))+'</p><a class="btn-main" href="'+esc(BOT_URL)+'">'+esc(t("open_bot"))+'</a></div>'+buildMarketStrip();
+    var ab=document.getElementById("admin-top-btn");if(ab)ab.classList.remove("show");
+    var anns=EXT?EXT.buildAnnouncementsHtml():"";
+    var stks=EXT?EXT.buildStocksStrip():"";
+    document.getElementById("app-root").innerHTML=anns+'<div class="card glass guest-card">{LOGO_SVG}<h1>Ton Gram Payment</h1><p>'+esc(t("need_tg"))+'</p><a class="btn-main" href="'+esc(BOT_URL)+'">'+esc(t("open_bot"))+'</a></div>'+buildMarketStrip()+stks;
     bindMarketActions();
+    if(EXT)EXT.bindAnnouncements();
     syncBackButton();
   }}
 
@@ -1741,6 +1765,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     if(!S.data){{renderGuest();return;}}
     document.getElementById("dock-wrap").style.display="block";
     var d=S.data;
+    var isAdm=!!(d.user&&d.user.is_admin);
+    var ab=document.getElementById("admin-top-btn");
+    if(ab){{ab.classList.toggle("show",isAdm);ab.onclick=function(){{haptic("tap");if(EXT)EXT.openAdminPanel("ov");}};}}
     var st=S.days===7?d.stats_7d:(S.days===30?d.stats_30d:(S.customStats||d.stats_30d));
     var pts=S.days===7?(d.chart_7d||[]):(S.days===30?(d.chart_30d||[]):(S.customChart||d.chart_30d||[]));
     var rngSub=S.days===7?t("rev_7"):(S.days===30?t("rev_30"):t("rev_n").replace("{{n}}",String(S.days)));
@@ -1754,6 +1781,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       :"";
 
     var v0='<section class="view '+(S.tab===0?"on":"")+'">'
+      +(EXT?EXT.buildAnnouncementsHtml():"")
       +'<div class="card hero"><div class="hero-top"><div><small style="opacity:.9">'+esc(t("welcome"))+', '+esc(d.user.display_name||"User")+'</small><div style="font-size:.82rem;font-weight:800;margin-top:2px">'+esc(rngSub)+'</div></div>'
       +'<button type="button" class="time-btn" id="btn-range" aria-label="Timeframe">'+svgIcon("clock")+'<span>'+esc(rngLbl)+'</span></button></div>'
       +balPill
@@ -1769,6 +1797,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'<button class="btn-sec" id="q-pos" type="button" style="padding:12px 10px;font-size:.86rem">'+svgIcon("pos")+'<span>'+esc(t("pos_btn"))+'</span></button>'
       +'</div>'
       +buildMarketStrip()
+      +(EXT?EXT.buildStocksStrip():"")
       +'<div class="sec-hd"><h2>'+esc(t("recent"))+'</h2><button type="button" id="go-all-ord">'+esc(t("view_all"))+'</button></div>'
       +recentHtml+'</section>';
 
@@ -1822,13 +1851,19 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     var wHtml=d.wallets.map(function(w){{
       var ver=w.status==="verified",wb=balMap[w.id];
       var wSub=(wb&&wb.total_usd!=null)?(' · '+fmtUsd(wb.total_usd)):'';
+      var wLbl=w.label?(' ('+w.label+')'):'';
       var wbChips=(wb&&wb.assets&&wb.assets.length)
         ?'<div class="bal-chips">'+wb.assets.map(function(a){{return '<span class="bal-chip">'+esc(a.formatted)+(a.usd!=null?' · '+esc(fmtUsd(a.usd)):'')+'</span>';}}).join("")+'</div>'
         :"";
-      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(ver?"ok":"wn")+'">'+svgIcon("wallet")+'</div><div class="meta"><b>'+esc(w.chain.toUpperCase())+(w.is_default?' · '+esc(t("default")):'')+esc(wSub)+'</b><small style="direction:ltr;text-align:left">'+esc(w.address.slice(0,10)+'…'+w.address.slice(-8))+'</small></div></div><span class="badge '+(ver?"ok":"wn")+'">'+esc(ver?t("verified"):t("unverified"))+'</span></div>'+wbChips+'<div class="acts"><button class="chip" data-copy="'+esc(w.address)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button></div></div>';
+      var wActs=EXT?EXT.walletActionsHtml(w):('<div class="acts"><button class="chip" data-copy="'+esc(w.address)+'" type="button">'+svgIcon("copy")+esc(t("copy"))+'</button></div>');
+      return '<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(ver?"ok":"wn")+'">'+svgIcon("wallet")+'</div><div class="meta"><b>'+esc(w.chain.toUpperCase()+wLbl)+(w.is_default?' · '+esc(t("default")):'')+esc(wSub)+'</b><small style="direction:ltr;text-align:left">'+esc(w.address.slice(0,10)+'…'+w.address.slice(-8))+'</small></div></div><span class="badge '+(ver?"ok":"wn")+'">'+esc(ver?t("verified"):t("unverified"))+'</span></div>'+wbChips+wActs+'</div>';
     }}).join("")||'<div class="card glass empty">'+esc(t("no_wallets"))+'</div>';
 
     var privCard='<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(d.user.show_username?"wn":"ok")+'">'+svgIcon("shield")+'</div><div class="meta"><div style="display:flex;align-items:center;gap:6px"><b>'+esc(t("priv_lbl"))+'</b><button type="button" class="info-btn" id="priv-info" aria-label="Info">i</button></div><small>'+esc(d.user.show_username?t("priv_user"):t("priv_alias"))+'</small></div></div><button class="chip" id="btn-priv" type="button">'+(d.user.show_username?"🔓":"🔒")+'</button></div></div>';
+
+    var admCard=isAdm
+      ?'<div class="item glass" style="border-color:rgba(245,158,11,.36)"><div class="item-top"><div class="item-l"><div class="av wn">👑</div><div class="meta"><b>'+esc(t("adm_title"))+'</b><small>'+esc(t("adm_ov"))+' · '+esc(t("adm_ann"))+' · '+esc(t("adm_usr"))+' · '+esc(t("adm_pay"))+'</small></div></div><button class="chip pri" id="btn-open-admin" type="button">'+esc(t("adm_btn"))+'</button></div></div>'
+      :"";
 
     var promosHtml=(d.promos||[]).map(function(p){{
       var cap=p.max_uses?(p.used_count+"/"+p.max_uses):(p.used_count+"/∞");
@@ -1848,8 +1883,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     var snippet='<script src="'+base+'/checkout.js" defer></'+'script>\\n<button data-tgp-link="'+firstCode+'">Pay with TON</button>';
 
     var v3='<section class="view '+(S.tab===3?"on":"")+'">'
+      +admCard
       +buildBalanceCard(d)
-      +'<div class="sec-hd"><h2>'+esc(t("wallets_sec"))+'</h2></div>'+wHtml
+      +'<div class="sec-hd"><h2>'+esc(t("wallets_sec"))+' ('+d.wallets.length+')</h2><button type="button" id="btn-add-wallet">+ '+esc(t("add_wallet"))+'</button></div>'+wHtml
       +privCard
       +'<button type="button" class="adv-toggle '+(S.advOpen?"open":"")+'" id="adv-toggle">'
       +'<div class="at-l"><div class="av">'+svgIcon("gear")+'</div><div><b>'+esc(t("adv_title"))+'</b><small>'+esc(t("adv_note"))+'</small></div></div>'
@@ -1861,15 +1897,15 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'</div>'
       +'</section>';
 
-    var _prevY=window.scrollY||0,_ms=document.getElementById("mkt-strip"),_prevMX=_ms?_ms.scrollLeft:0;
+    var _prevY=window.scrollY||0;
     document.getElementById("app-root").innerHTML=v0+v1+v2+v3;
-    var _ms2=document.getElementById("mkt-strip");if(_ms2&&_prevMX)_ms2.scrollLeft=_prevMX;
     bindActions(pts);
     syncBackButton();
     if(_prevY>0&&Math.abs((window.scrollY||0)-_prevY)>2)window.scrollTo(0,_prevY);
   }}
 
   function bindMarketActions(){{
+    if(EXT){{EXT.bindMarketAndStockStrips();return;}}
     var ma=document.getElementById("mkt-all"),mr=document.getElementById("mkt-ref"),mi=document.getElementById("mkt-info");
     if(ma)ma.onclick=function(){{haptic("tap");openMarketsSheet();}};
     if(mr)mr.onclick=function(){{haptic("tap");loadMarkets(true);}};
@@ -1881,6 +1917,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
   function bindActions(pts){{
     var r=document.getElementById("app-root");
+    if(EXT){{EXT.bindAnnouncements();EXT.bindWalletActions(r);}}
+    var boa=document.getElementById("btn-open-admin");if(boa)boa.onclick=function(){{haptic("tap");if(EXT)EXT.openAdminPanel("ov");}};
     var brng=document.getElementById("btn-range");if(brng)brng.onclick=function(){{haptic("tap");openRangeBubble();}};
     r.querySelectorAll("[data-go-orders]").forEach(function(b){{
       b.onclick=function(){{S.orderFilter=b.getAttribute("data-go-orders")||"all";setTab(2);render();}};
@@ -2507,13 +2545,28 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       .then(function(j){{
         if(j&&Array.isArray(j.items)){{
           S.markets=j.items;
+          if(EXT)EXT.checkPriceAlerts("crypto",S.markets);
           var strip=document.getElementById("mkt-strip");
-          if(strip){{
-            var _sx=strip.scrollLeft;
+          if(strip&&strip.firstElementChild&&EXT){{
+            strip.firstElementChild.innerHTML=S.markets.map(function(m){{return EXT.marketTileHtml(m,0);}}).join("")
+              +S.markets.map(function(m){{return EXT.marketTileHtml(m,1);}}).join("");
+            bindMarketActions();
+          }}else if(strip){{
             strip.innerHTML=S.markets.map(marketTileHtml).join("");
-            if(_sx)strip.scrollLeft=_sx;
             bindMarketActions();
           }}
+        }}
+      }}).catch(function(){{}});
+  }}
+
+  function loadPublicAnnouncements(){{
+    fetch("/api/app/announcements?placement=app&lang="+encodeURIComponent(S.lang))
+      .then(function(r){{return r.ok?r.json():null;}})
+      .then(function(j){{
+        if(j&&Array.isArray(j.items)){{
+          S.announcements=j.items;
+          if(!S.data&&!S.modalOpen&&!S.bubbleOpen)renderGuest();
+          if(EXT)EXT.maybeShowPopupAnnouncement();
         }}
       }}).catch(function(){{}});
   }}
@@ -2529,18 +2582,29 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
   var _lastSync=0;
   function loadBootstrap(){{
-    if(!S.initData){{renderGuest();return;}}
+    if(!S.initData){{renderGuest();loadPublicAnnouncements();return;}}
     _lastSync=Date.now();
     api("GET","/api/app/bootstrap").then(function(d){{
       S.data=d;
+      if(Array.isArray(d.announcements))S.announcements=d.announcements;
       if(d.user&&d.user.language&&I18N[d.user.language]){{S.lang=d.user.language;syncLangUI();}}
       if(!S.modalOpen&&!S.bubbleOpen)render();
+      if(EXT)EXT.maybeShowPopupAnnouncement();
       if(!S.balances)loadBalances(false);
     }}).catch(function(e){{
       toast(e.message);
       renderGuest();
     }});
   }}
+
+  var EXT=window.__TGP_INIT_EXT?window.__TGP_INIT_EXT({{
+    S:S,t:t,esc:esc,fmtUsd:fmtUsd,api:api,haptic:haptic,toast:toast,copyText:copyText,
+    openModal:openModal,closeModal:closeModal,openBubbleModal:openBubbleModal,closeBubbleModal:closeBubbleModal,
+    openExternal:openExternal,svgIcon:svgIcon,coinIcon:coinIcon,
+    loadBootstrap:loadBootstrap,render:render,setTab:setTab,confirmSheet:confirmSheet,
+    openMarketsSheet:openMarketsSheet,openInfoSheet:openInfoSheet,loadMarkets:loadMarkets,
+    getTcUI:function(){{return tcUI;}}
+  }}):null;
 
   // Automatically re-sync when returning from Bot chat (debounced so brief focus changes never cause jumps).
   document.addEventListener("visibilitychange",function(){{
@@ -2551,7 +2615,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   initTonConnect();
   loadBootstrap();
   loadMarkets(false);
+  if(EXT)EXT.loadStocks(false);
   setInterval(function(){{if(!document.hidden)loadMarkets(false);}},30000);
+  setInterval(function(){{if(!document.hidden&&EXT)EXT.loadStocks(false);}},60000);
 }})();
 </script>
 </body>
@@ -2560,16 +2626,30 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
 def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine, settings: Settings,
                    generate_api_key_fn: Any, box: SecretBox | None = None,
-                   balances: Any = None, swap: SwapService | None = None) -> None:
+                   balances: Any = None, swap: SwapService | None = None,
+                   api: Any = None, micropay: Any = None,
+                   stocks: StockService | None = None,
+                   on_settings_changed: Any = None) -> None:
     """Register Mini App home (GET /app) and strictly initData-authenticated /api/app/* endpoints."""
-    ip_limiter = RateLimiter(capacity=40, refill_per_second=1.5)
+    ip_limiter = RateLimiter(capacity=60, refill_per_second=2.5)
+    auth_ip_limiter = RateLimiter(capacity=50, refill_per_second=2.0)
     user_limiter = RateLimiter(capacity=60, refill_per_second=2.0)
     swap_svc = swap if swap is not None else SwapService(prices=engine.prices)
+    stock_svc = stocks if stocks is not None else StockService()
+    if stocks is None:
+        async def _close_stocks(_app: web.Application) -> None:
+            await stock_svc.aclose()
+        app.on_cleanup.append(_close_stocks)
 
     def _balance_svc() -> Any:
         return balances() if callable(balances) else balances
 
     async def _auth_webapp(request: web.Request) -> tuple[User, dict[str, Any]]:
+        if not auth_ip_limiter.allow(_client_ip(request)):
+            raise web.HTTPTooManyRequests(
+                text=json.dumps({"error": "rate_limited"}),
+                content_type="application/json",
+            )
         raw = request.headers.get("X-Telegram-Init-Data", "")
         try:
             tg_user = verify_init_data(raw, settings.bot_token)
@@ -2721,12 +2801,14 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             })
 
         don_slug = user.donate_slug
+        anns = await active_announcements(store, placement="app", lang=user.language or lang)
         return web.json_response({
             "user": {
                 "telegram_id": user.telegram_id,
                 "display_name": user.display_name or user.tg_name,
                 "username": user.username,
                 "show_username": bool(user.show_username),
+                "is_admin": user.telegram_id in settings.admin_ids,
                 "language": user.language or lang,
                 "verified_wallets": sum(1 for w in ws if w.status == "verified"),
                 "donate_slug": don_slug,
@@ -2736,6 +2818,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 "donate_web_url": (f"{base}/d/{don_slug}" if don_slug and base
                                    else (f"/d/{don_slug}" if don_slug else None)),
             },
+            "announcements": anns,
             "stats_7d": _fmt_stats(st7),
             "stats_30d": _fmt_stats(st30),
             "chart_7d": chart_7d,
@@ -3235,12 +3318,39 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             days = int(request.query.get("days", "1"))
         except ValueError:
             days = 1
-        if days not in (1, 7, 30):
+        if days not in (0, 1, 7, 30, 90, 365):
             days = 1
         if engine.prices is None or not hasattr(engine.prices, "coin_chart"):
             return web.json_response({"error": "chart_unavailable"}, status=503)
         try:
             chart = await asyncio.wait_for(engine.prices.coin_chart(sym, days), 3.5)
+        except TimeoutError:
+            chart = None
+        if not chart:
+            return web.json_response({"error": "chart_unavailable"}, status=503)
+        return web.json_response(chart)
+
+    async def api_stocks(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.json_response({"error": "rate_limited"}, status=429)
+        force = request.query.get("force") == "1"
+        try:
+            items = await asyncio.wait_for(stock_svc.stock_snapshot(force=force), 4.0)
+        except TimeoutError:
+            items = []
+        return web.json_response({"items": items, "ts": int(time.time())})
+
+    async def api_stock_chart(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.json_response({"error": "rate_limited"}, status=429)
+        sym = str(request.match_info.get("symbol", "")).upper().strip()
+        if sym not in STOCK_BY_SYM:
+            return web.json_response({"error": "unknown_symbol"}, status=404)
+        rng = str(request.query.get("range", "1d")).strip().lower()
+        if rng not in VALID_RANGES:
+            rng = "1d"
+        try:
+            chart = await asyncio.wait_for(stock_svc.stock_chart(sym, rng), 4.5)
         except TimeoutError:
             chart = None
         if not chart:
@@ -3592,6 +3702,8 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     app.router.add_get("/api/app/wallet-balance", api_wallet_balance)
     app.router.add_get("/api/app/markets", api_markets)
     app.router.add_get("/api/app/markets/{symbol}/chart", api_market_chart)
+    app.router.add_get("/api/app/stocks", api_stocks)
+    app.router.add_get("/api/app/stocks/{symbol}/chart", api_stock_chart)
     app.router.add_post("/api/app/pos", api_pos_create)
     app.router.add_get("/api/app/swap/quote", api_swap_quote)
     app.router.add_post("/api/app/swap/tx", api_swap_tx)
@@ -3612,3 +3724,13 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     app.router.add_delete("/api/app/api-keys/{id}", api_revoke_key)
     app.router.add_post("/api/app/language", api_set_language)
     app.router.add_post("/api/app/privacy", api_set_privacy)
+
+    attach_miniapp_wallets(
+        app, store=store, engine=engine, settings=settings,
+        auth_webapp=_auth_webapp, micropay=micropay,
+    )
+    attach_miniapp_admin(
+        app, store=store, engine=engine, settings=settings,
+        auth_webapp=_auth_webapp, client_ip=_client_ip, ip_limiter=ip_limiter,
+        api=api, on_settings_changed=on_settings_changed,
+    )

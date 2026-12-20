@@ -14,7 +14,7 @@ import secrets
 import time
 from decimal import Decimal
 from typing import Any
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 
 from aiohttp import web
 
@@ -28,6 +28,7 @@ from .payments.engine import PaymentEngine, PaymentError
 from .payments.states import label as status_label
 from .security.crypto import SecretBox
 from .security.ratelimit import RateLimiter
+from .services.announcements import active_announcements, render_web_announcements_html
 from .services.prices import fmt_usd
 from .services.qr import qr_svg
 from .services.receipt_card import render_receipt_svg
@@ -43,10 +44,14 @@ _DONATE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,31}$")
 _SEC_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; "
+        "default-src 'none'; base-uri 'self'; object-src 'none'; "
+        "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me; "
+        "style-src 'unsafe-inline'; "
         "script-src 'unsafe-inline' https://telegram.org; "
-        "img-src 'self' data: blob:; connect-src 'self'; form-action 'self'"
+        "img-src 'self' https: data: blob:; connect-src 'self'; form-action 'self'"
     ),
 }
 
@@ -136,7 +141,8 @@ def _brand_header(path: str, current: str, *, from_app: bool = False) -> str:
     )
 
 
-def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> str:
+def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False,
+                announcements_html: str = "") -> str:
     direction = "rtl" if lang in RTL else "ltr"
     from_flag = "true" if from_app else "false"
     return (
@@ -269,10 +275,25 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         'select{width:100%;padding:12px 14px;border-radius:15px;border:1px solid var(--bdw);'
         'background:var(--card2);color:var(--tx);font-size:.94rem;margin-top:4px;outline:none}'
         '.ft{text-align:center;color:var(--mu);font-size:.74rem;font-weight:600;margin-top:14px}'
+        '.ann-stack{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}'
+        '.ann{position:relative;display:flex;align-items:flex-start;gap:10px;padding:11px 32px 11px 13px;'
+        'border-radius:18px;border:1px solid var(--bdw);background:var(--card2);box-shadow:var(--sh-sm)}'
+        'html[dir="rtl"] .ann{padding:11px 13px 11px 32px}'
+        '.ann-info{border-color:rgba(0,152,234,.32)}.ann-promo{border-color:rgba(124,58,237,.32)}'
+        '.ann-warn{border-color:rgba(217,119,6,.34)}.ann-success{border-color:rgba(5,150,105,.32)}'
+        '.ann-cnt{flex:1;min-width:0}.ann-cnt b{display:block;font-size:.86rem;font-weight:900}'
+        '.ann-cnt p{margin:3px 0 0;font-size:.78rem;color:var(--mu);line-height:1.5}'
+        '.ann-img{width:50px;height:50px;border-radius:12px;object-fit:cover;flex-shrink:0}'
+        '.ann-cta{display:inline-flex;margin-top:7px;padding:5px 11px;border-radius:10px;'
+        'background:linear-gradient(135deg,var(--ac2),var(--ac));color:#fff;font-size:.75rem;font-weight:800;text-decoration:none}'
+        '.ann-x{position:absolute;top:7px;inset-inline-end:8px;width:22px;height:22px;border-radius:999px;border:0;'
+        'background:rgba(100,116,139,.14);color:var(--mu);font-size:14px;cursor:pointer}'
+        '.ann-ticker{padding:8px 32px 8px 12px;align-items:center}'
+        '.ann-tick-in{display:flex;gap:8px;flex-wrap:wrap;font-size:.78rem;font-weight:800}'
         '</style></head><body>'
         '<div class="bg-scene" aria-hidden="true">'
         '<div class="aur a1"></div><div class="aur a2"></div><div class="aur a3"></div></div>'
-        f'<div class="wrap"><div class="card">{body}</div>'
+        f'<div class="wrap">{announcements_html}<div class="card">{body}</div>'
         '<div class="ft">Non-custodial on-chain verification · Ton Gram Payment</div></div>'
         '<div id="toast" class="toast"></div>'
         '<script>'
@@ -299,7 +320,12 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False) -> 
         'var bb=document.getElementById("back-btn");'
         'if(bb&&(FROM_APP||(tg&&tg.initData)||history.length>1))bb.classList.add("show");'
         'document.addEventListener("click",function(e){var pop=document.getElementById("lpop");'
-        'if(pop&&!e.target.closest(".lang-dd"))pop.classList.remove("open");});})();'
+        'if(pop&&!e.target.closest(".lang-dd"))pop.classList.remove("open");});'
+        'try{var dis=JSON.parse(localStorage.getItem("tgp_ann_dismissed_v1")||"{}");'
+        'document.querySelectorAll("[data-ann-id]").forEach(function(el){if(dis[el.getAttribute("data-ann-id")])el.remove();});'
+        'document.querySelectorAll("[data-ann-close]").forEach(function(b){b.onclick=function(){'
+        'var id=b.getAttribute("data-ann-close");dis[id]=1;localStorage.setItem("tgp_ann_dismissed_v1",JSON.stringify(dis));'
+        'var c=b.closest("[data-ann-id]");if(c)c.remove();};});}catch(e){}})();'
         'function toggleLang(e){e.stopPropagation();var p=document.getElementById("lpop");if(p)p.classList.toggle("open");}'
         'function haptic(k){var tg=window.Telegram&&window.Telegram.WebApp;if(!tg||!tg.HapticFeedback)return;'
         'if(k=="ok")tg.HapticFeedback.notificationOccurred("success");else tg.HapticFeedback.impactOccurred("light");}'
@@ -348,11 +374,48 @@ def _public_base(settings: Settings) -> str | None:
 
 
 def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEngine, settings: Settings,
-                       box: SecretBox, balances: Any = None, swap: Any = None) -> None:
-    """Register Web Checkout and Merchant REST API routes on ``app``."""
+                       box: SecretBox, balances: Any = None, swap: Any = None,
+                       api: Any = None, micropay: Any = None, stocks: Any = None,
+                       on_settings_changed: Any = None) -> None:
+    """Register Web Checkout, Mini App, and Merchant REST API routes on ``app`` with security hardening."""
     ip_limiter = RateLimiter(capacity=30, refill_per_second=1.0)
     order_limiter = RateLimiter(capacity=10, refill_per_second=0.2)
     api_limiter = RateLimiter(capacity=60, refill_per_second=2.0)
+
+    pub_host = urlparse(settings.webhook_public_url).netloc.lower() if settings.webhook_public_url else ""
+
+    @web.middleware
+    async def security_middleware(request: web.Request, handler: Any) -> web.StreamResponse:
+        # CSRF same-origin defense on browser checkout form POSTs when Origin is sent.
+        if request.method == "POST" and request.path.endswith("/order"):
+            origin = (request.headers.get("Origin") or "").strip()
+            if origin and origin != "null":
+                o_host = urlparse(origin).netloc.lower()
+                allowed = {request.host.lower()}
+                if pub_host:
+                    allowed.add(pub_host)
+                if o_host and o_host not in allowed:
+                    return web.Response(status=403, text="Cross-origin form submission blocked")
+        try:
+            resp = await handler(request)
+        except web.HTTPException as exc:
+            exc.headers.setdefault("X-Content-Type-Options", "nosniff")
+            exc.headers.setdefault("Referrer-Policy", "no-referrer")
+            raise
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        resp.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+        if request.scheme == "https" or request.headers.get("X-Forwarded-Proto", "").lower() == "https":
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return resp
+
+    if not any(getattr(m, "__name__", "") == "security_middleware" for m in app.middlewares):
+        app.middlewares.append(security_middleware)
+
+    async def _web_anns(lang: str) -> str:
+        items = await active_announcements(store, placement="web", lang=lang)
+        return render_web_announcements_html(items)
 
     def _html(content: str, status: int = 200) -> web.Response:
         return web.Response(text=content, status=status, content_type="text/html", charset="utf-8",
@@ -464,7 +527,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             f'<button class="btn" type="submit">{html.escape(tr_in(lang, "ادامه و دریافت آدرس پرداخت"))}</button>'
             f'</form>{tg_btn}'
         )
-        return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app))
+        return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app,
+                                 announcements_html=await _web_anns(lang)))
 
     async def create_web_order(request: web.Request) -> web.Response:
         if not order_limiter.allow(_client_ip(request)):
@@ -623,7 +687,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             'if(tr)tr.style.display="none";if(tb)tb.style.display="none";}'
             '</script>'
         )
-        return _html(_page_shell(f"Order {it.tracking_code}", body, lang, from_app=from_app))
+        return _html(_page_shell(f"Order {it.tracking_code}", body, lang, from_app=from_app,
+                                 announcements_html=await _web_anns(lang)))
 
     # ------------------------------------------------------------------ Embeddable 1-line Checkout Script
     async def checkout_js(request: web.Request) -> web.Response:
@@ -990,7 +1055,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             'document.querySelectorAll(".pset").forEach(function(x){x.classList.toggle("on",x===b)});'
             'haptic("tap");}</script>'
         )
-        return _html(_page_shell(f"Support {name}", body, lang, from_app=from_app))
+        return _html(_page_shell(f"Support {name}", body, lang, from_app=from_app,
+                                 announcements_html=await _web_anns(lang)))
 
     async def create_donate_order(request: web.Request) -> web.Response:
         if not order_limiter.allow(_client_ip(request)):
@@ -1098,7 +1164,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             f'</form>{tg_btn}'
         )
         title_prefix = "Support" if is_donate else "Pay"
-        return _html(_page_shell(f"{title_prefix} {name}", body, lang, from_app=from_app))
+        return _html(_page_shell(f"{title_prefix} {name}", body, lang, from_app=from_app,
+                                 announcements_html=await _web_anns(lang)))
 
     async def create_quick_pay_order(request: web.Request) -> web.Response:
         if not order_limiter.allow(_client_ip(request)):
@@ -1148,4 +1215,5 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
     app.router.add_post("/api/v1/orders", api_create_order)
     app.router.add_get("/api/v1/orders/{tracking}", api_get_order)
     attach_miniapp(app, store=store, engine=engine, settings=settings, generate_api_key_fn=generate_api_key,
-                   box=box, balances=balances, swap=swap)
+                   box=box, balances=balances, swap=swap, api=api, micropay=micropay, stocks=stocks,
+                   on_settings_changed=on_settings_changed)

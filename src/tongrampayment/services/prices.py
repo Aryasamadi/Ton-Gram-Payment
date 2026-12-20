@@ -7,6 +7,7 @@ A rate that cannot be read is None: the bot then shows no USD value instead of a
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from decimal import ROUND_HALF_UP, Decimal
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 CACHE_SECONDS = 60
 MARKET_CACHE_SECONDS = 30
 CHART_CACHE_SECONDS = 180
+SPARK_CACHE_SECONDS = 300
 # v2.0.0: after every source failed, do not ask again for this long. Without it each screen that shows a USD
 # value re-tried both sources in turn (8 s timeout each), so one rate-limited source delayed every reply.
 FAIL_BACKOFF_SECONDS = 30
@@ -67,6 +69,7 @@ class PriceService:
         self._market_failed_at: float = float("-inf")
         self._chart_cache: dict[tuple[str, int], tuple[float, dict[str, Any]]] = {}
         self._chart_failed_at: dict[tuple[str, int], float] = {}
+        self._spark_cache: dict[str, tuple[float, list[float]]] = {}
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -97,7 +100,7 @@ class PriceService:
         return stale
 
     async def market_snapshot(self, *, force: bool = False) -> list[dict[str, Any]]:
-        """Live USD prices + 24h change for gateway assets and major cryptos (cached 30s, zero API key)."""
+        """Live USD prices + 24h change + daily sparklines for gateway assets and major cryptos (cached 30s)."""
         now = self._clock()
         if not force and self._market_cache and now - self._market_cache[0] < MARKET_CACHE_SECONDS:
             return self._market_cache[1]
@@ -111,6 +114,7 @@ class PriceService:
                 ton_row = await self._tonapi_market_row()
                 if ton_row is not None:
                     items = [ton_row, *items]
+            await self._attach_sparklines(items, now)
             self._market_cache = (now, items)
             self._market_failed_at = float("-inf")
             for row in items:
@@ -122,13 +126,64 @@ class PriceService:
         self._market_failed_at = now
         return stale
 
+    async def _attach_sparklines(self, items: list[dict[str, Any]], now: float) -> None:
+        """Populate compact 24h price sparklines (cached 5m, with fast bounded fetch and graceful fallback)."""
+        missing: list[dict[str, Any]] = []
+        for row in items:
+            sym = str(row.get("symbol") or "")
+            if sym == "USDT":
+                row["sparkline"] = [1.0, 1.0, 1.0, 1.0, 1.0]
+                continue
+            hit = self._spark_cache.get(sym)
+            if hit and now - hit[0] < SPARK_CACHE_SECONDS:
+                row["sparkline"] = hit[1]
+                continue
+            ch_hit = self._chart_cache.get((sym, 1))
+            if ch_hit and now - ch_hit[0] < SPARK_CACHE_SECONDS:
+                pts = [float(p["price"]) for p in (ch_hit[1].get("points") or [])]
+                if len(pts) >= 2:
+                    self._spark_cache[sym] = (now, pts)
+                    row["sparkline"] = pts
+                    continue
+            missing.append(row)
+
+        if missing:
+            sem = asyncio.Semaphore(6)
+
+            async def _fetch_one(row: dict[str, Any]) -> None:
+                sym = str(row.get("symbol") or "")
+                meta = _MARKET_BY_SYM.get(sym)
+                if not meta:
+                    return
+                _, _, bsym, okx_id, _, _ = meta
+                async with sem:
+                    pts = (await self._chart_binance(bsym, 1) if bsym else None) or (
+                        await self._chart_okx(okx_id, 1) if okx_id else None
+                    )
+                if pts and len(pts) >= 2:
+                    vals = [round(float(p["price"]), 6) for p in pts]
+                    self._spark_cache[sym] = (now, vals)
+                    row["sparkline"] = vals
+
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*(_fetch_one(r) for r in missing), return_exceptions=True),
+                    timeout=1.4,
+                )
+            except TimeoutError:
+                pass
+
+        for row in items:
+            if not row.get("sparkline"):
+                row["sparkline"] = _fallback_sparkline(row)
+
     async def coin_chart(self, symbol: str, days: int = 1) -> dict[str, Any] | None:
-        """Historical USD price points for ``symbol`` over 1, 7, or 30 days (cached 3m, zero API key)."""
+        """Historical USD price points for ``symbol`` over 1H(0), 1, 7, 30, 90, or 365 days (cached 3m)."""
         sym = symbol.upper().strip()
         meta = _MARKET_BY_SYM.get(sym)
         if meta is None:
             return None
-        d = days if days in (1, 7, 30) else 1
+        d = days if days in (0, 1, 7, 30, 90, 365) else 1
         key = (sym, d)
         now = self._clock()
         hit = self._chart_cache.get(key)
@@ -141,12 +196,14 @@ class PriceService:
         pts = (
             (await self._chart_binance(bsym, d) if bsym else None)
             or (await self._chart_okx(okx_id, d) if okx_id else None)
-            or await self._chart_coingecko(cid, d)
+            or await self._chart_coingecko(cid, d if d > 0 else 1)
         )
         if not pts and sym == "USDT":
             # Stablecoin fallback: clean $1.00 reference curve when CoinGecko is rate-limited.
-            step_s = 3600 if d == 1 else (14400 if d == 7 else 86400)
-            count = 24 if d == 1 else (42 if d == 7 else 30)
+            step_map = {0: 300, 1: 3600, 7: 14400, 30: 86400, 90: 86400 * 3, 365: 86400 * 7}
+            cnt_map = {0: 12, 1: 24, 7: 42, 30: 30, 90: 30, 365: 52}
+            step_s = step_map.get(d, 3600)
+            count = cnt_map.get(d, 24)
             end_ts = int(now)
             pts = [
                 {"ts": end_ts - (count - 1 - i) * step_s,
@@ -156,19 +213,26 @@ class PriceService:
         if pts and len(pts) >= 2:
             prices = [p["price"] for p in pts]
             first, last = prices[0], prices[-1]
+            lo, hi = min(prices), max(prices)
             chg = round(((last - first) / first) * 100.0, 2) if first > 0 else 0.0
+            vol = round(((hi - lo) / first) * 100.0, 2) if first > 0 else 0.0
             res = {
                 "symbol": sym,
                 "name": name,
                 "days": d,
                 "points": pts,
                 "price": last,
-                "min": min(prices),
-                "max": max(prices),
+                "open": first,
+                "min": lo,
+                "max": hi,
+                "avg": round(sum(prices) / len(prices), 6),
                 "change_pct": chg,
+                "volatility_pct": vol,
             }
             self._chart_cache[key] = (now, res)
             self._chart_failed_at.pop(key, None)
+            if d == 1:
+                self._spark_cache[sym] = (now, [round(float(x), 6) for x in prices])
             return res
         self._chart_failed_at[key] = now
         return stale
@@ -299,7 +363,8 @@ class PriceService:
             }
 
     async def _chart_binance(self, bsym: str, days: int) -> list[dict[str, Any]] | None:
-        interval, limit = ("1h", 24) if days == 1 else (("4h", 42) if days == 7 else ("1d", 30))
+        cfg = {0: ("5m", 12), 1: ("1h", 24), 7: ("4h", 42), 30: ("1d", 30), 90: ("1d", 90), 365: ("1w", 52)}
+        interval, limit = cfg.get(days, ("1h", 24))
         data = await self._get(f"{_BINANCE_HOST}/api/v3/klines?symbol={bsym}&interval={interval}&limit={limit}")
         if not isinstance(data, list) or len(data) < 2:
             return None
@@ -325,7 +390,8 @@ class PriceService:
         return pts if len(pts) >= 2 else None
 
     async def _chart_okx(self, okx_id: str, days: int) -> list[dict[str, Any]] | None:
-        bar, limit = ("1H", 24) if days == 1 else (("4H", 42) if days == 7 else ("1D", 30))
+        cfg = {0: ("5m", 12), 1: ("1H", 24), 7: ("4H", 42), 30: ("1D", 30), 90: ("1D", 90), 365: ("1W", 52)}
+        bar, limit = cfg.get(days, ("1H", 24))
         data = await self._get(f"https://www.okx.com/api/v5/market/candles?instId={okx_id}&bar={bar}&limit={limit}")
         rows = data.get("data") if isinstance(data, dict) else None
         if not isinstance(rows, list) or len(rows) < 2:
@@ -439,11 +505,31 @@ def _is_live_binance_row(row: dict[str, Any], now_ms: float) -> bool:
 
 def _fmt_chart_ts(ts: int, days: int) -> str:
     g = time.gmtime(ts)
-    if days == 1:
+    if days in (0, 1):
         return f"{g.tm_hour:02d}:{g.tm_min:02d}"
     if days == 7:
         return f"{g.tm_mon:02d}-{g.tm_mday:02d} {g.tm_hour:02d}:00"
+    if days >= 365:
+        return f"{g.tm_year:04d}-{g.tm_mon:02d}"
     return f"{g.tm_mon:02d}-{g.tm_mday:02d}"
+
+
+def _fallback_sparkline(row: dict[str, Any]) -> list[float]:
+    """Build a compact smooth 24h fallback curve from price/change/high/low when klines are unavailable."""
+    px = float(row.get("price") or 0.0)
+    if px <= 0:
+        return []
+    chg = float(row.get("change_24h") or 0.0)
+    denom = 1.0 + chg / 100.0
+    op = px / denom if denom > 0.05 else px
+    hi = float(row.get("high_24h") or max(op, px))
+    lo = float(row.get("low_24h") or min(op, px))
+    mid = (op + px) / 2.0
+    if chg >= 0:
+        pts = [op, (op + lo) / 2.0, lo, mid, hi, px]
+    else:
+        pts = [op, hi, (op + hi) / 2.0, mid, lo, px]
+    return [round(v, 6) for v in pts]
 
 
 def _positive(v: Any) -> Decimal | None:
