@@ -51,7 +51,7 @@ VALID_RANGES: dict[str, tuple[str, str]] = {
 }
 
 _UA_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "User-Agent": "Mozilla/5.0",
     "Accept": "application/json,text/plain,*/*",
 }
 
@@ -107,10 +107,13 @@ class StockService:
         if not force and now - self._snap_failed_at < FAIL_BACKOFF_SECONDS:
             return stale
 
-        sem = asyncio.Semaphore(6)
+        batch = await self._yahoo_spark_batch()
+        sem = asyncio.Semaphore(3)
 
         async def _one(row: tuple[str, str, str, str]) -> dict[str, Any] | None:
             sym, name, stooq_sym, sector = row
+            if sym in batch:
+                return batch[sym]
             async with sem:
                 res = await self._yahoo_quote(sym, name, sector)
                 if res is None:
@@ -189,6 +192,42 @@ class StockService:
             except (httpx.HTTPError, ValueError, TypeError) as exc:
                 log.debug("yahoo fetch failed for %s via %s: %s", sym, host, exc)
         return None
+
+    async def _yahoo_spark_batch(self) -> dict[str, dict[str, Any]]:
+        """One request for all symbols: far less likely to be rate limited than 15 parallel calls."""
+        syms = ",".join(r[0] for r in TOP_STOCKS)
+        out: dict[str, dict[str, Any]] = {}
+        for host in ("query1", "query2"):
+            try:
+                r = await self._client.get(
+                    f"https://{host}.finance.yahoo.com/v8/finance/spark?symbols={syms}&range=1d&interval=15m")
+                if r.status_code != 200:
+                    continue
+                data = r.json()
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                log.debug("yahoo spark failed via %s: %s", host, exc)
+                continue
+            if not isinstance(data, dict):
+                continue
+            for sym, name, _st, sector in TOP_STOCKS:
+                d = data.get(sym)
+                if not isinstance(d, dict):
+                    continue
+                closes = [float(c) for c in (d.get("close") or []) if _pos_float(c) is not None]
+                if not closes:
+                    continue
+                px = closes[-1]
+                prev = _pos_float(d.get("chartPreviousClose")) or _pos_float(d.get("previousClose")) or closes[0]
+                out[sym] = {
+                    "symbol": sym, "name": name, "sector": sector, "price": round(px, 4),
+                    "change_24h": round(((px - prev) / prev) * 100.0, 2),
+                    "high_24h": round(max(closes), 4), "low_24h": round(min(closes), 4),
+                    "prev_close": round(prev, 4),
+                    "sparkline": _downsample(closes, 18) if len(closes) >= 2 else [round(prev, 4), round(px, 4)],
+                }
+            if out:
+                break
+        return out
 
     async def _yahoo_quote(self, sym: str, name: str, sector: str) -> dict[str, Any] | None:
         res = await self._yahoo_fetch(sym, "1d", "15m")
