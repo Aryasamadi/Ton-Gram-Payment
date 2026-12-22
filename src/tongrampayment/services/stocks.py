@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 
 STOCK_CACHE_SECONDS = 60.0
 STOCK_CHART_CACHE_SECONDS = 300.0
-FAIL_BACKOFF_SECONDS = 45.0
+FAIL_BACKOFF_SECONDS = 20.0
 
 # (symbol, company_name, stooq_symbol, sector)
 TOP_STOCKS: tuple[tuple[str, str, str, str], ...] = (
@@ -85,7 +85,7 @@ def _pos_float(v: Any) -> float | None:
 class StockService:
     """Fetches and caches live Top-15 stock quotes, daily sparklines, and multi-range charts."""
 
-    def __init__(self, timeout: float = 4.0, clock: Callable[[], float] = time.time,
+    def __init__(self, timeout: float = 8.0, clock: Callable[[], float] = time.time,
                  client: httpx.AsyncClient | None = None) -> None:
         self._client = client or httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=_UA_HEADERS)
         self._owns_client = client is None
@@ -103,7 +103,7 @@ class StockService:
         now = self._clock()
         if not force and self._snap_cache and now - self._snap_cache[0] < STOCK_CACHE_SECONDS:
             return self._snap_cache[1]
-        stale = self._snap_cache[1] if self._snap_cache and now - self._snap_cache[0] < 1800 else []
+        stale = self._snap_cache[1] if self._snap_cache and now - self._snap_cache[0] < 86400 else []
         if not force and now - self._snap_failed_at < FAIL_BACKOFF_SECONDS:
             return stale
 
@@ -173,20 +173,22 @@ class StockService:
         return stale
 
     async def _yahoo_fetch(self, sym: str, y_range: str, y_int: str) -> dict[str, Any] | None:
-        url = (
-            f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
-            f"?range={y_range}&interval={y_int}&includePrePost=false"
-        )
-        try:
-            r = await self._client.get(url)
-            if r.status_code != 200:
-                return None
-            data = r.json()
-            result = ((data or {}).get("chart") or {}).get("result")
-            return result[0] if isinstance(result, list) and result else None
-        except (httpx.HTTPError, ValueError, TypeError) as exc:
-            log.debug("yahoo fetch failed for %s: %s", sym, exc)
-            return None
+        for host in ("query1", "query2"):
+            url = (
+                f"https://{host}.finance.yahoo.com/v8/finance/chart/{sym}"
+                f"?range={y_range}&interval={y_int}&includePrePost=false"
+            )
+            try:
+                r = await self._client.get(url)
+                if r.status_code != 200:
+                    continue
+                data = r.json()
+                result = ((data or {}).get("chart") or {}).get("result")
+                if isinstance(result, list) and result:
+                    return result[0]
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                log.debug("yahoo fetch failed for %s via %s: %s", sym, host, exc)
+        return None
 
     async def _yahoo_quote(self, sym: str, name: str, sector: str) -> dict[str, Any] | None:
         res = await self._yahoo_fetch(sym, "1d", "15m")
@@ -247,33 +249,34 @@ class StockService:
         return pts if len(pts) >= 2 else None
 
     async def _stooq_quote(self, sym: str, name: str, stooq_sym: str, sector: str) -> dict[str, Any] | None:
-        url = f"https://stooq.com/q/l/?s={stooq_sym}&f=sd2t2ohlcv&h&e=csv"
+        """Fallback: daily history CSV gives last close, previous close and a real sparkline."""
+        url = f"https://stooq.com/q/d/l/?s={stooq_sym}&i=d"
         try:
             r = await self._client.get(url)
             if r.status_code != 200 or not r.text:
                 return None
             rows = list(csv.DictReader(io.StringIO(r.text)))
-            if not rows:
+            closes: list[float] = []
+            for row in rows[-20:]:
+                v = _pos_float(row.get("Close"))
+                if v is not None:
+                    closes.append(v)
+            if len(closes) < 2:
                 return None
-            row = rows[0]
-            px = _pos_float(row.get("Close"))
-            op = _pos_float(row.get("Open")) or px
-            hi = _pos_float(row.get("High")) or px
-            lo = _pos_float(row.get("Low")) or px
-            if px is None or op is None:
-                return None
-            chg = round(((px - op) / op) * 100.0, 2) if op > 0 else 0.0
-            mid = round((op + px) / 2.0, 4)
+            px, prev = closes[-1], closes[-2]
+            last = rows[-1]
+            hi = _pos_float(last.get("High")) or px
+            lo = _pos_float(last.get("Low")) or px
             return {
                 "symbol": sym,
                 "name": name,
                 "sector": sector,
                 "price": round(px, 4),
-                "change_24h": chg,
-                "high_24h": round(hi or px, 4),
-                "low_24h": round(lo or px, 4),
-                "prev_close": round(op, 4),
-                "sparkline": [round(op, 4), round(lo or op, 4), mid, round(hi or px, 4), round(px, 4)],
+                "change_24h": round(((px - prev) / prev) * 100.0, 2),
+                "high_24h": round(hi, 4),
+                "low_24h": round(lo, 4),
+                "prev_close": round(prev, 4),
+                "sparkline": _downsample(closes, 18),
             }
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             log.debug("stooq quote failed for %s: %s", sym, exc)

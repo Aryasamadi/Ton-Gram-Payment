@@ -260,12 +260,12 @@ html[dir="rtl"] .ann-ticker{padding:8px 12px 8px 32px}
 
 /* Admin Panel Button & Command Center */
 .admin-pill-btn{
-  display:none;align-items:center;gap:5px;padding:7px 10px;border-radius:12px;border:1px solid rgba(245,158,11,.42);
-  background:linear-gradient(135deg,rgba(245,158,11,.22),rgba(0,152,234,.18));color:var(--tx);
-  font-size:.75rem;font-weight:900;cursor:pointer;box-shadow:var(--sh-sm);
+  display:none;align-items:center;gap:5px;padding:6px 10px;border-radius:12px;border:1px solid var(--glass-bd);
+  background:var(--glass-in);color:var(--ac);font-size:.72rem;font-weight:800;cursor:pointer;
 }
+.admin-pill-btn svg{width:14px;height:14px}
 .admin-pill-btn.show{display:inline-flex}
-.admin-pill-btn:active{transform:scale(.92)}
+.admin-pill-btn:active{transform:scale(.94)}
 .adm-tabs{
   display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding:4px;border-radius:15px;
   background:var(--glass-in);border:1px solid var(--glass-bd);margin-bottom:12px;
@@ -291,6 +291,60 @@ html[dir="rtl"] .ann-ticker{padding:8px 12px 8px 32px}
 .adm-row{display:flex;gap:6px;margin-bottom:8px;align-items:center}
 .adm-row input,.adm-row select{flex:1;min-width:0}
 .adm-log-row{font-size:.73rem;padding:7px 9px;border-radius:11px;background:var(--glass-strong);border:1px solid var(--glass-bd);margin-bottom:5px;line-height:1.45;word-break:break-word}
+/* ===== Admin Command Center (scoped, theme-colored) ===== */
+.adm-sheet .modal-hd{margin-bottom:10px}
+.adm-hero{
+  display:flex;align-items:center;gap:11px;padding:12px 13px;border-radius:18px;margin-bottom:11px;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,rgba(0,152,234,.20),rgba(56,189,248,.07) 60%,rgba(255,255,255,.04));
+  border:1px solid var(--glass-bd);
+}
+.adm-hero::after{content:"";position:absolute;inset:auto -30px -40px auto;width:120px;height:120px;border-radius:50%;
+  background:radial-gradient(circle,rgba(0,152,234,.22),transparent 70%);pointer-events:none}
+.adm-hero .hi{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex-shrink:0;color:#fff;
+  background:linear-gradient(135deg,var(--ac2),var(--ac));box-shadow:0 6px 16px rgba(0,136,232,.32)}
+.adm-hero .hi svg{width:21px;height:21px}
+.adm-hero b{display:block;font-size:.98rem;font-weight:900}
+.adm-hero small{display:flex;align-items:center;gap:5px;font-size:.7rem;color:var(--mu);font-weight:700}
+.adm-hero small i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(34,197,94,.2)}
+.adm-hero .icon-btn{margin-inline-start:auto;position:relative;z-index:1}
+.adm-sheet .adm-tabs{padding:4px;border-radius:16px;gap:3px;position:sticky;top:0;z-index:2}
+.adm-sheet .adm-tabs button{padding:8px 12px;border-radius:12px;transition:background .18s,color .18s}
+.adm-sheet .adm-kpi{position:relative;overflow:hidden;text-align:start;padding:10px 11px 10px 13px;border-radius:16px}
+.adm-sheet .adm-kpi::before{content:"";position:absolute;inset-block:9px;inset-inline-start:0;width:3px;border-radius:3px;background:var(--ac)}
+.adm-sheet .adm-kpi:nth-child(2)::before{background:var(--ok)}
+.adm-sheet .adm-kpi:nth-child(4)::before{background:var(--wn)}
+.adm-sheet .adm-kpi:nth-child(5)::before{background:#8b5cf6}
+.adm-sheet .adm-kpi b{font-size:1.18rem}
+.adm-sheet .adm-card{border-radius:18px;padding:13px;position:relative}
+.adm-sheet .adm-card>b{font-size:.88rem;display:block}
+.adm-sheet input:not([type=checkbox]),.adm-sheet select,.adm-sheet textarea{
+  width:100%;box-sizing:border-box;padding:11px 13px;border-radius:14px;font:inherit;font-size:.84rem;font-weight:600;color:var(--tx);
+  background:var(--glass-strong);border:1.5px solid var(--glass-bd);outline:none;
+  box-shadow:inset 0 1px 2px rgba(0,40,90,.07);transition:border-color .16s,box-shadow .16s,background .16s;
+  -webkit-appearance:none;appearance:none;
+}
+.adm-sheet textarea{min-height:84px;resize:vertical;line-height:1.55}
+.adm-sheet select{
+  padding-inline-end:34px;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%230098ea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center;
+}
+html[dir="rtl"] .adm-sheet select{background-position:left 12px center}
+.adm-sheet input::placeholder,.adm-sheet textarea::placeholder{color:var(--mu);opacity:.75;font-weight:600}
+.adm-sheet input:focus,.adm-sheet select:focus,.adm-sheet textarea:focus{
+  border-color:var(--ac);background:var(--glass-in);box-shadow:0 0 0 4px rgba(0,152,234,.16);
+}
+.adm-sheet input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac);flex-shrink:0}
+.adm-sheet input[type=color]{padding:3px;height:42px;width:56px;flex:0 0 56px;cursor:pointer}
+.adm-sheet input[type=datetime-local],.adm-sheet input[type=date]{min-height:42px}
+.adm-sheet label{font-size:.74rem;font-weight:800;color:var(--mu)}
+.adm-sheet .adm-row{gap:8px;margin-bottom:9px;flex-wrap:wrap}
+.adm-sheet .adm-row>*{flex:1 1 120px}
+.adm-sheet .adm-row>button,.adm-sheet .adm-row>.chip{flex:0 0 auto}
+.adm-sheet .adm-row>label{flex:0 0 auto}
+.adm-sheet .btn-main,.adm-sheet .btn-sec{border-radius:14px;padding:12px;font-weight:900}
+.adm-sheet .adm-log-row{border-radius:13px}
+.adm-sheet .chip{border-radius:11px;padding:7px 11px;font-weight:800}
 """
 
 EXTRA_JS = r"""
@@ -425,9 +479,26 @@ EXTRA_JS = r"""
       return x;
     }
 
+    var _mqTimer = null;
+    function _mqPaused(){
+      return document.hidden || S.modalOpen || S.bubbleOpen;
+    }
+    function _mqSchedule(){
+      if (_mqRaf || _mqTimer) return;
+      if (_mqPaused()){
+        _mqTimer = setTimeout(function(){ _mqTimer = null; _mqLastTs = 0; _mqSchedule(); }, 700);
+        return;
+      }
+      _mqRaf = requestAnimationFrame(_tickMarquees);
+    }
     function _tickMarquees(ts){
+      _mqRaf = null;
+      if (_mqPaused()){ _mqLastTs = 0; _mqSchedule(); return; }
       if (!_mqLastTs) _mqLastTs = ts;
-      var dt = Math.min(0.05, Math.max(0.001, (ts - _mqLastTs) / 1000));
+      var elapsed = ts - _mqLastTs;
+      // cap at ~30fps: halves the CPU/GPU work, imperceptible for a slow ticker
+      if (elapsed < 32){ _mqRaf = requestAnimationFrame(_tickMarquees); return; }
+      var dt = Math.min(0.08, elapsed / 1000);
       _mqLastTs = ts;
       var activeAny = false;
       var now = Date.now();
@@ -438,9 +509,14 @@ EXTRA_JS = r"""
         var track = vp.firstElementChild;
         if (!track || track.children.length < 2) return;
         activeAny = true;
-        var half = track.scrollWidth / 2;
+        if (st.visible === false && !st.dragging) return;
+        // measuring scrollWidth forces layout: do it at most once per second, never per frame
+        if (!st.half || now - (st.halfAt || 0) > 1000 || st.track !== track){
+          st.half = track.scrollWidth / 2; st.halfAt = now; st.track = track;
+        }
+        var half = st.half;
         if (half < 40) return;
-        if (!st.dragging && !document.hidden && !S.modalOpen && !S.bubbleOpen){
+        if (!st.dragging){
           if (Math.abs(st.vel) > 4){
             st.x += st.vel * dt;
             st.vel *= Math.pow(0.05, dt);
@@ -449,15 +525,15 @@ EXTRA_JS = r"""
           }
         }
         st.x = _wrapOffset(st.x, half);
-        track.style.transform = "translate3d(" + st.x.toFixed(2) + "px,0,0)";
+        track.style.transform = "translate3d(" + st.x.toFixed(1) + "px,0,0)";
       });
       if (activeAny){
         _mqRaf = requestAnimationFrame(_tickMarquees);
       } else {
-        _mqRaf = null;
         _mqLastTs = 0;
       }
     }
+    document.addEventListener("visibilitychange", function(){ if (!document.hidden){ _mqLastTs = 0; _mqSchedule(); } });
 
     function mountMarquee(key, id, dir, speed){
       var vp = document.getElementById(id);
@@ -509,10 +585,13 @@ EXTRA_JS = r"""
         vp.addEventListener("pointerup", endDrag);
         vp.addEventListener("pointercancel", endDrag);
       }
-      if (!_mqRaf){
-        _mqLastTs = 0;
-        _mqRaf = requestAnimationFrame(_tickMarquees);
+      if (!st.io && "IntersectionObserver" in window){
+        st.io = new IntersectionObserver(function(en){ st.visible = en[0].isIntersecting; }, {threshold: 0});
+        st.io.observe(vp);
       }
+      st.half = 0;
+      _mqLastTs = 0;
+      _mqSchedule();
     }
 
     function wasDragged(key){
@@ -774,7 +853,10 @@ EXTRA_JS = r"""
       fetch("/api/app/stocks" + (force ? "?force=1" : ""))
         .then(function(r){ return r.json(); })
         .then(function(j){
-          if (j && Array.isArray(j.items)){
+          if (j && Array.isArray(j.items) && !j.items.length && !(S.stocks && S.stocks.length)){
+            clearTimeout(S._stkRetry); S._stkRetry = setTimeout(function(){ loadStocks(true); }, 9000);
+          }
+          if (j && Array.isArray(j.items) && j.items.length){
             S.stocks = j.items;
             checkPriceAlerts("stock", S.stocks);
             var vp = document.getElementById("stk-strip");
@@ -1047,13 +1129,15 @@ EXTRA_JS = r"""
         ["pay", t("adm_pay")], ["tkt", t("adm_tkt")], ["sys", t("adm_sys")]
       ];
       openModal(
-        '<div class="modal-hd"><h3>👑 '+esc(t("adm_title"))+'</h3>'
+        '<div class="adm-hero"><div class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg></div>'
+        + '<div><b>'+esc(t("adm_title"))+'</b><small><i></i>Live · Bot sync</small></div>'
         + '<button class="icon-btn" id="adm-ref" type="button" aria-label="Refresh">'+svgIcon("refresh")+'</button></div>'
         + '<div class="adm-tabs" id="adm-tabs">'
         + tabs.map(function(tb){ return '<button type="button" data-at="'+tb[0]+'" class="'+(tb[0]===curTab?"on":"")+'">'+esc(tb[1])+'</button>'; }).join("")
         + '</div><div id="adm-body"><div class="empty">'+esc(t("chart_loading"))+'</div></div>'
         + '<button class="btn-sec" id="adm-cl" type="button" style="margin-top:10px">'+esc(t("close"))+'</button>'
       );
+      var sh = document.getElementById("modal-sheet"); if (sh) sh.classList.add("adm-sheet");
       document.getElementById("adm-cl").onclick = closeModal;
       document.getElementById("adm-ref").onclick = function(){ haptic("tap"); loadTab(curTab); };
       document.querySelectorAll("#adm-tabs button").forEach(function(b){

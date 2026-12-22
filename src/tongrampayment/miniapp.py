@@ -676,11 +676,13 @@ body{{
 }}
 /* High-definition Gemini-style silky atmospheric blue & white fluid wave mesh (zero blur jitter, locked 60fps) */
 .bg-scene{{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;contain:strict;transform:translateZ(0)}}
-.aur{{position:absolute;width:130vmax;height:130vmax;will-change:transform;backface-visibility:hidden;opacity:.92}}
-.aur.a1{{top:-48vmax;left:-42vmax;background:var(--aur1);animation:aurA 28s ease-in-out infinite}}
-.aur.a2{{top:-14vmax;right:-52vmax;background:var(--aur2);animation:aurB 34s ease-in-out infinite}}
-.aur.a3{{top:22vmax;left:-38vmax;background:var(--aur3);animation:aurC 31s ease-in-out infinite}}
-.aur.a4{{bottom:-54vmax;right:-36vmax;background:var(--aur4);animation:aurD 38s ease-in-out infinite}}
+.aur{{position:absolute;width:100vmax;height:100vmax;backface-visibility:hidden;opacity:.92}}
+.aur.a1{{top:-48vmax;left:-42vmax;background:var(--aur1);will-change:transform;animation:aurA 60s ease-in-out infinite}}
+.aur.a2{{top:-14vmax;right:-52vmax;background:var(--aur2);will-change:transform;animation:aurB 70s ease-in-out infinite}}
+.aur.a3{{top:22vmax;left:-38vmax;background:var(--aur3)}}
+.aur.a4{{bottom:-54vmax;right:-36vmax;background:var(--aur4)}}
+body.idle .aur,body.nohid .aur{{animation-play-state:paused}}
+@media (prefers-reduced-motion:reduce){{.aur{{animation:none!important}}}}
 @keyframes aurA{{
   0%{{transform:translate3d(0,0,0) scale(1)}}
   33%{{transform:translate3d(10vmax,7vmax,0) scale(1.08,.96)}}
@@ -708,8 +710,8 @@ body{{
 .shell{{position:relative;z-index:1;max-width:480px;margin:0 auto;padding-top:12px}}
 .glass{{
   background:var(--glass);
-  backdrop-filter:blur(20px) saturate(180%);
-  -webkit-backdrop-filter:blur(20px) saturate(180%);
+  backdrop-filter:blur(14px) saturate(160%);
+  -webkit-backdrop-filter:blur(14px) saturate(160%);
   border:1px solid var(--glass-bd);
   box-shadow:var(--sh);
 }}
@@ -1225,7 +1227,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       </div>
     </div>
     <div class="top-actions">
-      <button class="admin-pill-btn" id="admin-top-btn" type="button">👑 <span data-i="adm_btn"></span></button>
+      <button class="admin-pill-btn" id="admin-top-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z"/></svg><span data-i="adm_btn"></span></button>
       <button class="icon-btn" id="theme-btn" type="button" aria-label="Theme"></button>
       <button class="lang-btn" id="lang-btn" type="button">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1405,7 +1407,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   function openModal(h){{
     if(S.posTimer){{clearInterval(S.posTimer);S.posTimer=null;}}
     S.modalOpen=true;
-    document.getElementById("modal-sheet").innerHTML=h;
+    var _ms=document.getElementById("modal-sheet");_ms.classList.remove("adm-sheet");_ms.innerHTML=h;
     document.getElementById("modal-bg").classList.add("open");
     syncBackButton();
   }}
@@ -1861,9 +1863,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
 
     var privCard='<div class="item glass"><div class="item-top"><div class="item-l"><div class="av '+(d.user.show_username?"wn":"ok")+'">'+svgIcon("shield")+'</div><div class="meta"><div style="display:flex;align-items:center;gap:6px"><b>'+esc(t("priv_lbl"))+'</b><button type="button" class="info-btn" id="priv-info" aria-label="Info">i</button></div><small>'+esc(d.user.show_username?t("priv_user"):t("priv_alias"))+'</small></div></div><button class="chip" id="btn-priv" type="button">'+(d.user.show_username?"🔓":"🔒")+'</button></div></div>';
 
-    var admCard=isAdm
-      ?'<div class="item glass" style="border-color:rgba(245,158,11,.36)"><div class="item-top"><div class="item-l"><div class="av wn">👑</div><div class="meta"><b>'+esc(t("adm_title"))+'</b><small>'+esc(t("adm_ov"))+' · '+esc(t("adm_ann"))+' · '+esc(t("adm_usr"))+' · '+esc(t("adm_pay"))+'</small></div></div><button class="chip pri" id="btn-open-admin" type="button">'+esc(t("adm_btn"))+'</button></div></div>'
-      :"";
+    var admCard="";
 
     var promosHtml=(d.promos||[]).map(function(p){{
       var cap=p.max_uses?(p.used_count+"/"+p.max_uses):(p.used_count+"/∞");
@@ -2616,8 +2616,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   loadBootstrap();
   loadMarkets(false);
   if(EXT)EXT.loadStocks(false);
-  setInterval(function(){{if(!document.hidden)loadMarkets(false);}},30000);
-  setInterval(function(){{if(!document.hidden&&EXT)EXT.loadStocks(false);}},60000);
+  setInterval(function(){{if(!document.hidden&&!S.modalOpen)loadMarkets(false);}},60000);
+  setInterval(function(){{if(!document.hidden&&!S.modalOpen&&EXT)EXT.loadStocks(false);}},120000);
+  document.addEventListener("visibilitychange",function(){{document.body.classList.toggle("nohid",document.hidden);}});
 }})();
 </script>
 </body>
@@ -3335,7 +3336,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             return web.json_response({"error": "rate_limited"}, status=429)
         force = request.query.get("force") == "1"
         try:
-            items = await asyncio.wait_for(stock_svc.stock_snapshot(force=force), 4.0)
+            items = await asyncio.wait_for(stock_svc.stock_snapshot(force=force), 14.0)
         except TimeoutError:
             items = []
         return web.json_response({"items": items, "ts": int(time.time())})
@@ -3350,7 +3351,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         if rng not in VALID_RANGES:
             rng = "1d"
         try:
-            chart = await asyncio.wait_for(stock_svc.stock_chart(sym, rng), 4.5)
+            chart = await asyncio.wait_for(stock_svc.stock_chart(sym, rng), 12.0)
         except TimeoutError:
             chart = None
         if not chart:
