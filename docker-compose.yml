@@ -18,6 +18,10 @@ x-app: &app
   tmpfs: [/tmp]
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
+  ulimits:
+    nofile:
+      soft: 65536
+      hard: 65536
 
 services:
   db:
@@ -25,7 +29,7 @@ services:
     command:
       - postgres
       - -c
-      - max_connections=60
+      - max_connections=80
       - -c
       - shared_buffers=128MB
       - -c
@@ -74,6 +78,26 @@ services:
       retries: 3
       start_period: 20s
 
+  web:
+    profiles: ["scale"]
+    <<: *app
+    command: ["web"]
+    environment:
+      DATABASE_URL: postgresql://tongrampayment:${POSTGRES_PASSWORD}@db:5432/tongrampayment
+      DB_POOL_MAX: ${WEB_DB_POOL_MAX:-10}
+      WEB_WORKERS: ${WEB_WORKERS:-2}
+    mem_limit: 384m
+    pids_limit: 128
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-m", "tongrampayment", "healthcheck", "web"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
   worker:
     <<: *app
     command: ["worker"]
@@ -95,9 +119,14 @@ services:
     mem_limit: 128m
     pids_limit: 64
     security_opt: ["no-new-privileges:true"]
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     ports: ["80:80", "443:443"]
     environment:
       PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-}
+      WEB_UPSTREAM: ${WEB_UPSTREAM:-bot:8080}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -120,7 +120,9 @@ class StockService:
             task.add_done_callback(_clear)
         return await asyncio.shield(task)
 
-    async def stock_snapshot(self, *, force: bool = False) -> list[dict[str, Any]]:
+    async def stock_snapshot(
+        self, *, force: bool = False, stale_while_revalidate: bool = False,
+    ) -> list[dict[str, Any]]:
         now = self._clock()
         if not force and self._snap_cache and now - self._snap_cache[0] < STOCK_CACHE_SECONDS:
             return self._snap_cache[1]
@@ -150,6 +152,17 @@ class StockService:
                 self._snap_failed_at = float("-inf")
                 return items
             self._snap_failed_at = t0
+            return stale
+
+        if stale_while_revalidate and not force and stale:
+            task = self._inflight.get("stock_snapshot")
+            if task is None or task.done():
+                bg = asyncio.create_task(_load())
+                self._inflight["stock_snapshot"] = bg
+                bg.add_done_callback(
+                    lambda t: self._inflight.pop("stock_snapshot", None)
+                    if self._inflight.get("stock_snapshot") is t else None
+                )
             return stale
 
         snap_res: list[dict[str, Any]] = await self._singleflight("stock_snapshot", _load)

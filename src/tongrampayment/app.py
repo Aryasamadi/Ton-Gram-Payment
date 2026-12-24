@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import resource
 import signal
+import subprocess
+import sys
 import time
 from typing import Any
 
@@ -28,6 +32,7 @@ from .web_gateway import attach_web_gateway
 from .webhook import gzip_middleware, make_webhook_app
 from .services.balances import make_balance_service_from_store
 from .services.prices import PriceService
+from .services.stocks import StockService
 from .services.webhooks import WebhookDispatcher
 from .worker import Worker
 
@@ -39,9 +44,25 @@ COMMANDS = [("start", N_("منوی اصلی")), ("wallets", N_("کیف پول‌
             ("man", N_("ارتباط با مدیریت")), ("cancel", N_("لغو عملیات جاری"))]
 
 
+def _raise_nofile_limit(target: int = 65536) -> None:
+    """Raise soft RLIMIT_NOFILE up to min(hard, target) so 1000-2000 burst sockets never hit EMFILE."""
+    try:
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        cap = target if hard == resource.RLIM_INFINITY else min(hard, target)
+        if cap > soft:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (cap, hard))
+    except (OSError, ValueError):
+        pass
+
+
 async def _common(settings: Settings) -> tuple[PgStore, SecretBox, BotApi, DbLogHandler]:
+    _raise_nofile_limit()
     setup_logging(settings.log_level, settings.log_json, settings.secrets())
-    store = await PgStore.connect(settings.database_url, max_size=settings.db_pool_max)
+    store = await PgStore.connect(
+        settings.database_url,
+        min_size=settings.db_pool_min,
+        max_size=settings.db_pool_max,
+    )
     box = SecretBox(settings.master_key, settings.master_key_id, settings.old_master_keys)
     api = BotApi(settings.bot_token)
     dbh = DbLogHandler()
@@ -136,6 +157,10 @@ async def run_bot(settings: Settings) -> None:
             lag = await store.get_setting("indexer_lag_seconds")
             lines.append("tongrampayment_up 1")
             lines.append(f"tongrampayment_db_ping_ms {ms:.2f}")
+            pstats = store.pool_stats()
+            lines.append(f"tongrampayment_db_pool_size {pstats['size']}")
+            lines.append(f"tongrampayment_db_pool_free {pstats['free']}")
+            lines.append(f"tongrampayment_db_pool_max {pstats['max']}")
             lines.append(f"tongrampayment_users_total {counts.get('users', 0)}")
             lines.append(f"tongrampayment_jobs_queued {counts.get('jobs_queued', 0)}")
             lines.append(f"tongrampayment_jobs_dead {counts.get('jobs_dead', 0)}")
@@ -195,11 +220,12 @@ async def run_bot(settings: Settings) -> None:
                            on_settings_changed=admin.on_settings_changed)
         wr = web.AppRunner(app, access_log=None)
         await wr.setup()
-        await web.TCPSite(wr, settings.listen_host, settings.listen_port).start()
+        await web.TCPSite(wr, settings.listen_host, settings.listen_port,
+                          backlog=settings.listen_backlog).start()
         runners.append(wr)
         await api.call("setWebhook", url=f"{settings.webhook_public_url}{settings.webhook_path}",
                        secret_token=settings.webhook_secret, allowed_updates=ALLOWED_UPDATES, max_connections=20)
-        log.info("webhook + web gateway mode on port %s", settings.listen_port)
+        log.info("webhook + web gateway mode on port %s (backlog=%s)", settings.listen_port, settings.listen_backlog)
         await stop.wait()
     else:
         if settings.webhook_public_url:
@@ -210,9 +236,11 @@ async def run_bot(settings: Settings) -> None:
                                on_settings_changed=admin.on_settings_changed)
             wr = web.AppRunner(web_app, access_log=None)
             await wr.setup()
-            await web.TCPSite(wr, settings.listen_host, settings.listen_port).start()
+            await web.TCPSite(wr, settings.listen_host, settings.listen_port,
+                              backlog=settings.listen_backlog).start()
             runners.append(wr)
-            log.info("web gateway enabled in polling mode on port %s", settings.listen_port)
+            log.info("web gateway enabled in polling mode on port %s (backlog=%s)",
+                     settings.listen_port, settings.listen_backlog)
         await api.call("deleteWebhook", drop_pending_updates=False)
         offset = 0
         fails = 0
@@ -271,6 +299,159 @@ async def run_bot(settings: Settings) -> None:
     await store.close()
 
 
+async def run_web(settings: Settings) -> None:
+    """Stateless Web Gateway + Mini App HTTP server safe to run in multiple parallel workers/replicas."""
+    store, box, api, dbh = await _common(settings)
+    drain = asyncio.create_task(dbh.drain_forever(store))
+    if settings.bot_username is None:
+        try:
+            me = await api.get_me()
+            if me.get("username"):
+                settings = Settings(**{**vars(settings), "bot_username": me.get("username")})
+        except TelegramError as exc:
+            log.warning("web getMe skipped: %s", exc.description)
+    pool = await build_pool(store, box)
+    tron = await make_tron_from_store(settings, store, box)
+    engine = PaymentEngine(store, pool, settings, tron=tron)
+    engine.prices = PriceService()
+    stocks = StockService()
+    webhooks = WebhookDispatcher(store, box)
+    engine.webhooks = webhooks
+    balances_holder: dict[str, Any] = {"svc": await make_balance_service_from_store(settings, store, box)}
+    stop = _stop_event()
+
+    async def reload_pool_loop() -> None:
+        version = await store.get_setting("providers_version")
+        while not stop.is_set():
+            await asyncio.sleep(15)
+            v = await store.get_setting("providers_version")
+            if v != version:
+                version = v
+                new_pool = await build_pool(store, box)
+                old_pool, engine.pool = engine.pool, new_pool
+                await asyncio.sleep(1)
+                await old_pool.aclose()
+                new_tron = await make_tron_from_store(settings, store, box)
+                old_tron, engine.tron = engine.tron, new_tron
+                if old_tron is not None:
+                    await old_tron.aclose()
+                new_bal = await make_balance_service_from_store(settings, store, box)
+                old_bal = balances_holder["svc"]
+                balances_holder["svc"] = new_bal
+                if old_bal is not None:
+                    await old_bal.aclose()
+
+    async def warm_caches_loop() -> None:
+        """Keep market/stock caches warm in the background so web requests never wait on providers."""
+        await asyncio.sleep(1.0)
+        while not stop.is_set():
+            try:
+                assert engine.prices is not None
+                await asyncio.wait_for(engine.prices.market_snapshot(), 5.0)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                await asyncio.wait_for(stocks.stock_snapshot(), 8.0)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                await asyncio.wait_for(stop.wait(), 45.0)
+            except TimeoutError:
+                pass
+
+    app = web.Application(client_max_size=1 << 20, middlewares=[gzip_middleware])
+    attach_web_gateway(
+        app,
+        store=store,
+        engine=engine,
+        settings=settings,
+        box=box,
+        balances=lambda: balances_holder["svc"],
+        api=api,
+        stocks=stocks,
+    )
+    wr = web.AppRunner(app, access_log=None)
+    await wr.setup()
+    await web.TCPSite(
+        wr,
+        settings.listen_host,
+        settings.listen_port,
+        backlog=settings.listen_backlog,
+        reuse_port=True,
+    ).start()
+    log.info(
+        "stateless web server listening on %s:%s (pid=%s, backlog=%s, pool_max=%s, max_inflight=%s)",
+        settings.listen_host, settings.listen_port, os.getpid(),
+        settings.listen_backlog, settings.db_pool_max, settings.web_max_inflight,
+    )
+    reload_task = asyncio.create_task(reload_pool_loop())
+    warm_task = asyncio.create_task(warm_caches_loop())
+    await stop.wait()
+    warm_task.cancel()
+    reload_task.cancel()
+    drain.cancel()
+    await wr.cleanup()
+    await engine.pool.aclose()
+    if engine.tron is not None:
+        await engine.tron.aclose()
+    if engine.prices is not None:
+        await engine.prices.aclose()
+    await stocks.aclose()
+    if balances_holder["svc"] is not None:
+        await balances_holder["svc"].aclose()
+    await webhooks.aclose()
+    await api.aclose()
+    await store.close()
+
+
+def run_web_multi(settings: Settings, workers: int) -> None:
+    """Spawn N stateless web worker processes sharing the listening port via SO_REUSEPORT."""
+    count = max(1, min(16, int(workers)))
+    _raise_nofile_limit()
+    env = dict(os.environ)
+    env["WEB_WORKERS"] = "1"
+    procs: list[subprocess.Popen[bytes]] = []
+    shutting_down = False
+
+    def _terminate(_signum: int, _frame: Any) -> None:
+        nonlocal shutting_down
+        shutting_down = True
+        for proc in procs:
+            if proc.poll() is None:
+                proc.terminate()
+
+    signal.signal(signal.SIGTERM, _terminate)
+    signal.signal(signal.SIGINT, _terminate)
+
+    for _ in range(count):
+        procs.append(subprocess.Popen([sys.executable, "-m", "tongrampayment", "web", "--workers", "1"], env=env))
+    try:
+        while not shutting_down:
+            alive = False
+            for idx, proc in enumerate(procs):
+                rc = proc.poll()
+                if rc is None:
+                    alive = True
+                elif not shutting_down:
+                    log.warning("web worker exited (rc=%s); restarting", rc)
+                    procs[idx] = subprocess.Popen(
+                        [sys.executable, "-m", "tongrampayment", "web", "--workers", "1"], env=env,
+                    )
+                    alive = True
+            if not alive:
+                break
+            time.sleep(0.5)
+    finally:
+        for proc in procs:
+            if proc.poll() is None:
+                proc.terminate()
+        for proc in procs:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
 async def run_worker(settings: Settings) -> None:
     store, box, api, dbh = await _common(settings)
     drain = asyncio.create_task(dbh.drain_forever(store))
@@ -286,12 +467,17 @@ async def run_worker(settings: Settings) -> None:
 
 
 async def healthcheck(settings: Settings, what: str) -> int:
-    if what == "bot":
+    if what in ("bot", "web"):
         import httpx
 
+        url = (
+            f"http://127.0.0.1:{settings.health_port}/healthz"
+            if what == "bot"
+            else f"http://127.0.0.1:{settings.listen_port}/health"
+        )
         try:
             async with httpx.AsyncClient(timeout=5) as client:
-                r = await client.get(f"http://127.0.0.1:{settings.health_port}/healthz")
+                r = await client.get(url)
             return 0 if r.status_code == 200 else 1
         except httpx.HTTPError:
             return 1

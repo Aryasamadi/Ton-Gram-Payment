@@ -69,7 +69,12 @@ class Settings:
     micropay_step_nano: int = 1_000  # 6 decimals; use 10000/100000/1000000 if a wallet accepts fewer decimals
     min_amount_nano: int = 100_000_000  # 0.1 TON: the lowest order allowed (v1.3.2)
     retention_days: int = 90  # operational rows older than this are purged daily (v1.3.2); payments are kept
-    db_pool_max: int = 10  # PostgreSQL connections per process (bot and worker each); v1.4.0
+    db_pool_min: int = 2  # minimum warm PostgreSQL connections per process
+    db_pool_max: int = 10  # PostgreSQL connections per process (bot, web, worker); v1.4.0
+    web_max_inflight: int = 200  # bounded dynamic HTTP concurrency before fast-fail 503 backpressure
+    web_queue_timeout_seconds: float = 1.5  # max wait for a dynamic HTTP slot before 503 Retry-After
+    web_workers: int = 1  # number of stateless web worker processes for `tongrampayment web`
+    listen_backlog: int = 2048  # TCP listen backlog so 1000-2000 burst connections are accepted cleanly
     max_amount_nano: int = 10_000 * 10 ** 9
     max_open_intents_per_user: int = 5
     require_verified_recipient: bool = True
@@ -210,6 +215,17 @@ class Settings:
             errors.append("DEFERRED_MATCH_WAIT_SECONDS must be >= REPORT_REVIEW_AFTER_SECONDS")
         retention_days = _int(env, "RETENTION_DAYS", 90, 7, 3650, errors)
         db_pool_max = _int(env, "DB_POOL_MAX", 10, 2, 100, errors)
+        db_pool_min = _int(env, "DB_POOL_MIN", min(2, db_pool_max), 1, db_pool_max, errors)
+        web_max_inflight = _int(env, "WEB_MAX_INFLIGHT", 200, 16, 5000, errors)
+        web_workers = _int(env, "WEB_WORKERS", 1, 1, 16, errors)
+        listen_backlog = _int(env, "LISTEN_BACKLOG", 2048, 128, 8192, errors)
+        try:
+            web_queue_timeout = float(env.get("WEB_QUEUE_TIMEOUT_SECONDS") or 1.5)
+        except ValueError:
+            errors.append("WEB_QUEUE_TIMEOUT_SECONDS must be a number")
+            web_queue_timeout = 1.5
+        if not 0.1 <= web_queue_timeout <= 15.0:
+            errors.append("WEB_QUEUE_TIMEOUT_SECONDS must be between 0.1 and 15.0")
         # v1.3.2: every numeric setting is range-checked BEFORE the error check (some were read after it, so
         # an out-of-range value was accepted silently).
         listen_port = _int(env, "LISTEN_PORT", 8080, 1, 65535, errors)
@@ -250,7 +266,12 @@ class Settings:
             sign_max_age_seconds=sign_max_age_seconds,
             min_amount_nano=min_nano,
             retention_days=retention_days,
+            db_pool_min=db_pool_min,
             db_pool_max=db_pool_max,
+            web_max_inflight=web_max_inflight,
+            web_queue_timeout_seconds=web_queue_timeout,
+            web_workers=web_workers,
+            listen_backlog=listen_backlog,
             max_amount_nano=max_nano,
             max_open_intents_per_user=max_open_intents_per_user,
             require_verified_recipient=_bool(env.get("REQUIRE_VERIFIED_RECIPIENT"), True),

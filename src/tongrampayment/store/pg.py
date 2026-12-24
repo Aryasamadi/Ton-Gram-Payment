@@ -158,14 +158,23 @@ class PgStore(Store):
     async def connect(cls, dsn: str, *, min_size: int = 1, max_size: int = 10) -> "PgStore":
         if asyncpg is None:
             raise RuntimeError("asyncpg is not installed")
-        # v1.8.1: a stuck statement or lock must fail fast instead of holding the bot's reply hostage
-        # (observed on the free host: simple statements timing out after ~22s, callbacks expiring).
+        # v1.8.1+: a stuck statement or lock must fail fast instead of holding web/bot replies hostage.
+        safe_min = max(1, min(min_size, max_size))
         pool = await asyncpg.create_pool(
-            dsn, min_size=min_size, max_size=max_size, init=_init_conn, command_timeout=15, timeout=30,
+            dsn, min_size=safe_min, max_size=max_size, init=_init_conn, command_timeout=10, timeout=30,
             max_inactive_connection_lifetime=300,
-            server_settings={"statement_timeout": "10000", "lock_timeout": "3000",
+            server_settings={"statement_timeout": "8000", "lock_timeout": "3000",
                              "idle_in_transaction_session_timeout": "10000"})
         return cls(pool)
+
+    def pool_stats(self) -> dict[str, int]:
+        """Return live asyncpg pool utilization without opening a connection."""
+        return {
+            "size": int(self.pool.get_size()),
+            "free": int(self.pool.get_idle_size()),
+            "min": int(self.pool.get_min_size()),
+            "max": int(self.pool.get_max_size()),
+        }
 
     async def close(self) -> None:
         await self.pool.close()

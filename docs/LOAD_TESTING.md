@@ -1,20 +1,23 @@
-# Load Testing & Capacity Benchmarking
+# Load Testing, Scaling & Capacity Benchmarking
 
-This guide explains how to measure throughput (RPS), latency percentiles (`p50`, `p95`, `p99`), and rate-limit behavior for **Ton Gram Payment** both locally and against a staging/production VPS.
+This guide explains how to measure high-concurrency bursts (**100 -> 800 -> 1,000 -> 2,000** concurrent connections), post-burst recovery latency, `/health` readiness, and multi-worker scaling for **Ton Gram Payment**.
 
-## 1. Quick Local Benchmark (No Extra Tools Required)
+## 1. High-Concurrency Burst Benchmark (Built-In, Zero Extra Tools)
 
-Uses `httpx` + `asyncio` (already installed in `.venv`) against an ephemeral local `aiohttp` instance:
+Uses `aiohttp` (`auto_decompress=False`) so client-side gzip decompression does not distort server timings, and probes `/health` plus immediate post-burst recovery latency:
 
 ```bash
-PYTHONPATH=src .venv/bin/python scripts/loadtest/bench_local.py --concurrency 40 --requests 400
+ulimit -n 4096
+PYTHONPATH=src .venv/bin/python scripts/loadtest/bench_local.py \
+  --levels 100,800,1000,2000 --path "/app?lang=en"
 ```
 
-You can also target a running staging server:
+Target a live staging/production server:
 
 ```bash
+ulimit -n 4096
 PYTHONPATH=src .venv/bin/python scripts/loadtest/bench_local.py \
-  --url https://pay.example.com --concurrency 50 --requests 500
+  --url https://pay.example.com --levels 100,800,1000,2000 --path "/app?lang=en"
 ```
 
 ## 2. Production-Grade Load Test with k6
@@ -28,23 +31,30 @@ ORDER_CODE="your_tracking_code" \
 k6 run scripts/loadtest/k6_gateway.js
 ```
 
-Default stages ramp from **25 -> 100 -> 250** virtual users over 3 minutes with pass thresholds:
-- `http_req_duration`: `p(95) < 350ms`, `p(99) < 800ms`
-- `http_req_failed`: `< 2%`
+## 3. Scaling the Web Tier Horizontally (Low Resource Footprint)
 
-> **Note:** Public endpoints enforce per-IP rate limiting (`429 Too Many Requests`). When benchmarking from a single IP, `429` responses confirm that the limiter is actively protecting upstream RPCs and PostgreSQL.
+By default, `bot` serves both `/telegram/webhook` and the Web Gateway / Mini App (zero extra containers).
+When you want dedicated multi-core web capacity for **1,000–2,000+ concurrent web bursts** while keeping Telegram webhooks completely isolated on `bot`:
 
-## 3. What to Monitor During a Load Test
-
-1. **Application metrics (`/metrics`):**
-   - Request latencies, active intents, webhook queue depth, and external RPC error counters.
-2. **PostgreSQL 16:**
-   ```sql
-   SELECT state, count(*) FROM pg_stat_activity GROUP BY state;
+1. Set in `.env`:
+   ```env
+   WEB_UPSTREAM=web:8080
+   WEB_WORKERS=2
+   WEB_DB_POOL_MAX=10
+   WEB_MAX_INFLIGHT=200
    ```
-   Verify that active connections stay comfortably below `max_connections` and no queries queue on locks.
-3. **Container resources:**
+2. Start with the `scale` profile:
    ```bash
-   docker stats --no-stream
+   docker compose --profile https --profile scale up -d --scale web=2
    ```
-   Confirm CPU and RAM stay within the limits defined in `docker-compose.yml`.
+3. Caddy automatically routes `/telegram/webhook` exclusively to `bot:8080` and load-balances `/`, `/health`, `/app`, `/p/*`, `/o/*`, `/api/*`, and `/static/*` across all `web` replicas using `lb_policy least_conn` + `/health` health checks.
+
+## 4. Health & Database Monitoring
+
+- **Public/Load-Balancer Readiness (`GET /health`):** Returns `200 OK` (or `503` if PostgreSQL is unreachable) with a 2-second single-flight cached DB ping, live `in_flight` / `max_inflight`, and `db_pool` stats (`size`, `free`, `min`, `max`).
+- **Internal Prometheus Metrics (`127.0.0.1:8081/metrics`):** Exposes `tongrampayment_db_pool_size`, `tongrampayment_db_pool_free`, `tongrampayment_db_pool_max`, payment counts, and queue depths.
+- **PostgreSQL 16 Connections:**
+  ```sql
+  SELECT state, count(*) FROM pg_stat_activity GROUP BY state;
+  ```
+  Ensure `bot (DB_POOL_MAX) + worker (DB_POOL_MAX) + web_processes * WEB_DB_POOL_MAX < max_connections (80)`.

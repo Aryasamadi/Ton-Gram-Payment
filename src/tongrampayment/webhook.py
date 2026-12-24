@@ -1,33 +1,92 @@
 """Telegram webhook endpoint."""
 from __future__ import annotations
 
+import asyncio
 import gzip
+import hashlib
 import hmac
 import json
 import logging
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Mapping
 
 from aiohttp import web
 
 log = logging.getLogger(__name__)
 MAX_BODY = 1 << 20
 _COMPRESS_TYPES = ("text/html", "application/json", "application/javascript", "text/css", "image/svg+xml")
+_GZIP_MIN_BYTES = 1024
+_GZIP_THREAD_THRESHOLD = 32_768
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedAsset:
+    """Immutable in-memory HTTP asset with pre-computed gzip payload and strong ETag."""
+
+    raw: bytes
+    gz: bytes | None
+    etag: str
+    content_type: str
+    charset: str | None
+    headers: dict[str, str]
+
+
+def prepare_asset(
+    body: bytes | str,
+    *,
+    content_type: str,
+    charset: str | None = "utf-8",
+    headers: Mapping[str, str] | None = None,
+    compress: bool = True,
+) -> PreparedAsset:
+    """Encode, hash, and pre-compress a static/shell payload once at startup (0 CPU per request)."""
+    raw = body.encode(charset or "utf-8") if isinstance(body, str) else bytes(body)
+    etag = f'"{hashlib.sha256(raw).hexdigest()[:16]}"'
+    gz = gzip.compress(raw, compresslevel=6) if (compress and len(raw) >= 512) else None
+    if gz is not None and len(gz) >= len(raw):
+        gz = None
+    hdrs = dict(headers or {})
+    hdrs.setdefault("ETag", etag)
+    if gz is not None:
+        vary = hdrs.get("Vary", "")
+        if "Accept-Encoding" not in vary:
+            hdrs["Vary"] = f"{vary}, Accept-Encoding".lstrip(", ")
+    return PreparedAsset(raw=raw, gz=gz, etag=etag, content_type=content_type, charset=charset, headers=hdrs)
+
+
+def serve_prepared(request: web.Request, asset: PreparedAsset, status: int = 200) -> web.Response:
+    """Serve a pre-rendered/pre-compressed asset with ETag 304 support and zero per-request CPU."""
+    inm = request.headers.get("If-None-Match", "")
+    if inm and (inm.strip() == asset.etag or asset.etag in inm or inm.strip() == "*"):
+        return web.Response(status=304, headers=asset.headers)
+    if asset.gz is not None and "gzip" in request.headers.get("Accept-Encoding", "").lower():
+        hdrs = dict(asset.headers)
+        hdrs["Content-Encoding"] = "gzip"
+        return web.Response(
+            body=asset.gz, status=status, content_type=asset.content_type, charset=asset.charset, headers=hdrs,
+        )
+    return web.Response(
+        body=asset.raw, status=status, content_type=asset.content_type, charset=asset.charset, headers=asset.headers,
+    )
 
 
 @web.middleware
 async def gzip_middleware(request: web.Request, handler: Any) -> web.StreamResponse:
-    """Compress eligible HTML/JSON/JS responses (>= 512 B) when client accepts gzip."""
+    """Compress dynamic HTML/JSON/JS responses (>= 1 KB) without stalling the asyncio event loop."""
     resp = await handler(request)
     if (
         isinstance(resp, web.Response)
         and isinstance(resp.body, (bytes, bytearray))
-        and len(resp.body) >= 512
+        and len(resp.body) >= _GZIP_MIN_BYTES
         and "gzip" in request.headers.get("Accept-Encoding", "").lower()
         and "Content-Encoding" not in resp.headers
         and any((resp.content_type or "").startswith(ct) for ct in _COMPRESS_TYPES)
     ):
         raw = bytes(resp.body)
-        resp.body = gzip.compress(raw, compresslevel=5)
+        if len(raw) >= _GZIP_THREAD_THRESHOLD:
+            resp.body = await asyncio.to_thread(gzip.compress, raw, 1)
+        else:
+            resp.body = gzip.compress(raw, compresslevel=1)
         resp.headers["Content-Encoding"] = "gzip"
         vary = resp.headers.get("Vary", "")
         if "Accept-Encoding" not in vary:

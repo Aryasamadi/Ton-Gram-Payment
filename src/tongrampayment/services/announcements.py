@@ -131,17 +131,39 @@ def validate_announcement(payload: dict[str, Any], *, actor: int,
     }
 
 
+_ANN_CACHE_TTL = 15.0
+_ann_cache: dict[int, tuple[float, list[dict[str, Any]]]] = {}
+
+
+def clear_announcements_cache(store: Store | None = None) -> None:
+    if store is None:
+        _ann_cache.clear()
+    else:
+        _ann_cache.pop(id(store), None)
+
+
 async def list_announcements(store: Store) -> list[dict[str, Any]]:
+    now_m = time.monotonic()
+    key = id(store)
+    hit = _ann_cache.get(key)
+    if hit is not None and now_m - hit[0] < _ANN_CACHE_TTL:
+        return hit[1]
     raw = await store.get_setting(SETTING_KEY)
     if not isinstance(raw, list):
-        return []
-    out = [x for x in raw if isinstance(x, dict) and x.get("id")]
-    out.sort(key=lambda x: (1 if x.get("pinned") else 0, int(x.get("created_at") or 0)), reverse=True)
+        out: list[dict[str, Any]] = []
+    else:
+        out = [x for x in raw if isinstance(x, dict) and x.get("id")]
+        out.sort(key=lambda x: (1 if x.get("pinned") else 0, int(x.get("created_at") or 0)), reverse=True)
+    if len(_ann_cache) >= 64:
+        _ann_cache.clear()
+    _ann_cache[key] = (now_m, out)
     return out
 
 
 async def save_announcements(store: Store, items: list[dict[str, Any]], actor: int) -> None:
-    await store.set_setting(SETTING_KEY, items[:MAX_ANNOUNCEMENTS], actor)
+    trimmed = items[:MAX_ANNOUNCEMENTS]
+    await store.set_setting(SETTING_KEY, trimmed, actor)
+    _ann_cache.pop(id(store), None)
 
 
 async def active_announcements(store: Store, *, placement: str = "app", lang: str = "all",

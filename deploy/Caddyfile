@@ -1,13 +1,30 @@
-# Automatic HTTPS (Let's Encrypt) in front of the bot webhook, Web Checkout, and Merchant REST API.
-# Internal health/metrics endpoints stay on 127.0.0.1:8081 and are never exposed publicly.
+# Automatic HTTPS (Let's Encrypt) in front of the bot webhook, Web Checkout, Mini App, and Merchant REST API.
+# Internal /metrics stays on 127.0.0.1:8081 and is never exposed publicly.
+# To scale web horizontally (docker compose --profile https --profile scale up -d --scale web=2),
+# set WEB_UPSTREAM=web:8080 in .env while Telegram webhooks keep going cleanly to bot:8080.
 {$PUBLIC_DOMAIN} {
-    @public path / /telegram/webhook /app /app/* /api/app/* /p/* /q/* /o/* /d/* /api/o/* /api/v1/* /checkout.js /tonconnect-manifest.json /icon.svg /inline-icon.png /static/*
-    handle @public {
+    encode zstd gzip
+
+    @webhook path /telegram/webhook
+    handle @webhook {
         reverse_proxy bot:8080
     }
+
+    @public path / /health /app /app/* /api/app/* /p/* /q/* /o/* /d/* /api/o/* /api/v1/* /checkout.js /tonconnect-manifest.json /icon.svg /inline-icon.png /static/*
+    handle @public {
+        reverse_proxy {$WEB_UPSTREAM:bot:8080} {
+            lb_policy least_conn
+            health_uri /health
+            health_interval 10s
+            health_timeout 3s
+            fail_duration 15s
+        }
+    }
+
     handle {
         respond 404
     }
+
     header {
         -Server
         -X-Powered-By

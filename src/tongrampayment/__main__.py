@@ -13,11 +13,13 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tongrampayment")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("bot")
+    w = sub.add_parser("web", help="stateless Web Gateway + Mini App server (supports multi-worker scaling)")
+    w.add_argument("--workers", type=int, default=0, help="worker processes (defaults to WEB_WORKERS env, 1..16)")
     sub.add_parser("worker")
     m = sub.add_parser("migrate")
     m.add_argument("--check", action="store_true", help="only list pending migrations; exit 1 if any")
     h = sub.add_parser("healthcheck")
-    h.add_argument("what", choices=["bot", "worker"])
+    h.add_argument("what", choices=["bot", "web", "worker"])
     b = sub.add_parser("backup")
     b.add_argument("action", choices=["create", "restore", "verify"])
     b.add_argument("file", nargs="?")
@@ -72,6 +74,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "bot":
         from .app import run_bot
         asyncio.run(run_bot(settings))
+    elif args.cmd == "web":
+        from .app import run_web, run_web_multi
+        workers = args.workers or settings.web_workers
+        if workers > 1:
+            run_web_multi(settings, workers)
+        else:
+            asyncio.run(run_web(settings))
     elif args.cmd == "worker":
         from .app import run_worker
         asyncio.run(run_worker(settings))

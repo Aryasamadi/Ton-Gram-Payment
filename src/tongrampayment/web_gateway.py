@@ -5,6 +5,7 @@ Telegram updates, Mini App / browser checkout, embeddable ``/checkout.js``, and 
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import html
 import json
@@ -37,6 +38,8 @@ from .services.webhooks import (WebhookUrlError, generate_webhook_secret, valida
                                 webhook_secret_context)
 from .store.base import DuplicateError, Store
 from .store.models import Cursor, PaymentLink, User
+from .version import VERSION
+from .webhook import PreparedAsset, prepare_asset, serve_prepared
 
 log = logging.getLogger(__name__)
 API_KEY_PREFIX = "tgp_live_"
@@ -415,8 +418,41 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
                        on_settings_changed: Any = None) -> None:
     """Register Web Checkout, Mini App, and Merchant REST API routes on ``app`` with security hardening."""
     ip_limiter = RateLimiter(capacity=30, refill_per_second=1.0)
+    static_ip_limiter = RateLimiter(capacity=400, refill_per_second=40.0)
     order_limiter = RateLimiter(capacity=10, refill_per_second=0.2)
     api_limiter = RateLimiter(capacity=60, refill_per_second=2.0)
+
+    started_at = time.time()
+    max_inflight = max(16, int(getattr(settings, "web_max_inflight", 200)))
+    queue_timeout = max(0.1, float(getattr(settings, "web_queue_timeout_seconds", 1.5)))
+    inflight_sem = asyncio.Semaphore(max_inflight)
+    inflight_now = 0
+    _fast_paths = frozenset({
+        "/", "/app", "/app/", "/health", "/healthz", "/checkout.js",
+        "/icon.svg", "/inline-icon.png", "/tonconnect-manifest.json",
+        settings.webhook_path,
+    })
+
+    @web.middleware
+    async def backpressure_middleware(request: web.Request, handler: Any) -> web.StreamResponse:
+        nonlocal inflight_now
+        path = request.path
+        if path in _fast_paths or path.startswith("/static/"):
+            return await handler(request)
+        try:
+            await asyncio.wait_for(inflight_sem.acquire(), timeout=queue_timeout)
+        except TimeoutError:
+            return web.json_response(
+                {"error": "server_busy"},
+                status=503,
+                headers={"Retry-After": "2", "Cache-Control": "no-store"},
+            )
+        inflight_now += 1
+        try:
+            return await handler(request)
+        finally:
+            inflight_now -= 1
+            inflight_sem.release()
 
     pub_host = urlparse(settings.webhook_public_url).netloc.lower() if settings.webhook_public_url else ""
 
@@ -446,8 +482,46 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return resp
 
+    if not any(getattr(m, "__name__", "") == "backpressure_middleware" for m in app.middlewares):
+        app.middlewares.append(backpressure_middleware)
     if not any(getattr(m, "__name__", "") == "security_middleware" for m in app.middlewares):
         app.middlewares.append(security_middleware)
+
+    # Cached real DB health probe (2s TTL + single-flight) so 2,000 concurrent /health probes
+    # never stampede PostgreSQL while still reporting real DB reachability and pool headroom.
+    _health_cache: dict[str, Any] = {"ts": 0.0, "ok": True, "db_ms": 0.0, "err": ""}
+    _health_task: asyncio.Task[None] | None = None
+
+    async def _probe_db() -> None:
+        try:
+            ms = await asyncio.wait_for(store.ping(), 2.5)
+            _health_cache.update({"ts": time.monotonic(), "ok": True, "db_ms": round(float(ms), 1), "err": ""})
+        except Exception as exc:  # noqa: BLE001
+            _health_cache.update({"ts": time.monotonic(), "ok": False, "db_ms": 0.0, "err": str(exc)[:100]})
+
+    async def health_endpoint(_request: web.Request) -> web.Response:
+        nonlocal _health_task
+        now_m = time.monotonic()
+        if now_m - float(_health_cache["ts"]) >= 2.0:
+            if _health_task is None or _health_task.done():
+                _health_task = asyncio.create_task(_probe_db())
+            await asyncio.shield(_health_task)
+        ok = bool(_health_cache["ok"])
+        payload: dict[str, Any] = {
+            "ok": ok,
+            "version": VERSION,
+            "uptime": int(time.time() - started_at),
+            "db_ok": ok,
+            "db_ms": _health_cache["db_ms"],
+            "in_flight": inflight_now,
+            "max_inflight": max_inflight,
+        }
+        if not ok:
+            payload["db_error"] = _health_cache["err"]
+        pool_fn = getattr(store, "pool_stats", None)
+        if callable(pool_fn):
+            payload["db_pool"] = pool_fn()
+        return web.json_response(payload, status=200 if ok else 503, headers={"Cache-Control": "no-store"})
 
     async def _web_anns(lang: str) -> str:
         items = await active_announcements(store, placement="web", lang=lang)
@@ -732,45 +806,55 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
                                  announcements_html=await _web_anns(lang)), embed=embed)
 
     # ------------------------------------------------------------------ Embeddable 1-line Checkout Script
+    _checkout_js_cache: dict[str, PreparedAsset] = {}
+
     async def checkout_js(request: web.Request) -> web.Response:
-        if not ip_limiter.allow(_client_ip(request)):
+        if not static_ip_limiter.allow(_client_ip(request)):
             return web.Response(status=429, text="Too many requests")
         base = _public_base(settings) or f"{request.scheme}://{request.host}"
-        js = (
-            "(function(){"
-            f"var BASE={json.dumps(base)};"
-            "function openModal(code,lang){"
-            "var ov=document.createElement('div');"
-            "ov.style.cssText='position:fixed;inset:0;background:rgba(4,16,34,.68);backdrop-filter:blur(6px);z-index:999999;"
-            "display:flex;align-items:center;justify-content:center;padding:14px';"
-            "var box=document.createElement('div');"
-            "box.style.cssText='position:relative;width:100%;max-width:460px;height:min(720px,92vh);"
-            "border-radius:22px;overflow:hidden;background:#0b1120;box-shadow:0 24px 60px rgba(0,0,0,.45)';"
-            "var cls=document.createElement('button');"
-            "cls.textContent='×';cls.setAttribute('aria-label','Close');"
-            "cls.style.cssText='position:absolute;top:10px;right:12px;z-index:2;border:0;"
-            "background:rgba(0,0,0,.45);color:#fff;width:32px;height:32px;border-radius:50%;font-size:20px;cursor:pointer';"
-            "cls.onclick=function(){ov.remove()};"
-            "var ifr=document.createElement('iframe');"
-            "ifr.src=BASE+'/p/'+encodeURIComponent(code)+'?embed=1'+(lang?'&lang='+encodeURIComponent(lang):'');"
-            "ifr.setAttribute('allow','clipboard-write');"
-            "ifr.style.cssText='width:100%;height:100%;border:0';"
-            "ov.onclick=function(e){if(e.target===ov)ov.remove()};"
-            "box.appendChild(cls);box.appendChild(ifr);ov.appendChild(box);document.body.appendChild(ov);}"
-            "window.TonGramPay={open:openModal};"
-            "document.addEventListener('click',function(e){"
-            "var el=e.target&&e.target.closest?e.target.closest('[data-tgp-link]'):null;"
-            "if(!el)return;e.preventDefault();openModal(el.getAttribute('data-tgp-link'),el.getAttribute('data-tgp-lang')||'');});"
-            "})();"
-        )
-        return web.Response(
-            text=js, content_type="application/javascript", charset="utf-8",
-            headers={
-                "Cache-Control": "public, max-age=300",
-                "X-Content-Type-Options": "nosniff",
-                "Cross-Origin-Resource-Policy": "cross-origin",
-            },
-        )
+        asset = _checkout_js_cache.get(base)
+        if asset is None:
+            if len(_checkout_js_cache) >= 32:
+                _checkout_js_cache.clear()
+            js = (
+                "(function(){"
+                f"var BASE={json.dumps(base)};"
+                "function openModal(code,lang){"
+                "var ov=document.createElement('div');"
+                "ov.style.cssText='position:fixed;inset:0;background:rgba(4,16,34,.68);backdrop-filter:blur(6px);z-index:999999;"
+                "display:flex;align-items:center;justify-content:center;padding:14px';"
+                "var box=document.createElement('div');"
+                "box.style.cssText='position:relative;width:100%;max-width:460px;height:min(720px,92vh);"
+                "border-radius:22px;overflow:hidden;background:#0b1120;box-shadow:0 24px 60px rgba(0,0,0,.45)';"
+                "var cls=document.createElement('button');"
+                "cls.textContent='×';cls.setAttribute('aria-label','Close');"
+                "cls.style.cssText='position:absolute;top:10px;right:12px;z-index:2;border:0;"
+                "background:rgba(0,0,0,.45);color:#fff;width:32px;height:32px;border-radius:50%;font-size:20px;cursor:pointer';"
+                "cls.onclick=function(){ov.remove()};"
+                "var ifr=document.createElement('iframe');"
+                "ifr.src=BASE+'/p/'+encodeURIComponent(code)+'?embed=1'+(lang?'&lang='+encodeURIComponent(lang):'');"
+                "ifr.setAttribute('allow','clipboard-write');"
+                "ifr.style.cssText='width:100%;height:100%;border:0';"
+                "ov.onclick=function(e){if(e.target===ov)ov.remove()};"
+                "box.appendChild(cls);box.appendChild(ifr);ov.appendChild(box);document.body.appendChild(ov);}"
+                "window.TonGramPay={open:openModal};"
+                "document.addEventListener('click',function(e){"
+                "var el=e.target&&e.target.closest?e.target.closest('[data-tgp-link]'):null;"
+                "if(!el)return;e.preventDefault();openModal(el.getAttribute('data-tgp-link'),el.getAttribute('data-tgp-lang')||'');});"
+                "})();"
+            )
+            asset = prepare_asset(
+                js,
+                content_type="application/javascript",
+                charset="utf-8",
+                headers={
+                    "Cache-Control": "public, max-age=86400, stale-while-revalidate=86400",
+                    "X-Content-Type-Options": "nosniff",
+                    "Cross-Origin-Resource-Policy": "cross-origin",
+                },
+            )
+            _checkout_js_cache[base] = asset
+        return serve_prepared(request, asset)
 
     # ------------------------------------------------------------------ Public Order Status API
     async def public_order_status(request: web.Request) -> web.Response:
@@ -1246,6 +1330,11 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             await store.save_cursor(Cursor(w.address_raw, 0, None, min_utime=int(time.time()) - 60))
         raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}{q_extra}")
 
+    existing_paths = {getattr(r, "canonical", "") for r in app.router.resources()}
+    if "/health" not in existing_paths:
+        app.router.add_get("/health", health_endpoint)
+    if "/healthz" not in existing_paths:
+        app.router.add_get("/healthz", health_endpoint)
     app.router.add_get("/p/{code}", link_page)
     app.router.add_post("/p/{code}/order", create_web_order)
     app.router.add_get("/q/{payload}", quick_pay_page)

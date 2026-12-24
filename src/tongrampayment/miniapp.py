@@ -55,6 +55,7 @@ from .services.webhooks import WebhookUrlError, validate_webhook_url
 from .store.base import DuplicateError, Store
 from .store.models import Cursor, PaymentLink, User
 from .ton.address import AddressError, parse_address
+from .webhook import PreparedAsset, prepare_asset, serve_prepared
 
 log = logging.getLogger(__name__)
 INIT_DATA_MAX_AGE = 86_400  # 24 hours
@@ -2640,8 +2641,28 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                    on_settings_changed: Any = None) -> None:
     """Register Mini App home (GET /app) and strictly initData-authenticated /api/app/* endpoints."""
     ip_limiter = RateLimiter(capacity=60, refill_per_second=2.5)
+    # Pre-rendered RAM-cached static shell (/app) costs <0.05ms and zero DB queries; allow higher burst
+    # so NAT/carrier-shared IPs and concurrent launches do not trigger false 429s.
+    shell_ip_limiter = RateLimiter(capacity=400, refill_per_second=40.0)
     auth_ip_limiter = RateLimiter(capacity=50, refill_per_second=2.0)
     user_limiter = RateLimiter(capacity=60, refill_per_second=2.0)
+    provider_sem = asyncio.Semaphore(16)
+
+    # Pre-render and pre-compress /app HTML once per language in memory (~180 KB total RAM) so serving
+    # 1,000-2,000 concurrent opens uses zero template building and zero per-request gzip CPU.
+    _app_shell_headers = {
+        **_SEC_HEADERS,
+        "Cache-Control": "public, max-age=300, stale-while-revalidate=600",
+    }
+    _app_pages: dict[str, PreparedAsset] = {
+        code: prepare_asset(
+            _miniapp_html(code, settings.bot_username),
+            content_type="text/html",
+            charset="utf-8",
+            headers=_app_shell_headers,
+        )
+        for code in LANGS
+    }
     swap_svc = swap if swap is not None else SwapService(prices=engine.prices)
     stock_svc = stocks if stocks is not None else StockService()
     if swap is None:
@@ -2713,15 +2734,11 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         return user, tg_user
 
     async def app_page(request: web.Request) -> web.Response:
-        if not ip_limiter.allow(_client_ip(request)):
+        if not shell_ip_limiter.allow(_client_ip(request)):
             return web.Response(status=429, text="Too many requests")
         lang = _pick_lang(request, fallback="en")
-        return web.Response(
-            text=_miniapp_html(lang, settings.bot_username),
-            content_type="text/html",
-            charset="utf-8",
-            headers=_SEC_HEADERS,
-        )
+        asset = _app_pages.get(lang) or _app_pages["en"]
+        return serve_prepared(request, asset)
 
     async def api_bootstrap(request: web.Request) -> web.Response:
         user, _ = await _auth_webapp(request)
@@ -3003,7 +3020,14 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             [_safe(_call_rate(a), None) for a in assets]
             if engine.prices is not None else []
         )
-        results = await asyncio.gather(*(bal_tasks + rate_tasks))
+        try:
+            await asyncio.wait_for(provider_sem.acquire(), 1.5)
+        except TimeoutError:
+            return web.json_response({"error": "provider_busy"}, status=503, headers={"Retry-After": "2"})
+        try:
+            results = await asyncio.gather(*(bal_tasks + rate_tasks))
+        finally:
+            provider_sem.release()
         bal_rows = results[:len(ws)]
         rates: dict[str, Any] = dict(zip(assets, results[len(ws):], strict=True)) if rate_tasks else {}
 
@@ -3345,10 +3369,17 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         items: list[dict[str, Any]] = []
         if engine.prices is not None:
             try:
-                items = await asyncio.wait_for(engine.prices.market_snapshot(force=force), 2.5)
+                try:
+                    coro = engine.prices.market_snapshot(force=force, stale_while_revalidate=not force)
+                except TypeError:
+                    coro = engine.prices.market_snapshot(force=force)
+                items = await asyncio.wait_for(coro, 2.5)
             except TimeoutError:
                 items = []
-        return web.json_response({"items": items, "ts": int(time.time())})
+        return web.json_response(
+            {"items": items, "ts": int(time.time())},
+            headers={"Cache-Control": "public, max-age=15, stale-while-revalidate=45"},
+        )
 
     valid_market_syms = frozenset(row[0] for row in MARKET_COINS)
 
@@ -3367,22 +3398,35 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         if engine.prices is None or not hasattr(engine.prices, "coin_chart"):
             return web.json_response({"error": "chart_unavailable"}, status=503)
         try:
+            await asyncio.wait_for(provider_sem.acquire(), 1.5)
+        except TimeoutError:
+            return web.json_response({"error": "provider_busy"}, status=503, headers={"Retry-After": "2"})
+        try:
             chart = await asyncio.wait_for(engine.prices.coin_chart(sym, days), 3.5)
         except TimeoutError:
             chart = None
+        finally:
+            provider_sem.release()
         if not chart:
             return web.json_response({"error": "chart_unavailable"}, status=503)
-        return web.json_response(chart)
+        return web.json_response(chart, headers={"Cache-Control": "public, max-age=60"})
 
     async def api_stocks(request: web.Request) -> web.Response:
         if not ip_limiter.allow(_client_ip(request)):
             return web.json_response({"error": "rate_limited"}, status=429)
         force = _allow_public_force(request, "stocks", cooldown=30.0)
         try:
-            items = await asyncio.wait_for(stock_svc.stock_snapshot(force=force), 14.0)
+            try:
+                coro = stock_svc.stock_snapshot(force=force, stale_while_revalidate=not force)
+            except TypeError:
+                coro = stock_svc.stock_snapshot(force=force)
+            items = await asyncio.wait_for(coro, 4.5)
         except TimeoutError:
             items = []
-        return web.json_response({"items": items, "ts": int(time.time())})
+        return web.json_response(
+            {"items": items, "ts": int(time.time())},
+            headers={"Cache-Control": "public, max-age=30, stale-while-revalidate=120"},
+        )
 
     async def api_stock_chart(request: web.Request) -> web.Response:
         if not ip_limiter.allow(_client_ip(request)):
@@ -3394,27 +3438,44 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         if rng not in VALID_RANGES:
             rng = "1d"
         try:
-            chart = await asyncio.wait_for(stock_svc.stock_chart(sym, rng), 12.0)
+            await asyncio.wait_for(provider_sem.acquire(), 1.5)
+        except TimeoutError:
+            return web.json_response({"error": "provider_busy"}, status=503, headers={"Retry-After": "2"})
+        try:
+            chart = await asyncio.wait_for(stock_svc.stock_chart(sym, rng), 6.0)
         except TimeoutError:
             chart = None
+        finally:
+            provider_sem.release()
         if not chart:
             return web.json_response({"error": "chart_unavailable"}, status=503)
-        return web.json_response(chart)
+        return web.json_response(chart, headers={"Cache-Control": "public, max-age=60"})
+
+    _manifest_cache: dict[str, PreparedAsset] = {}
+    _icon_svg_asset = prepare_asset(
+        LOGO_SVG,
+        content_type="image/svg+xml",
+        charset="utf-8",
+        headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=604800, immutable"},
+    )
 
     async def tonconnect_manifest(request: web.Request) -> web.Response:
         base = _public_base(settings) or f"{request.scheme}://{request.host}"
-        return web.json_response(
-            {"url": base, "name": "TonGram Payment", "iconUrl": f"{base}/icon.svg"},
-            headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=3600"},
-        )
+        asset = _manifest_cache.get(base)
+        if asset is None:
+            if len(_manifest_cache) >= 32:
+                _manifest_cache.clear()
+            asset = prepare_asset(
+                json.dumps({"url": base, "name": "TonGram Payment", "iconUrl": f"{base}/icon.svg"}),
+                content_type="application/json",
+                charset="utf-8",
+                headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=86400"},
+            )
+            _manifest_cache[base] = asset
+        return serve_prepared(request, asset)
 
     async def icon_svg(request: web.Request) -> web.Response:
-        return web.Response(
-            text=LOGO_SVG,
-            content_type="image/svg+xml",
-            charset="utf-8",
-            headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=86400"},
-        )
+        return serve_prepared(request, _icon_svg_asset)
 
     async def api_pos_create(request: web.Request) -> web.Response:
         user, _ = await _auth_webapp(request)
@@ -3719,28 +3780,20 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         return web.json_response({"deleted": True})
 
     _inline_icon_path = Path(__file__).resolve().parent / "static" / "inline-icon.png"
-    _inline_icon_bytes = _inline_icon_path.read_bytes() if _inline_icon_path.is_file() else b""
-    _tc_ui_path = Path(__file__).resolve().parent / "static" / "tonconnect-ui.min.js"
-    _tc_ui_bytes = _tc_ui_path.read_bytes() if _tc_ui_path.is_file() else b""
-
-    async def root_redirect(request: web.Request) -> web.Response:
-        qs = f"?{request.query_string}" if request.query_string else ""
-        raise web.HTTPFound(f"/app{qs}")
-
-    async def inline_icon_png(_request: web.Request) -> web.Response:
-        if not _inline_icon_bytes:
-            return web.Response(status=404, text="Not found")
-        return web.Response(
-            body=_inline_icon_bytes,
+    _inline_icon_asset = (
+        prepare_asset(
+            _inline_icon_path.read_bytes(),
             content_type="image/png",
-            headers={"Cache-Control": "public, max-age=86400"},
+            charset=None,
+            headers={"Cache-Control": "public, max-age=604800, immutable"},
+            compress=False,
         )
-
-    async def tonconnect_ui_js(_request: web.Request) -> web.Response:
-        if not _tc_ui_bytes:
-            return web.Response(status=404, text="Not found")
-        return web.Response(
-            body=_tc_ui_bytes,
+        if _inline_icon_path.is_file() else None
+    )
+    _tc_ui_path = Path(__file__).resolve().parent / "static" / "tonconnect-ui.min.js"
+    _tc_ui_asset = (
+        prepare_asset(
+            _tc_ui_path.read_bytes(),
             content_type="application/javascript",
             charset="utf-8",
             headers={
@@ -3748,6 +3801,22 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
                 "X-Content-Type-Options": "nosniff",
             },
         )
+        if _tc_ui_path.is_file() else None
+    )
+
+    async def root_redirect(request: web.Request) -> web.Response:
+        qs = f"?{request.query_string}" if request.query_string else ""
+        raise web.HTTPFound(f"/app{qs}")
+
+    async def inline_icon_png(request: web.Request) -> web.Response:
+        if _inline_icon_asset is None:
+            return web.Response(status=404, text="Not found")
+        return serve_prepared(request, _inline_icon_asset)
+
+    async def tonconnect_ui_js(request: web.Request) -> web.Response:
+        if _tc_ui_asset is None:
+            return web.Response(status=404, text="Not found")
+        return serve_prepared(request, _tc_ui_asset)
 
     app.router.add_get("/", root_redirect)
     app.router.add_get("/app", app_page)

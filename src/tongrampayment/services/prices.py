@@ -130,7 +130,9 @@ class PriceService:
         res: Decimal | None = await self._singleflight(("rate", asset), _load)
         return res
 
-    async def market_snapshot(self, *, force: bool = False) -> list[dict[str, Any]]:
+    async def market_snapshot(
+        self, *, force: bool = False, stale_while_revalidate: bool = False,
+    ) -> list[dict[str, Any]]:
         """Live USD prices + 24h change + daily sparklines for gateway assets and major cryptos (cached 30s)."""
         now = self._clock()
         if not force and self._market_cache and now - self._market_cache[0] < MARKET_CACHE_SECONDS:
@@ -163,6 +165,17 @@ class PriceService:
                             self._cache[row["symbol"]] = (t0, p)
                 return items
             self._market_failed_at = t0
+            return stale
+
+        if stale_while_revalidate and not force and stale:
+            task = self._inflight.get("market_snapshot")
+            if task is None or task.done():
+                bg = asyncio.create_task(_load())
+                self._inflight["market_snapshot"] = bg
+                bg.add_done_callback(
+                    lambda t: self._inflight.pop("market_snapshot", None)
+                    if self._inflight.get("market_snapshot") is t else None
+                )
             return stale
 
         res: list[dict[str, Any]] = await self._singleflight("market_snapshot", _load)
