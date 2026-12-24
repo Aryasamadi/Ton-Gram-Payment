@@ -57,6 +57,9 @@ EXTRA_I18N: dict[str, dict[str, str]] = {
         "adm_bc_send": "Queue Broadcast", "adm_bc_ok": "Broadcast queued",
         "adm_ch_title": "Required Channel", "adm_ch_ph": "@channel or -100...", "adm_ch_save": "Save Channel",
         "adm_audit": "Audit Log", "adm_sys_ev": "System Events", "adm_provs_hd": "Blockchain Providers",
+        "adm_cfm_app": "Approve and confirm this payment?", "adm_cfm_rej": "Reject this payment?",
+        "adm_cfm_blk": "Change this user's access status?", "adm_cfm_del_ann": "Delete this announcement?",
+        "adm_cfm_bc": "Queue this broadcast to ALL active bot users?",
     },
     "fa": {
         "stk_title": "۱۵ سهام برتر شرکت‌های جهان", "stk_all": "همهٔ سهام‌ها", "stk_err": "قیمت سهام‌ها موقتاً در دسترس نیست",
@@ -101,6 +104,9 @@ EXTRA_I18N: dict[str, dict[str, str]] = {
         "adm_bc_send": "ثبت در صف ارسال", "adm_bc_ok": "ارسال همگانی در صف قرار گرفت",
         "adm_ch_title": "کانال اجباری", "adm_ch_ph": "@channel یا -100...", "adm_ch_save": "ذخیره کانال",
         "adm_audit": "گزارش عملیات مدیران", "adm_sys_ev": "رویدادهای سیستم", "adm_provs_hd": "سرویس‌های بلاکچین",
+        "adm_cfm_app": "این پرداخت به‌صورت دستی تأیید شود؟", "adm_cfm_rej": "این پرداخت رد شود؟",
+        "adm_cfm_blk": "وضعیت دسترسی این کاربر تغییر داده شود؟", "adm_cfm_del_ann": "این اعلامیه حذف شود؟",
+        "adm_cfm_bc": "این پیام همگانی برای تمام کاربران فعال ربات در صف ارسال قرار بگیرد؟",
     },
     "ru": {
         "stk_title": "Топ-15 мировых акций", "stk_all": "Все акции", "stk_err": "Котировки акций недоступны",
@@ -145,6 +151,9 @@ EXTRA_I18N: dict[str, dict[str, str]] = {
         "adm_bc_send": "Запустить рассылку", "adm_bc_ok": "Рассылка в очереди",
         "adm_ch_title": "Обязательный канал", "adm_ch_ph": "@channel или -100...", "adm_ch_save": "Сохранить",
         "adm_audit": "Аудит-лог", "adm_sys_ev": "Системные события", "adm_provs_hd": "Блокчейн-провайдеры",
+        "adm_cfm_app": "Подтвердить этот платёж вручную?", "adm_cfm_rej": "Отклонить этот платёж?",
+        "adm_cfm_blk": "Изменить статус доступа пользователя?", "adm_cfm_del_ann": "Удалить это объявление?",
+        "adm_cfm_bc": "Отправить рассылку ВСЕМ активным пользователям?",
     },
     "ar": {
         "stk_title": "أفضل 15 سهماً عالمياً", "stk_all": "كل الأسهم", "stk_err": "أسعار الأسهم غير متاحة",
@@ -189,6 +198,9 @@ EXTRA_I18N: dict[str, dict[str, str]] = {
         "adm_bc_send": "إرسال للبث", "adm_bc_ok": "تمت جدولة البث",
         "adm_ch_title": "القناة الإلزامية", "adm_ch_ph": "@channel أو -100...", "adm_ch_save": "حفظ القناة",
         "adm_audit": "سجل العمليات", "adm_sys_ev": "أحداث النظام", "adm_provs_hd": "مزودو البلوكشين",
+        "adm_cfm_app": "الموافقة على هذه الدفعة وتأكيدها يدوياً؟", "adm_cfm_rej": "رفض هذه الدفعة؟",
+        "adm_cfm_blk": "تغيير حالة وصول هذا المستخدم؟", "adm_cfm_del_ann": "حذف هذا الإعلان؟",
+        "adm_cfm_bc": "جدولة هذا البث لجميع مستخدمي البوت النشطين؟",
     },
 }
 
@@ -203,9 +215,31 @@ EXTRA_CSS = """
 }
 .marquee-vp.dragging{cursor:grabbing}
 .marquee-track{display:flex;gap:9px;width:max-content;will-change:transform;align-items:stretch}
-.mkt-tile{min-width:136px;padding:10px 11px 8px;display:flex;flex-direction:column;justify-content:space-between}
+.mkt-tile{
+  min-width:136px;padding:10px 11px 8px;display:flex;flex-direction:column;justify-content:space-between;
+  position:relative;overflow:hidden;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.52),0 6px 18px rgba(10,36,88,.07);
+  transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s cubic-bezier(.22,1,.36,1),border-color .22s;
+}
+.mkt-tile::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(155deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,0) 44%);
+}
+.mkt-tile:active{transform:scale(.965)}
 .mkt-spark{width:100%;height:24px;display:block;margin-top:6px;overflow:visible}
 .stk-sector{font-size:.63rem;color:var(--mu);font-weight:700;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes tgpShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.tgp-skel{
+  height:14px;border-radius:9px;margin:7px 0;
+  background:linear-gradient(90deg,rgba(148,163,184,.12) 25%,rgba(56,189,248,.22) 50%,rgba(148,163,184,.12) 75%);
+  background-size:200% 100%;animation:tgpShimmer 1.35s ease-in-out infinite;
+}
+.adm-kpi,.adm-card{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),var(--sh-sm);
+  transition:transform .2s cubic-bezier(.22,1,.36,1),border-color .2s;
+}
+.adm-kpi:active{transform:scale(.97)}
+.btn-busy{opacity:.66;pointer-events:none;position:relative}
 
 /* Advanced Interactive Chart */
 .cchart-wrap{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -497,11 +531,12 @@ EXTRA_JS = r"""
       if (!_mqLastTs) _mqLastTs = ts;
       var elapsed = ts - _mqLastTs;
       // cap at ~30fps: halves the CPU/GPU work, imperceptible for a slow ticker
-      if (elapsed < 32){ _mqRaf = requestAnimationFrame(_tickMarquees); return; }
-      var dt = Math.min(0.08, elapsed / 1000);
+      if (elapsed < 16){ _mqRaf = requestAnimationFrame(_tickMarquees); return; }
+      var dt = Math.min(0.06, elapsed / 1000);
       _mqLastTs = ts;
       var activeAny = false;
       var now = Date.now();
+      var reducedMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
       Object.keys(_mqStates).forEach(function(key){
         var st = _mqStates[key];
         var vp = document.getElementById(st.id);
@@ -519,8 +554,8 @@ EXTRA_JS = r"""
         if (!st.dragging){
           if (Math.abs(st.vel) > 4){
             st.x += st.vel * dt;
-            st.vel *= Math.pow(0.05, dt);
-          } else if (now >= st.resumeAt){
+            st.vel *= Math.pow(0.04, dt);
+          } else if (!reducedMotion && now >= st.resumeAt){
             st.x += st.dir * st.speed * dt;
           }
         }
@@ -539,7 +574,7 @@ EXTRA_JS = r"""
       var vp = document.getElementById(id);
       if (!vp) return;
       var prev = _mqStates[key];
-      var st = prev || {id: id, dir: dir, speed: speed, x: 0, vel: 0, dragging: false, resumeAt: 0, moved: 0};
+      var st = prev || {id: id, dir: dir, speed: speed, x: 0, vel: 0, dragging: false, resumeAt: 0, moved: 0, visible: true};
       st.id = id; st.dir = dir; st.speed = speed;
       _mqStates[key] = st;
 
@@ -554,6 +589,8 @@ EXTRA_JS = r"""
           st.moved = 0;
           startX = lastX = e.clientX;
           lastT = performance.now();
+          var trk = vp.firstElementChild;
+          if (trk) st.half = trk.scrollWidth / 2;
           vp.classList.add("dragging");
           try{ vp.setPointerCapture(pid); }catch(_e){}
         });
@@ -569,7 +606,7 @@ EXTRA_JS = r"""
           lastT = nowT;
           var track = vp.firstElementChild;
           if (track){
-            var half = track.scrollWidth / 2;
+            var half = st.half || (track.scrollWidth / 2);
             st.x = _wrapOffset(st.x, half);
             track.style.transform = "translate3d(" + st.x.toFixed(2) + "px,0,0)";
           }
@@ -585,9 +622,18 @@ EXTRA_JS = r"""
         vp.addEventListener("pointerup", endDrag);
         vp.addEventListener("pointercancel", endDrag);
       }
-      if (!st.io && "IntersectionObserver" in window){
-        st.io = new IntersectionObserver(function(en){ st.visible = en[0].isIntersecting; }, {threshold: 0});
-        st.io.observe(vp);
+      // D-03: always re-attach IntersectionObserver when DOM re-render replaces `vp`,
+      // otherwise the detached old node leaves `st.visible = false` forever and freezes the strip!
+      if (st.vp !== vp){
+        if (st.io){ try{ st.io.disconnect(); }catch(_e){} st.io = null; }
+        st.vp = vp;
+        st.visible = true;
+        if ("IntersectionObserver" in window){
+          st.io = new IntersectionObserver(function(en){
+            if (en && en[0]) st.visible = en[0].isIntersecting;
+          }, {threshold: 0});
+          st.io.observe(vp);
+        }
       }
       st.half = 0;
       _mqLastTs = 0;
@@ -850,7 +896,8 @@ EXTRA_JS = r"""
     }
 
     function loadStocks(force){
-      fetch("/api/app/stocks" + (force ? "?force=1" : ""))
+      var hdrs = (force && S.initData) ? {"X-Telegram-Init-Data": S.initData} : {};
+      fetch("/api/app/stocks" + (force ? "?force=1" : ""), {headers: hdrs})
         .then(function(r){ return r.json(); })
         .then(function(j){
           if (j && Array.isArray(j.items) && !j.items.length && !(S.stocks && S.stocks.length)){
@@ -1149,9 +1196,20 @@ EXTRA_JS = r"""
       });
 
       function setBody(h){ var el = document.getElementById("adm-body"); if (el) el.innerHTML = h; }
+      function skelHtml(){
+        return '<div class="adm-card"><div class="tgp-skel" style="width:48%"></div><div class="tgp-skel" style="width:86%"></div><div class="tgp-skel" style="width:64%"></div></div>'
+          + '<div class="adm-card"><div class="tgp-skel" style="width:55%"></div><div class="tgp-skel" style="width:78%"></div></div>';
+      }
+      function withBusy(btn, fn){
+        if (!btn || btn.disabled) return;
+        btn.disabled = true; btn.classList.add("btn-busy");
+        Promise.resolve().then(fn).finally(function(){
+          if (btn){ btn.disabled = false; btn.classList.remove("btn-busy"); }
+        });
+      }
 
       function loadTab(tab){
-        setBody('<div class="empty">'+esc(t("chart_loading"))+'</div>');
+        setBody(skelHtml());
         if (tab === "ov") loadOverview();
         else if (tab === "ann") loadAnns();
         else if (tab === "usr") loadUsers("", "all");
@@ -1181,14 +1239,17 @@ EXTRA_JS = r"""
             + '<button class="btn-sec" id="adm-exp" type="button">📥 '+esc(t("adm_export"))+'</button>'
           );
           document.getElementById("adm-exp").onclick = function(){
-            fetch("/api/app/admin/export?days=30", {headers: {"X-Telegram-Init-Data": S.initData}})
-              .then(function(r){ return r.blob(); })
-              .then(function(blob){
-                var u = URL.createObjectURL(blob), a = document.createElement("a");
-                a.href = u; a.download = "tgp-payments-30d.csv"; a.click();
-                setTimeout(function(){ URL.revokeObjectURL(u); }, 2000);
-                haptic("ok");
-              }).catch(function(){ toast("Export failed"); });
+            var btn = this;
+            withBusy(btn, function(){
+              return fetch("/api/app/admin/export?days=30", {headers: {"X-Telegram-Init-Data": S.initData}})
+                .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+                .then(function(blob){
+                  var u = URL.createObjectURL(blob), a = document.createElement("a");
+                  a.href = u; a.download = "tgp-payments-30d.csv"; a.click();
+                  setTimeout(function(){ URL.revokeObjectURL(u); }, 2000);
+                  haptic("ok");
+                }).catch(function(){ toast("Export failed"); });
+            });
           };
         }).catch(function(e){ setBody('<div class="empty">'+esc(e.message)+'</div>'); });
       }
@@ -1223,6 +1284,7 @@ EXTRA_JS = r"""
           }).join("") || '<div class="empty">'+esc(t("ann_empty"))+'</div>';
           setBody(formHtml + listHtml);
           document.getElementById("an-save").onclick = function(){
+            var btn = this;
             var payload = {
               title: document.getElementById("an-ti").value,
               body: document.getElementById("an-bd").value,
@@ -1236,20 +1298,29 @@ EXTRA_JS = r"""
               pinned: document.getElementById("an-pin").checked,
               active: true
             };
-            api("POST", "/api/app/admin/announcements", payload).then(function(){
-              haptic("ok"); toast(t("ann_saved")); loadAnns(); loadBootstrap();
-            }).catch(function(e){ toast(e.message); });
+            withBusy(btn, function(){
+              return api("POST", "/api/app/admin/announcements", payload).then(function(){
+                haptic("ok"); toast(t("ann_saved")); loadAnns(); loadBootstrap();
+              }).catch(function(e){ toast(e.message); });
+            });
           };
           document.querySelectorAll("[data-an-tog]").forEach(function(b){
             b.onclick = function(){
-              api("POST", "/api/app/admin/announcements/" + encodeURIComponent(b.getAttribute("data-an-tog")) + "/toggle")
-                .then(function(){ haptic("ok"); loadAnns(); loadBootstrap(); }).catch(function(e){ toast(e.message); });
+              withBusy(b, function(){
+                return api("POST", "/api/app/admin/announcements/" + encodeURIComponent(b.getAttribute("data-an-tog")) + "/toggle")
+                  .then(function(){ haptic("ok"); loadAnns(); loadBootstrap(); }).catch(function(e){ toast(e.message); });
+              });
             };
           });
           document.querySelectorAll("[data-an-del]").forEach(function(b){
             b.onclick = function(){
-              api("DELETE", "/api/app/admin/announcements/" + encodeURIComponent(b.getAttribute("data-an-del")))
-                .then(function(){ haptic("ok"); loadAnns(); loadBootstrap(); }).catch(function(e){ toast(e.message); });
+              var aid = b.getAttribute("data-an-del");
+              confirmSheet(t("adm_cfm_del_ann"), function(){
+                withBusy(b, function(){
+                  return api("DELETE", "/api/app/admin/announcements/" + encodeURIComponent(aid))
+                    .then(function(){ haptic("ok"); closeBubbleModal(); loadAnns(); loadBootstrap(); }).catch(function(e){ toast(e.message); });
+                });
+              });
             };
           });
         }).catch(function(e){ setBody('<div class="empty">'+esc(e.message)+'</div>'); });
@@ -1277,22 +1348,29 @@ EXTRA_JS = r"""
           document.getElementById("au-go").onclick = function(){ loadUsers(document.getElementById("au-q").value, document.getElementById("au-s").value); };
           document.querySelectorAll("[data-u-st]").forEach(function(b){
             b.onclick = function(){
-              api("POST", "/api/app/admin/users/"+b.getAttribute("data-u-st")+"/status", {status: b.getAttribute("data-ns")})
-                .then(function(){ haptic("ok"); loadUsers(q, st); }).catch(function(e){ toast(e.message); });
+              var uid = b.getAttribute("data-u-st"), ns = b.getAttribute("data-ns");
+              confirmSheet(t("adm_cfm_blk") + " (" + uid + " → " + ns + ")", function(){
+                withBusy(b, function(){
+                  return api("POST", "/api/app/admin/users/"+uid+"/status", {status: ns})
+                    .then(function(){ haptic("ok"); closeBubbleModal(); loadUsers(q, st); }).catch(function(e){ toast(e.message); });
+                });
+              });
             };
           });
           document.querySelectorAll("[data-u-ins]").forEach(function(b){
             b.onclick = function(){
-              api("GET", "/api/app/admin/users/"+b.getAttribute("data-u-ins")).then(function(d){
-                var ws = (d.wallets||[]).map(function(w){ return w.chain.toUpperCase()+" ["+w.status+"] "+w.address; }).join("\n") || "—";
-                openBubbleModal(
-                  '<h4>👤 '+esc(d.user.display_name)+' ('+d.user.telegram_id+')</h4>'
-                  + '<div class="adm-sub">Wallets ('+(d.wallets||[]).length+') · Links ('+(d.links||[]).length+') · Orders ('+d.orders_total+')</div>'
-                  + '<div class="codebox" style="margin-top:8px;white-space:pre-wrap">'+esc(ws)+'</div>'
-                  + '<button class="btn-sec" id="ui-cl" type="button">'+esc(t("close"))+'</button>', true
-                );
-                document.getElementById("ui-cl").onclick = closeBubbleModal;
-              }).catch(function(e){ toast(e.message); });
+              withBusy(b, function(){
+                return api("GET", "/api/app/admin/users/"+b.getAttribute("data-u-ins")).then(function(d){
+                  var ws = (d.wallets||[]).map(function(w){ return w.chain.toUpperCase()+" ["+w.status+"] "+w.address; }).join("\n") || "—";
+                  openBubbleModal(
+                    '<h4>👤 '+esc(d.user.display_name)+' ('+d.user.telegram_id+')</h4>'
+                    + '<div class="adm-sub">Wallets ('+(d.wallets||[]).length+') · Links ('+(d.links||[]).length+') · Orders ('+d.orders_total+')</div>'
+                    + '<div class="codebox" style="margin-top:8px;white-space:pre-wrap">'+esc(ws)+'</div>'
+                    + '<button class="btn-sec" id="ui-cl" type="button">'+esc(t("close"))+'</button>', true
+                  );
+                  document.getElementById("ui-cl").onclick = closeBubbleModal;
+                }).catch(function(e){ toast(e.message); });
+              });
             };
           });
         }).catch(function(e){ setBody('<div class="empty">'+esc(e.message)+'</div>'); });
@@ -1306,8 +1384,8 @@ EXTRA_JS = r"""
               + '<div class="adm-sub">'+esc(p.payer_name)+' → '+esc(p.recipient_name)+'</div>'
               + '<div class="acts" style="margin-top:7px">'
               + '<button class="chip" data-p-ins="'+esc(p.id)+'" type="button">'+esc(t("adm_events"))+'</button>'
-              + (p.can_approve ? '<button class="chip pri" data-p-app="'+esc(p.id)+'" type="button">✅ '+esc(t("adm_approve"))+'</button>' : '')
-              + (p.can_reject ? '<button class="chip er" data-p-rej="'+esc(p.id)+'" type="button">❌ '+esc(t("adm_reject"))+'</button>' : '')
+              + (p.can_approve ? '<button class="chip pri" data-p-app="'+esc(p.id)+'" data-p-code="'+esc(p.tracking_code)+'" type="button">✅ '+esc(t("adm_approve"))+'</button>' : '')
+              + (p.can_reject ? '<button class="chip er" data-p-rej="'+esc(p.id)+'" data-p-code="'+esc(p.tracking_code)+'" type="button">❌ '+esc(t("adm_reject"))+'</button>' : '')
               + '</div></div>';
           }).join("") || '<div class="empty">—</div>';
           setBody(
@@ -1320,29 +1398,41 @@ EXTRA_JS = r"""
           document.getElementById("ap-go").onclick = function(){ loadPayments(document.getElementById("ap-q").value, document.getElementById("ap-g").value); };
           document.querySelectorAll("[data-p-app]").forEach(function(b){
             b.onclick = function(){
-              api("POST", "/api/app/admin/payments/"+encodeURIComponent(b.getAttribute("data-p-app"))+"/approve")
-                .then(function(){ haptic("ok"); loadPayments(q, grp); }).catch(function(e){ toast(e.message); });
+              var pid = b.getAttribute("data-p-app"), code = b.getAttribute("data-p-code") || "";
+              confirmSheet(t("adm_cfm_app") + (code ? " (" + code + ")" : ""), function(){
+                withBusy(b, function(){
+                  return api("POST", "/api/app/admin/payments/"+encodeURIComponent(pid)+"/approve")
+                    .then(function(){ haptic("ok"); closeBubbleModal(); loadPayments(q, grp); }).catch(function(e){ toast(e.message); });
+                });
+              });
             };
           });
           document.querySelectorAll("[data-p-rej]").forEach(function(b){
             b.onclick = function(){
-              api("POST", "/api/app/admin/payments/"+encodeURIComponent(b.getAttribute("data-p-rej"))+"/reject")
-                .then(function(){ haptic("ok"); loadPayments(q, grp); }).catch(function(e){ toast(e.message); });
+              var pid = b.getAttribute("data-p-rej"), code = b.getAttribute("data-p-code") || "";
+              confirmSheet(t("adm_cfm_rej") + (code ? " (" + code + ")" : ""), function(){
+                withBusy(b, function(){
+                  return api("POST", "/api/app/admin/payments/"+encodeURIComponent(pid)+"/reject")
+                    .then(function(){ haptic("ok"); closeBubbleModal(); loadPayments(q, grp); }).catch(function(e){ toast(e.message); });
+                });
+              });
             };
           });
           document.querySelectorAll("[data-p-ins]").forEach(function(b){
             b.onclick = function(){
-              api("GET", "/api/app/admin/payments/"+encodeURIComponent(b.getAttribute("data-p-ins"))).then(function(d){
-                var evs = (d.events||[]).map(function(e){ return (e.from||"—")+" → "+e.to+" ("+(e.actor||"")+") "+(e.reason||""); }).join("\n") || "—";
-                openBubbleModal(
-                  '<h4>💳 '+esc(d.payment.tracking_code)+'</h4>'
-                  + '<div class="adm-sub">'+esc(d.payment.formatted_amount)+' · '+esc(d.payment.status_label)+'</div>'
-                  + (d.payment.matched_tx_hash ? '<div class="codebox" style="margin-top:6px">TX: '+esc(d.payment.matched_tx_hash)+'</div>' : '')
-                  + '<div class="codebox" style="margin-top:6px;white-space:pre-wrap">'+esc(evs)+'</div>'
-                  + '<button class="btn-sec" id="pi-cl" type="button">'+esc(t("close"))+'</button>', true
-                );
-                document.getElementById("pi-cl").onclick = closeBubbleModal;
-              }).catch(function(e){ toast(e.message); });
+              withBusy(b, function(){
+                return api("GET", "/api/app/admin/payments/"+encodeURIComponent(b.getAttribute("data-p-ins"))).then(function(d){
+                  var evs = (d.events||[]).map(function(e){ return (e.from||"—")+" → "+e.to+" ("+(e.actor||"")+") "+(e.reason||""); }).join("\n") || "—";
+                  openBubbleModal(
+                    '<h4>💳 '+esc(d.payment.tracking_code)+'</h4>'
+                    + '<div class="adm-sub">'+esc(d.payment.formatted_amount)+' · '+esc(d.payment.status_label)+'</div>'
+                    + (d.payment.matched_tx_hash ? '<div class="codebox" style="margin-top:6px">TX: '+esc(d.payment.matched_tx_hash)+'</div>' : '')
+                    + '<div class="codebox" style="margin-top:6px;white-space:pre-wrap">'+esc(evs)+'</div>'
+                    + '<button class="btn-sec" id="pi-cl" type="button">'+esc(t("close"))+'</button>', true
+                  );
+                  document.getElementById("pi-cl").onclick = closeBubbleModal;
+                }).catch(function(e){ toast(e.message); });
+              });
             };
           });
         }).catch(function(e){ setBody('<div class="empty">'+esc(e.message)+'</div>'); });
@@ -1373,15 +1463,19 @@ EXTRA_JS = r"""
               var id = b.getAttribute("data-tk-ans");
               var txt = (document.getElementById("tk-ans-"+id).value || "").trim();
               if (!txt) return;
-              api("POST", "/api/app/admin/tickets/"+id+"/answer", {answer: txt}).then(function(){
-                haptic("ok"); toast(t("adm_sent_tg")); loadTickets(st);
-              }).catch(function(e){ toast(e.message); });
+              withBusy(b, function(){
+                return api("POST", "/api/app/admin/tickets/"+id+"/answer", {answer: txt}).then(function(){
+                  haptic("ok"); toast(t("adm_sent_tg")); loadTickets(st);
+                }).catch(function(e){ toast(e.message); });
+              });
             };
           });
           document.querySelectorAll("[data-tk-cl]").forEach(function(b){
             b.onclick = function(){
-              api("POST", "/api/app/admin/tickets/"+b.getAttribute("data-tk-cl")+"/close")
-                .then(function(){ haptic("ok"); loadTickets(st); }).catch(function(e){ toast(e.message); });
+              withBusy(b, function(){
+                return api("POST", "/api/app/admin/tickets/"+b.getAttribute("data-tk-cl")+"/close")
+                  .then(function(){ haptic("ok"); loadTickets(st); }).catch(function(e){ toast(e.message); });
+              });
             };
           });
         }).catch(function(e){ setBody('<div class="empty">'+esc(e.message)+'</div>'); });
@@ -1421,23 +1515,33 @@ EXTRA_JS = r"""
             + '<div class="adm-card"><b>⚙️ '+esc(t("adm_sys_ev"))+'</b><div style="margin-top:8px">'+evHtml+'</div></div>'
           );
           document.getElementById("bc-go").onclick = function(){
+            var btn = this;
             var txt = (document.getElementById("bc-txt").value || "").trim();
             if (!txt) return;
-            api("POST", "/api/app/admin/broadcast", {text: txt}).then(function(r){
-              haptic("ok"); toast(t("adm_bc_ok") + " (#" + r.id + ")");
-              document.getElementById("bc-txt").value = "";
-            }).catch(function(e){ toast(e.message); });
+            confirmSheet(t("adm_cfm_bc"), function(){
+              withBusy(btn, function(){
+                return api("POST", "/api/app/admin/broadcast", {text: txt}).then(function(r){
+                  haptic("ok"); closeBubbleModal(); toast(t("adm_bc_ok") + " (#" + r.id + ")");
+                  document.getElementById("bc-txt").value = "";
+                }).catch(function(e){ toast(e.message); });
+              });
+            });
           };
           document.getElementById("ch-save").onclick = function(){
-            api("POST", "/api/app/admin/channel", {
-              chat: document.getElementById("ch-id").value,
-              enabled: document.getElementById("ch-en").checked
-            }).then(function(){ haptic("ok"); toast("Saved"); }).catch(function(e){ toast(e.message); });
+            var btn = this;
+            withBusy(btn, function(){
+              return api("POST", "/api/app/admin/channel", {
+                chat: document.getElementById("ch-id").value,
+                enabled: document.getElementById("ch-en").checked
+              }).then(function(){ haptic("ok"); toast("Saved"); }).catch(function(e){ toast(e.message); });
+            });
           };
           document.querySelectorAll("[data-pr-tog]").forEach(function(b){
             b.onclick = function(){
-              api("POST", "/api/app/admin/providers/"+b.getAttribute("data-pr-tog")+"/toggle")
-                .then(function(){ haptic("ok"); loadSystem(); }).catch(function(e){ toast(e.message); });
+              withBusy(b, function(){
+                return api("POST", "/api/app/admin/providers/"+b.getAttribute("data-pr-tog")+"/toggle")
+                  .then(function(){ haptic("ok"); loadSystem(); }).catch(function(e){ toast(e.message); });
+              });
             };
           });
         }).catch(function(e){ setBody('<div class="empty">'+esc(e.message)+'</div>'); });

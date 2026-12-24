@@ -2,7 +2,6 @@
 uniqueness (tracking code, comment, tx_hash, msg_hash, update_id, active job) is enforced by the schema."""
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import time
@@ -319,27 +318,26 @@ class PgStore(Store):
             raise DuplicateError("challenge") from exc
         return ch
 
-    async def get_challenge(self, challenge_id: str) -> Challenge | None:
-        r = await self.pool.fetchrow("SELECT * FROM sign_challenges WHERE id=$1", challenge_id)
-        if not r:
-            return None
+    @staticmethod
+    def _challenge(r: Any) -> Challenge:
         return Challenge(r["id"], r["user_id"], r["purpose"], r["payload_text"], r["network"], ep(r["created_at"]) or 0,
                          ep(r["expires_at"]) or 0, ep(r["used_at"]), r["chat_id"], r["message_id"], r["result"],
                          r["address_raw"], int(r["amount_nano"]) if r["amount_nano"] is not None else None)
+
+    async def get_challenge(self, challenge_id: str) -> Challenge | None:
+        r = await self.pool.fetchrow("SELECT * FROM sign_challenges WHERE id=$1", challenge_id)
+        return self._challenge(r) if r else None
 
     async def create_micropay_challenge(self, ch: Challenge, now: float) -> tuple[Challenge, str]:
         async with self.pool.acquire() as c, c.transaction():
             # Serialize per address so two concurrent starts cannot both create a challenge.
             await c.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"micropay:{ch.address_raw}")
             r = await c.fetchrow(
-                """SELECT id, user_id FROM sign_challenges WHERE purpose='micro_payment' AND address_raw=$1
+                """SELECT * FROM sign_challenges WHERE purpose='micro_payment' AND address_raw=$1
                    AND used_at IS NULL AND expires_at > $2 ORDER BY created_at DESC LIMIT 1""",
                 ch.address_raw, dt(now))
             if r is not None:
-                existing = await self.get_challenge(r["id"])
-                if existing is None:  # pragma: no cover - row seen above inside the same transaction
-                    raise DuplicateError("challenge")
-                return existing, ("existing" if r["user_id"] == ch.user_id else "busy")
+                return self._challenge(r), ("existing" if r["user_id"] == ch.user_id else "busy")
             await c.execute(
                 """INSERT INTO sign_challenges(id, user_id, purpose, payload_text, network, created_at, expires_at,
                      address_raw, amount_nano) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)""",
@@ -670,11 +668,17 @@ class PgStore(Store):
         return [_intent(r) for r in rows]
 
     async def purge_operational(self, keep_days: int) -> None:
-        async with self.pool.acquire() as c, c.transaction():
-            # one purge at a time across all workers; a second caller simply skips
-            if not await c.fetchval("SELECT pg_try_advisory_xact_lock(727002)"):
+        batch_limit = 5000
+        for _ in range(20):
+            async with self.pool.acquire() as c, c.transaction():
+                # one purge at a time across all workers; a second caller simply skips
+                if not await c.fetchval("SELECT pg_try_advisory_xact_lock(727002)"):
+                    return
+                deleted = int(await c.fetchval(
+                    "SELECT tongrampayment_purge_operational_batch($1, $2)", keep_days, batch_limit,
+                ) or 0)
+            if deleted < batch_limit:
                 return
-            await c.execute("SELECT tongrampayment_purge_operational($1)", keep_days)
 
     # ---- support tickets (/man)
     async def open_ticket(self, user_id: int, body: str) -> Ticket | None:
@@ -1149,9 +1153,9 @@ class PgStore(Store):
         return [_intent(r) for r in rows], total
 
     async def admin_counts(self) -> dict[str, Any]:
-        status_rows, r = await asyncio.gather(
-            self.pool.fetch("SELECT status, count(*) AS n FROM payment_intents GROUP BY status"),
-            self.pool.fetchrow(
+        async with self.pool.acquire() as c:
+            status_rows = await c.fetch("SELECT status, count(*) AS n FROM payment_intents GROUP BY status")
+            r = await c.fetchrow(
                 """SELECT (SELECT count(*) FROM sent_reports WHERE status='pending') AS pending_reports,
                           (SELECT count(*) FROM jobs WHERE status IN ('queued','running')) AS jobs_queued,
                           (SELECT count(*) FROM jobs WHERE status='queued' AND attempts > 1) AS jobs_retrying,
@@ -1160,8 +1164,7 @@ class PgStore(Store):
                           (SELECT count(*) FROM notifications WHERE status IN ('failed','failed_blocked')) AS notif_failed,
                           (SELECT count(*) FROM system_events WHERE level IN ('ERROR','CRITICAL')
                              AND at > now() - interval '24 hours') AS errors_24h,
-                          (SELECT count(*) FROM users) AS users"""),
-        )
+                          (SELECT count(*) FROM users) AS users""")
         by = {row["status"]: int(row["n"]) for row in status_rows}
         out: dict[str, Any] = {k: int(v) for k, v in dict(r).items()}
         out["by_status"] = by

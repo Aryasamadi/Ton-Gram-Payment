@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import OrderedDict
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from typing import Any, Callable
 from urllib.parse import quote, urlencode
@@ -256,6 +257,10 @@ def build_stonfi_v1_swap_tx(
 class SwapService:
     """Lightweight non-custodial TON <-> USDT quote simulator & STON.fi v1 TON Connect tx builder."""
 
+    _MAX_QUOTE_CACHE = 512
+    _MAX_ROUTER_CACHE = 64
+    _MAX_JW_CACHE = 4096
+
     def __init__(
         self,
         *,
@@ -267,9 +272,16 @@ class SwapService:
         self._client = client or httpx.AsyncClient(timeout=3.0)
         self._owns_client = client is None
         self._clock = clock
-        self._cache: dict[tuple[str, str, str], tuple[float, dict[str, Any]]] = {}
-        self._router_cache: dict[str, tuple[float, dict[str, Any]]] = {}
-        self._jw_cache: dict[tuple[str, str], str] = {}
+        self._cache: OrderedDict[tuple[str, str, str], tuple[float, dict[str, Any]]] = OrderedDict()
+        self._router_cache: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
+        self._jw_cache: OrderedDict[tuple[str, str], str] = OrderedDict()
+
+    @staticmethod
+    def _lru_put(cache: OrderedDict[Any, Any], key: Any, val: Any, limit: int) -> None:
+        cache[key] = val
+        cache.move_to_end(key)
+        while len(cache) > limit:
+            cache.popitem(last=False)
 
     async def aclose(self) -> None:
         if self._owns_client:
@@ -285,6 +297,7 @@ class SwapService:
         key = (m_raw, o_obj.raw)
         cached = self._jw_cache.get(key)
         if cached:
+            self._jw_cache.move_to_end(key)
             return cached
         try:
             r = await self._client.get(
@@ -297,8 +310,9 @@ class SwapService:
             addr = data.get("address") if isinstance(data, dict) else None
             if isinstance(addr, str) and addr.strip():
                 parse_address(addr)
-                self._jw_cache[key] = addr.strip()
-                return self._jw_cache[key]
+                clean = addr.strip()
+                self._lru_put(self._jw_cache, key, clean, self._MAX_JW_CACHE)
+                return clean
         except Exception as exc:  # noqa: BLE001
             log.debug("STON.fi jetton wallet lookup failed: %s", exc)
         return None
@@ -307,6 +321,7 @@ class SwapService:
         now = self._clock()
         hit = self._router_cache.get(router_address)
         if hit and now - hit[0] < ROUTER_CACHE_SECONDS:
+            self._router_cache.move_to_end(router_address)
             return hit[1]
         try:
             r = await self._client.get(f"{STONFI_API_BASE}/v1/routers/{router_address}")
@@ -314,7 +329,7 @@ class SwapService:
                 data = r.json()
                 info = data.get("router") if isinstance(data, dict) and isinstance(data.get("router"), dict) else data
                 if isinstance(info, dict) and info.get("pton_wallet_address"):
-                    self._router_cache[router_address] = (now, info)
+                    self._lru_put(self._router_cache, router_address, (now, info), self._MAX_ROUTER_CACHE)
                     return info
         except Exception as exc:  # noqa: BLE001
             log.debug("STON.fi router info failed: %s", exc)
@@ -338,13 +353,14 @@ class SwapService:
         now = self._clock()
         hit = self._cache.get(cache_key)
         if hit and now - hit[0] < QUOTE_CACHE_SECONDS:
+            self._cache.move_to_end(cache_key)
             return dict(hit[1])
 
         links = build_swap_links(f_norm, t_norm, amt_str)
         result = await self._stonfi_quote(f_norm, t_norm, amt, amt_str, links, dex_v2=dex_v2)
         if result is None:
             result = await self._price_fallback_quote(f_norm, t_norm, amt, amt_str, links)
-        self._cache[cache_key] = (now, result)
+        self._lru_put(self._cache, cache_key, (now, result), self._MAX_QUOTE_CACHE)
         return dict(result)
 
     async def build_swap_tx(

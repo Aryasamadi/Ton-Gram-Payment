@@ -1,6 +1,7 @@
 """Delivers receipts, notices, admin alerts and widget state updates (durable, idempotent, retried)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Any, Callable
@@ -55,29 +56,39 @@ class Notifier:
         self.webhooks: Any = webhooks  # v2.1.0: WebhookDispatcher for outgoing merchant webhooks
 
     async def run_once(self, limit: int = 30) -> int:
-        sent = 0
-        for n in await self.store.due_notifications(self.clock(), limit):
-            try:
-                await self.deliver(n)
-                await self.store.mark_notification(n.id, "sent", None, None)
-                sent += 1
-            except TelegramError as exc:
-                if exc.blocked:
-                    await self.store.mark_notification(n.id, "failed_blocked", exc.description[:300], None)
-                    await self.store.set_bot_blocked(n.user_id, True)
-                    await self.store.add_system_event("WARNING", "notifier",
-                                                      f"{n.kind} to {n.user_id} failed: bot blocked/not started")
-                elif n.attempts + 1 >= MAX_ATTEMPTS:
-                    await self.store.mark_notification(n.id, "failed", exc.description[:300], None)
-                    await self.store.add_system_event("ERROR", "notifier", f"{n.kind} to {n.user_id} gave up: {exc}")
-                else:
-                    delay = exc.retry_after or min(600, 5 * 2 ** n.attempts)
-                    await self.store.mark_notification(n.id, "pending", exc.description[:300], self.clock() + delay)
-            except Exception as exc:  # noqa: BLE001
-                log.exception("notification %s failed", n.id)
-                await self.store.mark_notification(n.id, "pending", str(exc)[:300],
-                                                   self.clock() + min(600, 5 * 2 ** n.attempts))
-        return sent
+        due = await self.store.due_notifications(self.clock(), limit)
+        if not due:
+            return 0
+        sem = asyncio.Semaphore(5)
+
+        async def _send_one(n: Notification) -> int:
+            async with sem:
+                try:
+                    await self.deliver(n)
+                    await self.store.mark_notification(n.id, "sent", None, None)
+                    return 1
+                except TelegramError as exc:
+                    if exc.blocked:
+                        await self.store.mark_notification(n.id, "failed_blocked", exc.description[:300], None)
+                        await self.store.set_bot_blocked(n.user_id, True)
+                        await self.store.add_system_event("WARNING", "notifier",
+                                                          f"{n.kind} to {n.user_id} failed: bot blocked/not started")
+                    elif n.attempts + 1 >= MAX_ATTEMPTS:
+                        await self.store.mark_notification(n.id, "failed", exc.description[:300], None)
+                        await self.store.add_system_event("ERROR", "notifier",
+                                                          f"{n.kind} to {n.user_id} gave up: {exc}")
+                    else:
+                        delay = exc.retry_after or min(600, 5 * 2 ** n.attempts)
+                        await self.store.mark_notification(n.id, "pending", exc.description[:300],
+                                                           self.clock() + delay)
+                except Exception as exc:  # noqa: BLE001
+                    log.exception("notification %s failed", n.id)
+                    await self.store.mark_notification(n.id, "pending", str(exc)[:300],
+                                                       self.clock() + min(600, 5 * 2 ** n.attempts))
+                return 0
+
+        results = await asyncio.gather(*(_send_one(n) for n in due))
+        return sum(results)
 
     async def deliver(self, n: Notification) -> None:
         recipient = await self.store.get_user(n.user_id)

@@ -12,6 +12,7 @@ import csv
 import io
 import logging
 import time
+from collections.abc import Coroutine
 from typing import Any, Callable
 
 import httpx
@@ -94,10 +95,30 @@ class StockService:
         self._snap_failed_at: float = float("-inf")
         self._chart_cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
         self._chart_failed_at: dict[tuple[str, str], float] = {}
+        self._inflight: dict[Any, asyncio.Task[Any]] = {}
 
     async def aclose(self) -> None:
+        pending = [t for t in self._inflight.values() if not t.done()]
+        for t in pending:
+            t.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        self._inflight.clear()
         if self._owns_client:
             await self._client.aclose()
+
+    async def _singleflight(self, key: Any, factory: Callable[[], Coroutine[Any, Any, Any]]) -> Any:
+        task = self._inflight.get(key)
+        if task is None or task.done():
+            task = asyncio.create_task(factory())
+            self._inflight[key] = task
+
+            def _clear(t: asyncio.Task[Any]) -> None:
+                if self._inflight.get(key) is t:
+                    self._inflight.pop(key, None)
+
+            task.add_done_callback(_clear)
+        return await asyncio.shield(task)
 
     async def stock_snapshot(self, *, force: bool = False) -> list[dict[str, Any]]:
         now = self._clock()
@@ -107,27 +128,32 @@ class StockService:
         if not force and now - self._snap_failed_at < FAIL_BACKOFF_SECONDS:
             return stale
 
-        batch = await self._yahoo_spark_batch()
-        sem = asyncio.Semaphore(3)
+        async def _load() -> list[dict[str, Any]]:
+            t0 = self._clock()
+            batch = await self._yahoo_spark_batch()
+            sem = asyncio.Semaphore(3)
 
-        async def _one(row: tuple[str, str, str, str]) -> dict[str, Any] | None:
-            sym, name, stooq_sym, sector = row
-            if sym in batch:
-                return batch[sym]
-            async with sem:
-                res = await self._yahoo_quote(sym, name, sector)
-                if res is None:
-                    res = await self._stooq_quote(sym, name, stooq_sym, sector)
-                return res
+            async def _one(row: tuple[str, str, str, str]) -> dict[str, Any] | None:
+                sym, name, stooq_sym, sector = row
+                if sym in batch:
+                    return batch[sym]
+                async with sem:
+                    res = await self._yahoo_quote(sym, name, sector)
+                    if res is None:
+                        res = await self._stooq_quote(sym, name, stooq_sym, sector)
+                    return res
 
-        raw_rows = await asyncio.gather(*(_one(r) for r in TOP_STOCKS), return_exceptions=True)
-        items = [r for r in raw_rows if isinstance(r, dict)]
-        if items:
-            self._snap_cache = (now, items)
-            self._snap_failed_at = float("-inf")
-            return items
-        self._snap_failed_at = now
-        return stale
+            raw_rows = await asyncio.gather(*(_one(r) for r in TOP_STOCKS), return_exceptions=True)
+            items = [r for r in raw_rows if isinstance(r, dict)]
+            if items:
+                self._snap_cache = (t0, items)
+                self._snap_failed_at = float("-inf")
+                return items
+            self._snap_failed_at = t0
+            return stale
+
+        snap_res: list[dict[str, Any]] = await self._singleflight("stock_snapshot", _load)
+        return snap_res
 
     async def stock_chart(self, symbol: str, range_key: str = "1d") -> dict[str, Any] | None:
         sym = symbol.upper().strip()
@@ -146,34 +172,40 @@ class StockService:
 
         _, name, stooq_sym, sector = meta
         y_range, y_int = VALID_RANGES[rk]
-        pts = await self._yahoo_chart_points(sym, y_range, y_int, rk)
-        if not pts:
-            pts = await self._stooq_chart_points(stooq_sym, rk)
-        if pts and len(pts) >= 2:
-            prices = [p["price"] for p in pts]
-            first, last = prices[0], prices[-1]
-            lo, hi = min(prices), max(prices)
-            chg = round(((last - first) / first) * 100.0, 2) if first > 0 else 0.0
-            vol = round(((hi - lo) / first) * 100.0, 2) if first > 0 else 0.0
-            res = {
-                "symbol": sym,
-                "name": name,
-                "sector": sector,
-                "range": rk,
-                "points": pts,
-                "price": last,
-                "open": first,
-                "min": lo,
-                "max": hi,
-                "avg": round(sum(prices) / len(prices), 4),
-                "change_pct": chg,
-                "volatility_pct": vol,
-            }
-            self._chart_cache[key] = (now, res)
-            self._chart_failed_at.pop(key, None)
-            return res
-        self._chart_failed_at[key] = now
-        return stale
+
+        async def _load() -> dict[str, Any] | None:
+            t0 = self._clock()
+            pts = await self._yahoo_chart_points(sym, y_range, y_int, rk)
+            if not pts:
+                pts = await self._stooq_chart_points(stooq_sym, rk)
+            if pts and len(pts) >= 2:
+                prices = [p["price"] for p in pts]
+                first, last = prices[0], prices[-1]
+                lo, hi = min(prices), max(prices)
+                chg = round(((last - first) / first) * 100.0, 2) if first > 0 else 0.0
+                vol = round(((hi - lo) / first) * 100.0, 2) if first > 0 else 0.0
+                res = {
+                    "symbol": sym,
+                    "name": name,
+                    "sector": sector,
+                    "range": rk,
+                    "points": pts,
+                    "price": last,
+                    "open": first,
+                    "min": lo,
+                    "max": hi,
+                    "avg": round(sum(prices) / len(prices), 4),
+                    "change_pct": chg,
+                    "volatility_pct": vol,
+                }
+                self._chart_cache[key] = (t0, res)
+                self._chart_failed_at.pop(key, None)
+                return res
+            self._chart_failed_at[key] = t0
+            return stale
+
+        chart_res: dict[str, Any] | None = await self._singleflight(("stock_chart", key), _load)
+        return chart_res
 
     async def _yahoo_fetch(self, sym: str, y_range: str, y_int: str) -> dict[str, Any] | None:
         for host in ("query1", "query2"):

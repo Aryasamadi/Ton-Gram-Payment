@@ -243,23 +243,32 @@ class WebhookDispatcher:
         return False, resp.status_code, f"HTTP {resp.status_code}"
 
     async def run_once(self, limit: int = 20) -> int:
-        sent = 0
-        for d in await self.store.due_webhooks(self.clock(), limit):
-            link = await self.store.get_link(d.link_id)
-            secret, dec_err = self._decrypt_secret(link)
-            err: str | None
-            if dec_err:
-                ok, status, err = False, None, dec_err
-            else:
-                ok, status, err = await self._post(d.url, d.event, str(d.id), d.payload, secret or "")
-            if ok:
-                await self.store.mark_webhook(d.id, "sent", status, None, None)
-                sent += 1
-            elif d.attempts + 1 >= MAX_WEBHOOK_ATTEMPTS:
-                await self.store.mark_webhook(d.id, "failed", status, (err or "failed")[:300], None)
-                await self.store.add_system_event("WARNING", "webhooks",
-                                                  f"webhook {d.id} ({d.event}) gave up: {err}"[:500])
-            else:
-                delay = min(1800, 10 * (2 ** d.attempts))
-                await self.store.mark_webhook(d.id, "pending", status, (err or "error")[:300], self.clock() + delay)
-        return sent
+        due = await self.store.due_webhooks(self.clock(), limit)
+        if not due:
+            return 0
+        sem = asyncio.Semaphore(6)
+
+        async def _deliver_one(d: Any) -> int:
+            async with sem:
+                link = await self.store.get_link(d.link_id)
+                secret, dec_err = self._decrypt_secret(link)
+                err: str | None
+                if dec_err:
+                    ok, status, err = False, None, dec_err
+                else:
+                    ok, status, err = await self._post(d.url, d.event, str(d.id), d.payload, secret or "")
+                if ok:
+                    await self.store.mark_webhook(d.id, "sent", status, None, None)
+                    return 1
+                if d.attempts + 1 >= MAX_WEBHOOK_ATTEMPTS:
+                    await self.store.mark_webhook(d.id, "failed", status, (err or "failed")[:300], None)
+                    await self.store.add_system_event("WARNING", "webhooks",
+                                                      f"webhook {d.id} ({d.event}) gave up: {err}"[:500])
+                else:
+                    delay = min(1800, 10 * (2 ** d.attempts))
+                    await self.store.mark_webhook(d.id, "pending", status, (err or "error")[:300],
+                                                  self.clock() + delay)
+                return 0
+
+        results = await asyncio.gather(*(_deliver_one(d) for d in due))
+        return sum(results)

@@ -2540,7 +2540,8 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
   }}
 
   function loadMarkets(force){{
-    fetch("/api/app/markets"+(force?"?force=1":""))
+    var hdrs=(force&&S.initData)?{{"X-Telegram-Init-Data":S.initData}}:{{}};
+    fetch("/api/app/markets"+(force?"?force=1":""),{{headers:hdrs}})
       .then(function(r){{return r.json();}})
       .then(function(j){{
         if(j&&Array.isArray(j.items)){{
@@ -2637,10 +2638,39 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     user_limiter = RateLimiter(capacity=60, refill_per_second=2.0)
     swap_svc = swap if swap is not None else SwapService(prices=engine.prices)
     stock_svc = stocks if stocks is not None else StockService()
+    if swap is None:
+        async def _close_swap(_app: web.Application) -> None:
+            await swap_svc.aclose()
+        app.on_cleanup.append(_close_swap)
     if stocks is None:
         async def _close_stocks(_app: web.Application) -> None:
             await stock_svc.aclose()
         app.on_cleanup.append(_close_stocks)
+
+    # A-05: protect upstream APIs from ?force=1 cache-busting DoS.
+    _public_force_at: dict[str, float] = {}
+    _user_force_limiter = RateLimiter(capacity=3, refill_per_second=0.2)
+
+    def _allow_public_force(request: web.Request, key: str, cooldown: float) -> bool:
+        if request.query.get("force") != "1":
+            return False
+        raw_init = request.headers.get("X-Telegram-Init-Data", "")
+        if not raw_init:
+            return False
+        try:
+            verify_init_data(raw_init, settings.bot_token)
+        except InitDataError:
+            return False
+        now_m = time.monotonic()
+        if now_m - _public_force_at.get(key, float("-inf")) < cooldown:
+            return False
+        _public_force_at[key] = now_m
+        return True
+
+    def _allow_user_force(request: web.Request, scope: str, uid: int) -> bool:
+        if request.query.get("force") != "1":
+            return False
+        return _user_force_limiter.allow((scope, uid))
 
     def _balance_svc() -> Any:
         return balances() if callable(balances) else balances
@@ -2695,16 +2725,23 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         today_start = calendar.timegm((g_now.tm_year, g_now.tm_mon, g_now.tm_mday, 0, 0, 0))
         start_30 = today_start - 29 * 86400
 
-        # Parallelize all independent reads to minimize tail latency under concurrency.
+        # Bound concurrent DB queries per bootstrap request to 2 connections so concurrent Mini App opens
+        # cannot exhaust the asyncpg pool while still keeping tail latency low.
+        db_sem = asyncio.Semaphore(2)
+
+        async def _db(coro: Any) -> Any:
+            async with db_sem:
+                return await coro
+
         async with asyncio.TaskGroup() as tg:
-            t_ws = tg.create_task(store.list_wallets(user.telegram_id))
-            t_ls = tg.create_task(store.list_links(user.telegram_id))
-            t_ord = tg.create_task(store.page_user_payments(user.telegram_id, 0, 30))
-            t_keys = tg.create_task(store.list_api_keys(user.telegram_id))
-            t_promos = tg.create_task(store.list_promo_codes(user.telegram_id))
-            t_st7 = tg.create_task(store.user_analytics(user.telegram_id, now - 7 * 86400))
-            t_st30 = tg.create_task(store.user_analytics(user.telegram_id, now - 30 * 86400))
-            t_inc = tg.create_task(store.user_income(user.telegram_id, start_30, now + 1))
+            t_ws = tg.create_task(_db(store.list_wallets(user.telegram_id)))
+            t_ls = tg.create_task(_db(store.list_links(user.telegram_id)))
+            t_ord = tg.create_task(_db(store.page_user_payments(user.telegram_id, 0, 30)))
+            t_keys = tg.create_task(_db(store.list_api_keys(user.telegram_id)))
+            t_promos = tg.create_task(_db(store.list_promo_codes(user.telegram_id)))
+            t_st7 = tg.create_task(_db(store.user_analytics(user.telegram_id, now - 7 * 86400)))
+            t_st30 = tg.create_task(_db(store.user_analytics(user.telegram_id, now - 30 * 86400)))
+            t_inc = tg.create_task(_db(store.user_income(user.telegram_id, start_30, now + 1)))
         ws = t_ws.result()
         ls = t_ls.result()
         orders_raw, _ = t_ord.result()
@@ -2915,7 +2952,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     async def api_balances(request: web.Request) -> web.Response:
         user, _ = await _auth_webapp(request)
         svc = _balance_svc()
-        force = request.query.get("force") == "1"
+        force = _allow_user_force(request, "bal", user.telegram_id)
         raw_ws = sorted(
             (w for w in await store.list_wallets(user.telegram_id) if w.status == "verified"),
             key=lambda w: (not w.is_default, w.id),
@@ -3017,7 +3054,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
 
     async def api_wallet_balance(request: web.Request) -> web.Response:
         """Live TON & USDT balance + exact gas-adjusted MAX limits for the active Send/Swap wallet."""
-        await _auth_webapp(request)
+        user, _ = await _auth_webapp(request)
         svc = _balance_svc()
         if svc is None:
             return web.json_response({"error": "balance_service_unavailable"}, status=503)
@@ -3027,7 +3064,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         except AddressError:
             return web.json_response({"error": "invalid_address"}, status=400)
         friendly = addr_obj.friendly(bounceable=False)
-        force = request.query.get("force") == "1"
+        force = _allow_user_force(request, "wbal", user.telegram_id)
 
         async def _safe(coro: Any, fallback: Any) -> Any:
             try:
@@ -3298,7 +3335,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     async def api_markets(request: web.Request) -> web.Response:
         if not ip_limiter.allow(_client_ip(request)):
             return web.json_response({"error": "rate_limited"}, status=429)
-        force = request.query.get("force") == "1"
+        force = _allow_public_force(request, "markets", cooldown=15.0)
         items: list[dict[str, Any]] = []
         if engine.prices is not None:
             try:
@@ -3334,7 +3371,7 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     async def api_stocks(request: web.Request) -> web.Response:
         if not ip_limiter.allow(_client_ip(request)):
             return web.json_response({"error": "rate_limited"}, status=429)
-        force = request.query.get("force") == "1"
+        force = _allow_public_force(request, "stocks", cooldown=30.0)
         try:
             items = await asyncio.wait_for(stock_svc.stock_snapshot(force=force), 14.0)
         except TimeoutError:

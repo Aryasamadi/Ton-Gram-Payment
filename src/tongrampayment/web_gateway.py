@@ -56,6 +56,15 @@ _SEC_HEADERS = {
     ),
 }
 
+# Used ONLY for /p/{code}?embed=1 and /o/{tracking}?embed=1 opened by /checkout.js on HTTPS merchant sites.
+_EMBED_SEC_HEADERS = {
+    **_SEC_HEADERS,
+    "Content-Security-Policy": _SEC_HEADERS["Content-Security-Policy"].replace(
+        "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me;",
+        "frame-ancestors 'self' https:;",
+    ),
+}
+
 
 def generate_api_key() -> tuple[str, str, str]:
     """Return ``(plaintext_token, sha256_hex, masked_hint)``. Plaintext is shown once, never stored."""
@@ -177,10 +186,11 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False,
         'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg-mesh);'
         'background-attachment:fixed;color:var(--tx);display:flex;justify-content:center;min-height:100vh;overflow-x:hidden}'
         '.bg-scene{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}'
-        '.aur{position:absolute;border-radius:50%;filter:blur(105px);will-change:transform}'
-        '.aur.a1{width:520px;height:520px;top:-190px;left:-170px;background:var(--a1);animation:wa 38s ease-in-out infinite}'
-        '.aur.a2{width:480px;height:480px;top:18%;right:-180px;background:var(--a2);animation:wb 44s ease-in-out infinite}'
-        '.aur.a3{width:500px;height:500px;bottom:-190px;left:4%;background:var(--a3);animation:wc 50s ease-in-out infinite}'
+        '.aur{position:absolute;border-radius:50%;opacity:.88;will-change:transform}'
+        '.aur.a1{width:540px;height:540px;top:-200px;left:-180px;background:var(--a1);animation:wa 38s ease-in-out infinite}'
+        '.aur.a2{width:500px;height:500px;top:16%;right:-190px;background:var(--a2);animation:wb 44s ease-in-out infinite}'
+        '.aur.a3{width:520px;height:520px;bottom:-200px;left:4%;background:var(--a3);animation:wc 50s ease-in-out infinite}'
+        '@media (prefers-reduced-motion:reduce){.aur,.dot{animation:none!important}}'
         '@keyframes wa{0%,100%{transform:translate3d(0,0,0) scale(1)}35%{transform:translate3d(56px,36px,0) scale(1.09)}'
         '70%{transform:translate3d(-24px,60px,0) scale(.94)}}'
         '@keyframes wb{0%,100%{transform:translate3d(0,0,0) scale(1)}33%{transform:translate3d(-60px,40px,0) scale(1.08)}'
@@ -189,8 +199,8 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False,
         '75%{transform:translate3d(-30px,-48px,0) scale(.95)}}'
         '@keyframes rise{from{opacity:.96;transform:translateY(4px)}to{opacity:1;transform:none}}'
         '.wrap{position:relative;z-index:1;width:100%;max-width:440px}'
-        '.card{background:var(--card);backdrop-filter:blur(20px) saturate(180%);'
-        '-webkit-backdrop-filter:blur(20px) saturate(180%);border:1px solid var(--bdw);border-radius:26px;'
+        '.card{background:var(--card);backdrop-filter:blur(12px) saturate(150%);'
+        '-webkit-backdrop-filter:blur(12px) saturate(150%);border:1px solid var(--bdw);border-radius:26px;'
         'padding:20px;box-shadow:var(--sh)}'
         '.brand{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}'
         '.b-left{display:flex;align-items:center;gap:8px;font-size:.92rem;min-width:0}'
@@ -201,11 +211,11 @@ def _page_shell(title: str, body: str, lang: str, *, from_app: bool = False,
         'html[dir="rtl"] .back-btn svg{transform:scaleX(-1)}'
         '.tgp-logo{width:32px;height:32px;flex-shrink:0;filter:drop-shadow(0 4px 12px rgba(0,136,232,.32))}'
         '.lang-dd{position:relative}.lang-t{display:inline-flex;align-items:center;gap:5px;'
-        'border:1px solid var(--bdw);background:var(--card2);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);'
+        'border:1px solid var(--bdw);background:var(--card2);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);'
         'color:var(--tx);border-radius:12px;padding:7px 11px;font-size:.76rem;font-weight:800;cursor:pointer;'
         'box-shadow:var(--sh-sm);transition:transform .18s cubic-bezier(.34,1.56,.64,1)}.lang-t:active{transform:scale(.92)}'
         '.lang-pop{position:absolute;top:calc(100% + 7px);inset-inline-end:0;min-width:142px;'
-        'background:var(--card2);backdrop-filter:blur(24px) saturate(190%);-webkit-backdrop-filter:blur(24px) saturate(190%);'
+        'background:var(--card2);backdrop-filter:blur(14px) saturate(155%);-webkit-backdrop-filter:blur(14px) saturate(155%);'
         'border:1px solid var(--bdw);border-radius:16px;padding:6px;display:none;flex-direction:column;'
         'gap:3px;box-shadow:var(--sh);z-index:40;animation:rise .16s ease}.lang-pop.open{display:flex}'
         '.lang-pop a{display:flex;justify-content:space-between;padding:8px 11px;border-radius:10px;'
@@ -418,9 +428,9 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         items = await active_announcements(store, placement="web", lang=lang)
         return render_web_announcements_html(items)
 
-    def _html(content: str, status: int = 200) -> web.Response:
+    def _html(content: str, status: int = 200, *, embed: bool = False) -> web.Response:
         return web.Response(text=content, status=status, content_type="text/html", charset="utf-8",
-                            headers=_SEC_HEADERS)
+                            headers=_EMBED_SEC_HEADERS if embed else _SEC_HEADERS)
 
     async def _auth_merchant(request: web.Request) -> User | None:
         hdr = request.headers.get("Authorization", "")
@@ -446,14 +456,15 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         code = request.match_info.get("code", "")
         lang = _pick_lang(request)
         from_app = request.query.get("from") == "app"
+        embed = request.query.get("embed") == "1"
         not_found = html.escape(tr_in(lang, "این لینک پرداخت معتبر نیست یا حذف شده است."))
         if not LINK_RE.match(code):
             nf = f'{_brand_header(f"/p/{code}", lang, from_app=from_app)}<h1>{not_found}</h1>'
-            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404, embed=embed)
         link = await store.get_link_by_code(code)
         if link is None or link.status != "active":
             nf = f'{_brand_header(f"/p/{code}", lang, from_app=from_app)}<h1>{not_found}</h1>'
-            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404, embed=embed)
         owner = await store.get_user(link.owner_user_id)
         lang = _pick_lang(request, fallback=(owner.language if owner and owner.language else "en"))
         w = await store.get_wallet(link.wallet_id)
@@ -479,7 +490,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
                 f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div>'
                 f'<p class="sub">{sold_txt}</p>'
             )
-            return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app))
+            return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app), embed=embed)
 
         if link.asset == "USDT_TRON":
             tg_url = f"https://t.me/{settings.bot_username}?start={link.code}" if settings.bot_username else ""
@@ -490,7 +501,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
                 f'{_brand_header(f"/p/{link.code}", lang, from_app=from_app)}'
                 f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div><p class="sub">{tron_note}</p>{tg_btn}'
             )
-            return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app))
+            return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app), embed=embed)
 
         price_block = ""
         amount_input = ""
@@ -518,7 +529,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             tg_url = f"https://t.me/{settings.bot_username}?start={link.code}"
             tg_btn = f'<a class="btn sec" href="{html.escape(tg_url)}">{html.escape(tr_in(lang, "پرداخت داخل تلگرام"))}</a>'
 
-        q_extra = "&from=app" if from_app else ""
+        q_extra = ("&from=app" if from_app else "") + ("&embed=1" if embed else "")
         body = (
             f'{_brand_header(f"/p/{link.code}", lang, from_app=from_app)}'
             f'<h1>{name}</h1><div class="pills">{ver_badge}{seats_badge}</div>'
@@ -529,14 +540,15 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             f'</form>{tg_btn}'
         )
         return _html(_page_shell(f"Pay {name}", body, lang, from_app=from_app,
-                                 announcements_html=await _web_anns(lang)))
+                                 announcements_html=await _web_anns(lang)), embed=embed)
 
     async def create_web_order(request: web.Request) -> web.Response:
         if not order_limiter.allow(_client_ip(request)):
             return web.Response(status=429, text="Too many requests")
         code = request.match_info.get("code", "")
         lang = _pick_lang(request)
-        q_extra = "&from=app" if request.query.get("from") == "app" else ""
+        q_extra = (("&from=app" if request.query.get("from") == "app" else "")
+                   + ("&embed=1" if request.query.get("embed") == "1" else ""))
         if not LINK_RE.match(code):
             return web.Response(status=404, text="Not found")
         link = await store.get_link_by_code(code)
@@ -567,13 +579,14 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         tracking = request.match_info.get("tracking", "")
         lang = _pick_lang(request)
         from_app = request.query.get("from") == "app"
+        embed = request.query.get("embed") == "1"
         if not TRACKING_RE.match(tracking):
             nf = f'{_brand_header(f"/o/{tracking}", lang, from_app=from_app)}<h1>Order not found</h1>'
-            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404, embed=embed)
         it = await store.get_intent_by_tracking(tracking)
         if it is None:
             nf = f'{_brand_header(f"/o/{tracking}", lang, from_app=from_app)}<h1>Order not found</h1>'
-            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404)
+            return _html(_page_shell("Not found", nf, lang, from_app=from_app), 404, embed=embed)
         link = await store.get_link(it.link_id) if it.link_id is not None else None
         ret_url = link.return_url if link and link.return_url else ""
         addr = T.friendly(it.recipient_address_raw, bounceable=False)
@@ -682,6 +695,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             'var tr=document.getElementById("trow"),tb=document.getElementById("tbar");'
             'if(tr)tr.style.display="none";if(tb)tb.style.display="none";}'
             'if(!fin[d.status])setTimeout(poll,4000);else window._done=1;}).catch(function(){setTimeout(poll,6000);})}'
+            'var _origPoll=poll;poll=function(){if(window._done)return;if(document.hidden){window._pollPaused=1;return;}_origPoll();};'
+            'document.addEventListener("visibilitychange",function(){if(!document.hidden&&window._pollPaused&&!window._done){window._pollPaused=0;poll();}});'
             f'window._done={1 if st_cls in ("ok", "er") else 0};'
             'if(!window._done){tick();setTimeout(poll,4000);}'
             'else{var tr=document.getElementById("trow"),tb=document.getElementById("tbar");'
@@ -689,7 +704,7 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             '</script>'
         )
         return _html(_page_shell(f"Order {it.tracking_code}", body, lang, from_app=from_app,
-                                 announcements_html=await _web_anns(lang)))
+                                 announcements_html=await _web_anns(lang)), embed=embed)
 
     # ------------------------------------------------------------------ Embeddable 1-line Checkout Script
     async def checkout_js(request: web.Request) -> web.Response:
@@ -701,18 +716,19 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             f"var BASE={json.dumps(base)};"
             "function openModal(code,lang){"
             "var ov=document.createElement('div');"
-            "ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:999999;"
+            "ov.style.cssText='position:fixed;inset:0;background:rgba(4,16,34,.68);backdrop-filter:blur(6px);z-index:999999;"
             "display:flex;align-items:center;justify-content:center;padding:14px';"
             "var box=document.createElement('div');"
             "box.style.cssText='position:relative;width:100%;max-width:460px;height:min(720px,92vh);"
-            "border-radius:20px;overflow:hidden;background:#0b1120;box-shadow:0 24px 60px rgba(0,0,0,.45)';"
+            "border-radius:22px;overflow:hidden;background:#0b1120;box-shadow:0 24px 60px rgba(0,0,0,.45)';"
             "var cls=document.createElement('button');"
             "cls.textContent='×';cls.setAttribute('aria-label','Close');"
             "cls.style.cssText='position:absolute;top:10px;right:12px;z-index:2;border:0;"
             "background:rgba(0,0,0,.45);color:#fff;width:32px;height:32px;border-radius:50%;font-size:20px;cursor:pointer';"
             "cls.onclick=function(){ov.remove()};"
             "var ifr=document.createElement('iframe');"
-            "ifr.src=BASE+'/p/'+encodeURIComponent(code)+(lang?'?lang='+encodeURIComponent(lang):'');"
+            "ifr.src=BASE+'/p/'+encodeURIComponent(code)+'?embed=1'+(lang?'&lang='+encodeURIComponent(lang):'');"
+            "ifr.setAttribute('allow','clipboard-write');"
             "ifr.style.cssText='width:100%;height:100%;border:0';"
             "ov.onclick=function(e){if(e.target===ov)ov.remove()};"
             "box.appendChild(cls);box.appendChild(ifr);ov.appendChild(box);document.body.appendChild(ov);}"
@@ -722,8 +738,14 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             "if(!el)return;e.preventDefault();openModal(el.getAttribute('data-tgp-link'),el.getAttribute('data-tgp-lang')||'');});"
             "})();"
         )
-        return web.Response(text=js, content_type="application/javascript", charset="utf-8",
-                            headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
+        return web.Response(
+            text=js, content_type="application/javascript", charset="utf-8",
+            headers={
+                "Cache-Control": "public, max-age=300",
+                "X-Content-Type-Options": "nosniff",
+                "Cross-Origin-Resource-Policy": "cross-origin",
+            },
+        )
 
     # ------------------------------------------------------------------ Public Order Status API
     async def public_order_status(request: web.Request) -> web.Response:

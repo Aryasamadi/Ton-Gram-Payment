@@ -326,4 +326,43 @@ class PgConstraintTests(unittest.IsolatedAsyncioTestCase):
         assert p2 is not None
         self.assertEqual(p2.used_count, 0)
 
+    async def test_p1_micropay_no_pool_deadlock_and_batched_purge_pg(self):
+        """C-03 & C-06 on real PostgreSQL 16: single-connection pool deadlock fix + batched purge."""
+        from tongrampayment.store.models import Challenge, PaymentLink
+        from tongrampayment.store.pg import PgStore
+
+        # C-03: With max_size=1, repeated create_micropay_challenge MUST NOT deadlock on nested pool.acquire()
+        tiny_store = await PgStore.connect(PG, min_size=1, max_size=1)
+        try:
+            addr = "0:" + "9" * 64
+            now = 1_800_000_000.0
+            c1 = Challenge("P1A" + "0" * 13, 1, "micro_payment", "p", "-239", now, now + 1800,
+                           address_raw=addr, amount_nano=10_007_000)
+            c2 = Challenge("P1B" + "0" * 13, 1, "micro_payment", "p", "-239", now, now + 1800,
+                           address_raw=addr, amount_nano=10_008_000)
+            got1, st1 = await asyncio.wait_for(tiny_store.create_micropay_challenge(c1, now), timeout=5)
+            got2, st2 = await asyncio.wait_for(tiny_store.create_micropay_challenge(c2, now), timeout=5)
+            self.assertEqual((st1, st2, got2.id), ("created", "existing", got1.id))
+            # admin_counts also works on max_size=1 without acquiring two connections
+            cnt = await asyncio.wait_for(tiny_store.admin_counts(), timeout=5)
+            self.assertIn("users", cnt)
+        finally:
+            await tiny_store.close()
+
+        # C-06: batched operational purge cleans old webhook_deliveries & webhook_events in chunks
+        w = await self.store.add_wallet(2, "0:" + "d" * 64, "UQd", label=None, status="verified", method="micro_payment")
+        lk = await self.store.create_link(PaymentLink(0, "PAYPURGE1234", 2, w.id, w.address_raw))
+        it = await self._intent()
+        await self.store.pool.execute(
+            """INSERT INTO webhook_deliveries(intent_id, link_id, event, url, payload, status, created_at)
+               VALUES ($1,$2,'payment.confirmed','https://shop.example.com/h','{}'::jsonb,'sent',now() - interval '120 days'),
+                      ($1,$2,'payment.underpaid','https://shop.example.com/h','{}'::jsonb,'pending',now() - interval '120 days')""",
+            uuid.UUID(it.id), lk.id,
+        )
+        deleted = int(await self.store.pool.fetchval("SELECT tongrampayment_purge_operational_batch(90, 50)"))
+        self.assertGreaterEqual(deleted, 1)
+        left = [r["status"] for r in await self.store.pool.fetch("SELECT status FROM webhook_deliveries")]
+        self.assertEqual(left, ["pending"])
+
+
 

@@ -10,6 +10,7 @@ import logging
 import os
 import socket
 import time
+from typing import Any
 
 from .config import Settings
 from .payments.engine import PaymentEngine
@@ -43,6 +44,7 @@ class Worker:
         self._providers_version: object = None
         self._stop = asyncio.Event()
         self._last_full_scan = 0.0
+        self._idle_scan_offset = 0
         self.tron = make_tron(settings)  # TronGrid client (None when no TRON asset is enabled)
 
     async def reload_providers(self) -> None:
@@ -86,9 +88,12 @@ class Worker:
                  self._loop(self.broadcast_once, 2, "broadcast")]
         tasks = [asyncio.create_task(x) for x in loops]
         await self._stop.wait()
-        for t in tasks:
+        # C-08: let in-flight DB/blockchain iterations finish cleanly before force-cancelling stragglers.
+        _, pending = await asyncio.wait(tasks, timeout=15.0)
+        for t in pending:
             t.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
         if self.pool:
             await self.pool.aclose()
         if self.tron is not None:
@@ -135,31 +140,65 @@ class Worker:
     async def jobs_once(self) -> None:
         engine = self._engine()
         now = time.time()
-        for job in await self.store.claim_jobs(now, 20, lease=120):
-            try:
-                res = await engine.run_job(job)
-            except Exception as exc:  # noqa: BLE001 - keep the job, retry later
-                log.exception("job %s crashed", job.id)
-                await self.store.finish_job(job.id, False, f"crash: {exc}"[:500], time.time() + 60)
-                continue
-            if res.done:
-                await self.store.finish_job(job.id, True, res.note[:500] or None, None)
-            else:
-                # Jobs never die silently: after many attempts they keep retrying slowly and are shown in the panel.
-                delay = res.retry_in or 30
-                if job.attempts > 200:
-                    delay = max(delay, 900)
-                await self.store.finish_job(job.id, False, res.note[:500], time.time() + delay)
+        jobs = await self.store.claim_jobs(now, 20, lease=120)
+        if not jobs:
+            return
+        sem = asyncio.Semaphore(5)
+
+        async def _run_one(job: Any) -> None:
+            async with sem:
+                try:
+                    res = await engine.run_job(job)
+                except Exception as exc:  # noqa: BLE001 - keep the job, retry later
+                    log.exception("job %s crashed", job.id)
+                    await self.store.finish_job(job.id, False, f"crash: {exc}"[:500], time.time() + 60)
+                    return
+                if res.done:
+                    await self.store.finish_job(job.id, True, res.note[:500] or None, None)
+                else:
+                    # Jobs never die silently: after many attempts they keep retrying slowly and are shown in the panel.
+                    delay = res.retry_in or 30
+                    if job.attempts > 200:
+                        delay = max(delay, 900)
+                    await self.store.finish_job(job.id, False, res.note[:500], time.time() + delay)
+
+        await asyncio.gather(*(_run_one(j) for j in jobs))
 
     async def scan_once(self) -> None:
         engine = self._engine()
         now = time.time()
-        full = now - self._last_full_scan > self.s.scan_interval_seconds * 5
-        for account, has_open in await self.store.list_scan_accounts():
-            if has_open or full:
-                await engine.scan_account(account)
+        accounts = await self.store.list_scan_accounts()
+        hot = [a for a, has_open in accounts if has_open]
+        idle = [a for a, has_open in accounts if not has_open]
+
+        # C-04: always scan active-order (hot) accounts first with bounded concurrency;
+        # scan idle active-link accounts in round-robin chunks so hot orders are never starved.
+        targets: list[str] = list(hot)
+        full_interval = max(60.0, self.s.scan_interval_seconds * 10)
+        full = (now - self._last_full_scan > full_interval)
+        if full and idle:
+            chunk_size = 25
+            start = self._idle_scan_offset % len(idle)
+            chunk = idle[start:start + chunk_size]
+            if len(chunk) < chunk_size and len(idle) > len(chunk):
+                chunk += idle[:min(start, chunk_size - len(chunk))]
+            self._idle_scan_offset = (start + len(chunk)) % len(idle)
+            targets.extend(chunk)
         if full:
             self._last_full_scan = now
+        if not targets:
+            return
+
+        sem = asyncio.Semaphore(4)
+
+        async def _scan_one(acct: str) -> None:
+            async with sem:
+                try:
+                    await engine.scan_account(acct)
+                except Exception:  # noqa: BLE001 - isolate one failing address from the rest of the tick
+                    log.exception("scan_account failed for %s", acct)
+
+        await asyncio.gather(*(_scan_one(a) for a in targets))
 
     async def sweep_once(self) -> None:
         engine = self._engine()
