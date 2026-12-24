@@ -168,15 +168,15 @@ class UsdtFlowTests(Base):
         it2 = await self.store.get_intent(it.id)
         self.assertEqual((it2.status, it2.payer_identity), ("confirmed", "wallet_verified"))
 
-    async def test_no_comment_usdt_exact_amount_single_order_is_confirmed(self):
-        """v1.6.0: the only open order, exact amount, genuine USDT -> confirmed automatically for the known payer."""
+    async def test_no_comment_usdt_exact_amount_single_order_goes_to_manual_review(self):
+        """P0 (B-01): unverified wallet without tracking code goes to manual_review, never auto-confirmed."""
         self.engine.s = replace(self.engine.s, allow_comment_only_confirmation=True)
         addr, link, it = await self._usdt_order()
         usdt_payment(self.chain, recipient=addr.raw, recipient_jetton_wallet=self.genuine,
                      payer=rand_addr("stranger").raw, amount=5 * USDT, comment=None)
         await self.engine.scan_account(addr.raw)
         x = await self.store.get_intent(it.id)
-        self.assertEqual((x.status, x.payer_user_id, x.received_nano), ("confirmed", 1, 5 * USDT))
+        self.assertEqual((x.status, x.payer_user_id, x.received_nano), ("manual_review", 1, 5 * USDT))
         self.assertFalse([a for a in self.store.intents.values() if a.status == "anonymous"])
 
     async def test_no_comment_usdt_other_amount_stays_anonymous(self):

@@ -27,6 +27,7 @@ from .payments.codes import LINK_RE, TRACKING_RE, new_link_code
 from .payments.engine import PaymentEngine, PaymentError
 from .payments.states import label as status_label
 from .security.crypto import SecretBox
+from .security.quickpay import verify_quick_payload
 from .security.ratelimit import RateLimiter
 from .services.announcements import active_announcements, render_web_announcements_html
 from .services.prices import fmt_usd
@@ -1096,22 +1097,19 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
             await store.save_cursor(Cursor(w.address_raw, 0, None, min_utime=int(time.time()) - 60))
         raise web.HTTPFound(f"/o/{it.tracking_code}?lang={lang}{q_extra}")
 
-    _quick_re = re.compile(r"^(qi|qd|qdi|qdd)_(\d+)_(TON|USDT_TON|TRX)_(\d+)$")
-
     async def _resolve_quick_payload(payload: str) -> tuple[str, Any, Any, str, int] | None:
-        m = _quick_re.match(payload)
-        if not m:
+        parsed = verify_quick_payload(payload, settings.master_key, settings.old_master_keys.values())
+        if parsed is None:
             return None
-        qkind, wid_s, asset_code, val_s = m.group(1), m.group(2), m.group(3), m.group(4)
+        qkind, wid, asset_code, val = parsed
         if asset_code not in settings.enabled_assets:
             return None
-        w = await store.get_wallet(int(wid_s))
+        w = await store.get_wallet(wid)
         if w is None or w.status != "verified" or asset_code not in NETWORK_ASSETS[w.chain]:
             return None
         owner = await store.get_user(w.user_id)
         if owner is None or owner.status == "blocked":
             return None
-        val = int(val_s)
         if qkind in ("qd", "qdd"):
             if not 50 <= val <= 100_000_000:
                 return None
@@ -1122,6 +1120,8 @@ def attach_web_gateway(app: web.Application, *, store: Store, engine: PaymentEng
         return qkind, owner, w, asset_code, val
 
     async def quick_pay_page(request: web.Request) -> web.Response:
+        if not ip_limiter.allow(_client_ip(request)):
+            return web.Response(status=429, text="Too many requests")
         payload = (request.match_info.get("payload", "") or "").strip()
         lang = _pick_lang(request)
         from_app = request.query.get("from") == "app"

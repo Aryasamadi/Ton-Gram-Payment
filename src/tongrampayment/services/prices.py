@@ -32,13 +32,18 @@ STABLE = frozenset({"USDT_TON", "USDT_TRON"})
 _BINANCE_HOST = "https://data-api.binance.vision"
 _STONFI_TON_URL = "https://api.ston.fi/v1/assets/EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c"
 _COINGECKO_IDS = {"TON": "the-open-network", "TRX": "tron"}
-_BINANCE_SYMBOLS = {"TON": "GRAMUSDT", "TRX": "TRXUSDT"}
-_OKX_INSTS = {"TON": "GRAM-USDT", "TRX": "TRX-USDT"}
+_BINANCE_SYMBOLS = {"TON": "TONUSDT", "TRX": "TRXUSDT"}
+_OKX_INSTS = {"TON": "TON-USDT", "TRX": "TRX-USDT"}
+# Sanity bounds for gateway assets: protects USD-priced invoices from delisted/wrong-ticker oracle poisoning.
+_PRICE_BOUNDS: dict[str, tuple[Decimal, Decimal]] = {
+    "TON": (Decimal("0.05"), Decimal("10000")),
+    "TRX": (Decimal("0.001"), Decimal("1000")),
+}
 
 # Supported gateway assets + 14 major market benchmarks (display order).
 # Tuple: (symbol, display_name, binance_symbol, okx_inst_id, coingecko_id, supported_in_gateway)
 MARKET_COINS: tuple[tuple[str, str, str, str, str, bool], ...] = (
-    ("TON", "Toncoin", "GRAMUSDT", "GRAM-USDT", "the-open-network", True),
+    ("TON", "Toncoin", "TONUSDT", "TON-USDT", "the-open-network", True),
     ("TRX", "TRON", "TRXUSDT", "TRX-USDT", "tron", True),
     ("USDT", "Tether", "", "", "tether", True),
     ("BTC", "Bitcoin", "BTCUSDT", "BTC-USDT", "bitcoin", False),
@@ -85,13 +90,12 @@ class PriceService:
         stale = hit[1] if hit and now - hit[0] < 10 * CACHE_SECONDS else None
         if not force and now - self._failed_at.get(asset, float("-inf")) < FAIL_BACKOFF_SECONDS:
             return stale
-        rate = (
-            await self._coingecko(asset)
-            or await self._tonapi(asset)
-            or await self._stonfi(asset)
-            or await self._binance(asset)
-            or await self._okx(asset)
-        )
+        rate = None
+        for fetcher in (self._coingecko, self._tonapi, self._stonfi, self._binance, self._okx):
+            cand = await fetcher(asset)
+            if cand is not None and _in_price_bounds(asset, cand):
+                rate = cand
+                break
         if rate is not None:
             self._cache[asset] = (now, rate)
             self._failed_at.pop(asset, None)
@@ -109,10 +113,15 @@ class PriceService:
             return stale
         items = await self._market_binance() or await self._market_okx() or await self._market_coingecko()
         if items:
+            # Drop any gateway asset whose reported exchange price violates sanity bounds (e.g. halted/renamed ticker).
+            items = [
+                r for r in items
+                if r["symbol"] not in _PRICE_BOUNDS or _in_price_bounds(r["symbol"], _positive(r.get("price")))
+            ]
             # If TON was skipped on an exchange (e.g. pair halt/rename), fill from TonAPI/STON.fi so TON is always accurate.
             if not any(r["symbol"] == "TON" for r in items):
                 ton_row = await self._tonapi_market_row()
-                if ton_row is not None:
+                if ton_row is not None and _in_price_bounds("TON", _positive(ton_row.get("price"))):
                     items = [ton_row, *items]
             await self._attach_sparklines(items, now)
             self._market_cache = (now, items)
@@ -120,7 +129,7 @@ class PriceService:
             for row in items:
                 if row["symbol"] in _BINANCE_SYMBOLS and row.get("price"):
                     p = _positive(row["price"])
-                    if p is not None:
+                    if p is not None and _in_price_bounds(row["symbol"], p):
                         self._cache[row["symbol"]] = (now, p)
             return items
         self._market_failed_at = now
@@ -540,6 +549,16 @@ def _positive(v: Any) -> Decimal | None:
     except ArithmeticError:
         return None
     return d if d.is_finite() and d > 0 else None
+
+
+def _in_price_bounds(asset: str, price: Decimal | None) -> bool:
+    if price is None:
+        return False
+    bounds = _PRICE_BOUNDS.get(asset)
+    if bounds is None:
+        return True
+    lo, hi = bounds
+    return lo <= price <= hi
 
 
 def usd_value(units: int | None, asset: str, rate: Decimal | str | None) -> Decimal | None:

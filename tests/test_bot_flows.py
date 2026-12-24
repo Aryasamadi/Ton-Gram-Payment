@@ -989,9 +989,9 @@ class UxRedesignTests(Base):
         await self.cb(2, "pm:list")
         self.assertIn("Payer1", self.api.last_text())  # recipient sees the payer's chosen name
 
-    async def test_no_comment_exact_amount_from_unknown_wallet_is_confirmed_automatically(self):
+    async def test_no_comment_exact_amount_from_unknown_wallet_goes_to_manual_review(self):
         addr, link = await self.make_receiver()
-        self.engine.s = replace(self.engine.s, allow_comment_only_confirmation=True)  # v1.6.0 default
+        self.engine.s = replace(self.engine.s, allow_comment_only_confirmation=True)
         await self.text(1, f"/start {link.code}")
         await self.cb(1, f"pay:go:{link.id}")
         await self.store.save_cursor(Cursor(addr.raw, 0, None, min_utime=0))
@@ -999,16 +999,16 @@ class UxRedesignTests(Base):
                           in_msg=msg(src=rand_addr("stranger").raw, dst=addr.raw, value=TON, comment=None)))
         await self.engine.scan_account(addr.raw)
         it = [x for x in self.store.intents.values() if x.payer_user_id == 1][0]
-        # v1.6.0: the only open order, exact amount -> confirmed automatically for the known payer
+        # P0 security (B-01): a transfer without the tracking code from an unverified wallet NEVER auto-confirms.
         x = await self.store.get_intent(it.id)
-        self.assertEqual(x.status, S.CONFIRMED.value)
+        self.assertEqual(x.status, S.MANUAL_REVIEW.value)
         self.assertIsNotNone(x.matched_tx_hash)
         self.assertFalse(any(y.status == S.ANONYMOUS.value for y in self.store.intents.values()))
 
     async def test_recipient_sees_known_payer_when_comment_is_a_name(self):
-        """v1.4.1 field case: Comment held the payer's name; the recipient must see who paid, not 'anonymous'."""
+        """v1.4.1/P0: Comment held the payer's name; goes to manual review (never auto-confirmed) while keeping payer identity."""
         addr, link = await self.make_receiver()
-        self.engine.s = replace(self.engine.s, allow_comment_only_confirmation=True)  # v1.6.0 default
+        self.engine.s = replace(self.engine.s, allow_comment_only_confirmation=True)
         await self.text(1, f"/start {link.code}")
         await self.cb(1, f"pay:go:{link.id}")
         await self.store.save_cursor(Cursor(addr.raw, 0, None, min_utime=0))
@@ -1021,10 +1021,9 @@ class UxRedesignTests(Base):
         self.assertEqual(len(to_recv), 1)
         msg2 = to_recv[0]
         self.assertNotIn("ناشناس", msg2)
-        self.assertTrue(msg2.startswith("✅"))               # v1.6.0: confirmed automatically
+        self.assertFalse(msg2.startswith("✅"))               # P0 (B-01): held for manual review, not auto-confirmed
         self.assertNotIn("Telegram ID", msg2)            # privacy-first: never leak numeric Telegram ID to counterparty
         self.assertIn("Payer1", msg2)                    # name in the bot
-        self.assertIn("pay:dt:", json.dumps([m for c, _, m in self.api.sent[n0:] if c == 2]))  # «Details» button
         self.assertTrue(any(c == 1 for c, _, _ in self.api.sent[n0:]))  # payer is told too
 
     async def test_details_button_sends_full_payment_with_explorer_and_tonkeeper(self):

@@ -4,6 +4,11 @@
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 need_env
+mkdir -p backups
+if [[ "$(id -u)" -eq 0 ]]; then
+  chown 10001:10001 backups
+  chmod 700 backups
+fi
 "${DC[@]}" run --rm --no-deps -v "$PWD/backups:/backups" bot backup create
 # keep last 30 backups
 # names are tongrampayment-YYYYmmdd-HHMMSS.dump.enc, so reverse name order is newest first

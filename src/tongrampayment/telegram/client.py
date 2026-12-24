@@ -102,9 +102,12 @@ class BotApi:
         return await self.call("getChat", chat_id=chat_id, _retries=1)
 
     async def send_message(self, chat_id: int, text: str, *, reply_markup: dict[str, Any] | None = None,
-                           parse_mode: str = "HTML") -> dict[str, Any]:
-        return await self.call("sendMessage", chat_id=chat_id, text=text, parse_mode=parse_mode,
-                               reply_markup=reply_markup, link_preview_options={"is_disabled": True})
+                           parse_mode: str = "HTML", protect_content: bool = False) -> dict[str, Any]:
+        kw: dict[str, Any] = dict(chat_id=chat_id, text=text, parse_mode=parse_mode,
+                                  reply_markup=reply_markup, link_preview_options={"is_disabled": True})
+        if protect_content:
+            kw["protect_content"] = True
+        return await self.call("sendMessage", **kw)
 
     async def edit_message_text(self, chat_id: int, message_id: int, text: str, *,
                                 reply_markup: dict[str, Any] | None = None) -> Any:

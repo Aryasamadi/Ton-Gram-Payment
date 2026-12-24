@@ -3,6 +3,7 @@ uniqueness (tracking code, comment, tx_hash, msg_hash, update_id, active job) is
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import time
 import uuid
@@ -13,7 +14,7 @@ from typing import Any
 from ..payments.states import PaymentStatus as S, assert_transition
 from ..payments.verifier import Verdict
 from ..ton.models import ChainTx
-from .base import DuplicateError, Store
+from .base import CapacityError, DuplicateError, Store
 from .common import audience, plan_apply
 from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
                      PaymentLink, PromoCode, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
@@ -429,6 +430,27 @@ class PgStore(Store):
         async with self.pool.acquire() as c:
             try:
                 async with c.transaction():
+                    if intent.link_id is not None and intent.parent_id is None and intent.status in (
+                        "created", "awaiting_payment", "submitted", "pending_verification"
+                    ):
+                        lk = await c.fetchrow(
+                            "SELECT status, max_uses FROM payment_links WHERE id=$1 FOR UPDATE",
+                            intent.link_id,
+                        )
+                        if lk is not None and lk["max_uses"] is not None:
+                            if intent.payer_user_id is not None:
+                                existing = await self.find_open_intent(intent.payer_user_id, intent.link_id, conn=c)
+                                if existing:
+                                    return existing
+                            used = int(await c.fetchval(
+                                f"""SELECT count(*) FROM payment_intents
+                                    WHERE link_id=$1 AND parent_id IS NULL
+                                      AND (status IN ('confirmed','overpaid')
+                                           OR (status IN {OPEN_SQL} AND expires_at > now()))""",
+                                intent.link_id,
+                            ))
+                            if used >= int(lk["max_uses"]):
+                                raise CapacityError("link max_uses reached")
                     r = await c.fetchrow(self._INS_INTENT, *self._intent_args(intent))
                     await c.execute("INSERT INTO payment_events(intent_id, to_status, reason, actor) VALUES ($1,$2,$3,$4)",
                                     r["id"], r["status"], "created", actor)
@@ -496,6 +518,14 @@ class PgStore(Store):
         if r["status"] != to_status:
             await c.execute("INSERT INTO payment_events(intent_id, from_status, to_status, reason, actor) VALUES ($1,$2,$3,$4,$5)",
                             r["id"], r["status"], to_status, reason, actor)
+            if (r["status"] in ("created", "awaiting_payment", "submitted", "pending_verification")
+                    and to_status in ("expired", "failed")
+                    and r.get("promo_code") and r.get("recipient_user_id") is not None):
+                await c.execute(
+                    """UPDATE promo_codes SET used_count = GREATEST(0, used_count - 1)
+                       WHERE owner_user_id=$1 AND code=$2""",
+                    r["recipient_user_id"], r["promo_code"],
+                )
         return new
 
     async def _notify_c(self, c: Any, intent_id: Any, items: list[tuple[str, int]]) -> None:
@@ -664,8 +694,13 @@ class PgStore(Store):
         return [_ticket(r) for r in rows]
 
     async def list_tickets(self, status: str, offset: int, limit: int) -> list[Ticket]:
-        rows = await self.pool.fetch(
-            "SELECT * FROM support_tickets WHERE status=$1 ORDER BY created_at DESC OFFSET $2 LIMIT $3", status, offset, limit)
+        if status == "all":
+            rows = await self.pool.fetch(
+                "SELECT * FROM support_tickets ORDER BY created_at DESC OFFSET $1 LIMIT $2", offset, limit)
+        else:
+            rows = await self.pool.fetch(
+                "SELECT * FROM support_tickets WHERE status=$1 ORDER BY created_at DESC OFFSET $2 LIMIT $3",
+                status, offset, limit)
         return [_ticket(r) for r in rows]
 
     async def answer_ticket(self, ticket_id: int, admin_id: int, answer: str) -> Ticket | None:
@@ -731,8 +766,15 @@ class PgStore(Store):
         await self.pool.execute("UPDATE sent_reports SET status=$2, detail=$3 WHERE id=$1", report_id, status, detail)
 
     # ---- chain evidence
-    async def get_tx(self, tx_hash: str, conn: Any = None) -> StoredTx | None:
-        r = await (conn or self.pool).fetchrow("SELECT * FROM transactions WHERE tx_hash=$1", tx_hash)
+    async def get_tx(self, tx_hash: str, account_raw: str | None = None, *, conn: Any = None) -> StoredTx | None:
+        db = conn or self.pool
+        if account_raw is not None:
+            r = await db.fetchrow(
+                "SELECT * FROM transactions WHERE tx_hash=$1 AND account_raw=$2",
+                tx_hash, account_raw,
+            )
+        else:
+            r = await db.fetchrow("SELECT * FROM transactions WHERE tx_hash=$1 LIMIT 1", tx_hash)
         if not r:
             return None
         return StoredTx(r["tx_hash"], r["account_raw"], int(r["lt"]), r["utime"], r["source_raw"], num(r["value_nano"]),
@@ -758,7 +800,7 @@ class PgStore(Store):
         async with self.pool.acquire() as c, c.transaction():
             r = await c.fetchrow("SELECT * FROM payment_intents WHERE id=$1 FOR UPDATE", U(intent_id))
             it = _intent(r)
-            existing = await self.get_tx(tx.hash_hex, c) if tx else None
+            existing = await self.get_tx(tx.hash_hex, tx.account_raw, conn=c) if tx else None
             plan = plan_apply(it, existing, tx, verdict, attested=attested, allow_comment_only=allow_comment_only,
                               wallet_verified=wallet_verified, bind_review_tx=bind_review_tx)
 
@@ -843,7 +885,8 @@ class PgStore(Store):
                                  sender_name: str | None = None,
                                  recipient_name: str | None = None) -> ApplyResult | None:
         m = tx.in_msg
-        code = "AN" + tx.hash_hex[:24].upper()
+        acct_tag = hashlib.sha256(tx.account_raw.encode("utf-8")).hexdigest()[:6].upper()
+        code = f"AN{tx.hash_hex[:18].upper()}{acct_tag}"
         it = Intent(str(uuid.uuid4()), code, code, recipient_user_id, tx.account_raw, (m.value_nano or 0) if m else 0,
                     S.ANONYMOUS.value, payer_identity="wallet_verified" if sender_user_id else "anonymous",
                     status_reason=reason, payer_user_id=sender_user_id, payer_name_snapshot=sender_name,
@@ -852,7 +895,10 @@ class PgStore(Store):
                     received_nano=m.value_nano if m else None, expires_at=now, chain_time=tx.utime, provider=tx.provider,
                     asset=tx.asset, network="tron" if tx.chain == "tron" else "-239")
         async with self.pool.acquire() as c, c.transaction():
-            if await c.fetchval("SELECT 1 FROM transactions WHERE tx_hash=$1", tx.hash_hex):
+            if await c.fetchval(
+                "SELECT 1 FROM transactions WHERE tx_hash=$1 AND account_raw=$2",
+                tx.hash_hex, tx.account_raw,
+            ):
                 return None
             r = await c.fetchrow(self._INS_INTENT, *self._intent_args(it))
             await self._insert_tx(c, tx, r["id"], "anonymous", reason, None)
@@ -1062,8 +1108,13 @@ class PgStore(Store):
         return [_user(r) for r in rows]
 
     async def admin_list_users(self, status: str, offset: int, limit: int) -> list[User]:
-        rows = await self.pool.fetch("SELECT * FROM users WHERE status=$1 ORDER BY updated_at DESC OFFSET $2 LIMIT $3",
-                                     status, offset, limit)
+        if status == "all":
+            rows = await self.pool.fetch(
+                "SELECT * FROM users ORDER BY updated_at DESC OFFSET $1 LIMIT $2", offset, limit)
+        else:
+            rows = await self.pool.fetch(
+                "SELECT * FROM users WHERE status=$1 ORDER BY updated_at DESC OFFSET $2 LIMIT $3",
+                status, offset, limit)
         return [_user(r) for r in rows]
 
     async def admin_find_payments(self, field: str, value: str, limit: int = 10) -> list[Intent]:
@@ -1249,9 +1300,14 @@ class PgStore(Store):
 
     async def due_vip_reminders(self, now: float, lead_seconds: float, limit: int = 50) -> list[VipMembership]:
         rows = await self.pool.fetch(
-            """SELECT * FROM vip_memberships
-               WHERE removed_at IS NULL AND reminded_at IS NULL AND expires_at > $1 AND expires_at <= $2
-               ORDER BY expires_at LIMIT $3""", dt(now), dt(now + lead_seconds), limit)
+            """SELECT m.* FROM vip_memberships m
+               WHERE m.removed_at IS NULL AND m.reminded_at IS NULL AND m.expires_at > $1 AND m.expires_at <= $2
+                 AND NOT EXISTS (
+                     SELECT 1 FROM vip_memberships m2
+                     WHERE m2.chat_id = m.chat_id AND m2.user_id = m.user_id
+                       AND m2.removed_at IS NULL AND m2.expires_at > $2
+                 )
+               ORDER BY m.expires_at LIMIT $3""", dt(now), dt(now + lead_seconds), limit)
         return [_vip(r) for r in rows]
 
     async def mark_vip_reminded(self, membership_id: int) -> None:
@@ -1259,9 +1315,14 @@ class PgStore(Store):
 
     async def due_vip_removals(self, now: float, limit: int = 50) -> list[VipMembership]:
         rows = await self.pool.fetch(
-            """SELECT * FROM vip_memberships
-               WHERE removed_at IS NULL AND expires_at <= $1
-               ORDER BY expires_at LIMIT $2""", dt(now), limit)
+            """SELECT m.* FROM vip_memberships m
+               WHERE m.removed_at IS NULL AND m.expires_at <= $1
+                 AND NOT EXISTS (
+                     SELECT 1 FROM vip_memberships m2
+                     WHERE m2.chat_id = m.chat_id AND m2.user_id = m.user_id
+                       AND m2.removed_at IS NULL AND m2.expires_at > $1
+                 )
+               ORDER BY m.expires_at LIMIT $2""", dt(now), limit)
         return [_vip(r) for r in rows]
 
     async def mark_vip_removed(self, membership_id: int) -> None:
@@ -1408,6 +1469,13 @@ class PgStore(Store):
                RETURNING *""",
             owner_user_id, norm, dt(now))
         return _promo(r) if r else None
+
+    async def release_promo_code(self, owner_user_id: int, code: str) -> None:
+        norm = (code or "").strip().upper()
+        await self.pool.execute(
+            """UPDATE promo_codes SET used_count = GREATEST(0, used_count - 1)
+               WHERE owner_user_id=$1 AND code=$2""",
+            owner_user_id, norm)
 
     async def delete_promo_code(self, owner_user_id: int, promo_id: int) -> bool:
         r = await self.pool.execute(

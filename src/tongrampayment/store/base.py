@@ -17,6 +17,10 @@ class DuplicateError(Exception):
     """A uniqueness constraint was violated."""
 
 
+class CapacityError(Exception):
+    """A payment link has reached its max_uses capacity."""
+
+
 class Store(ABC):
     # ---- updates / idempotency ------------------------------------------------
     @abstractmethod
@@ -257,7 +261,7 @@ class Store(ABC):
 
     # ---- chain evidence --------------------------------------------------------
     @abstractmethod
-    async def get_tx(self, tx_hash: str) -> StoredTx | None: ...
+    async def get_tx(self, tx_hash: str, account_raw: str | None = None) -> StoredTx | None: ...
 
     @abstractmethod
     async def apply_verdict(self, intent_id: str, tx: ChainTx | None, verdict: Verdict, *, attested: bool,
@@ -531,6 +535,9 @@ class Store(ABC):
         raise NotImplementedError
 
     async def consume_promo_code(self, owner_user_id: int, code: str, now: float) -> PromoCode | None:
+        raise NotImplementedError
+
+    async def release_promo_code(self, owner_user_id: int, code: str) -> None:
         raise NotImplementedError
 
     async def delete_promo_code(self, owner_user_id: int, promo_id: int) -> bool:

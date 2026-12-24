@@ -199,11 +199,27 @@ class Worker:
             lk = await self.store.get_link(m.link_id)
             set_lang(u.language if u else None)
             title = (lk.vip_chat_title if lk and lk.vip_chat_title else "VIP")
+            removed = False
             try:
                 await self.api.ban_chat_member(m.chat_id, m.user_id)
                 await self.api.unban_chat_member(m.chat_id, m.user_id, only_if_banned=True)
+                removed = True
             except TelegramError as exc:
-                log.warning("VIP removal failed for user %s in chat %s: %s", m.user_id, m.chat_id, exc.description)
+                desc = (exc.description or "").lower()
+                # Permanent errors (already left, chat deleted, creator/admin, bad request) should not retry forever;
+                # transient errors (429, 5xx, network timeout) must NOT mark removed so the next tick retries.
+                permanent = exc.code in (400, 403) and (
+                    "not found" in desc or "not a member" in desc or "user_not_participant" in desc
+                    or "chat_admin_required" in desc or "kicked" in desc or "administrator" in desc
+                    or "creator" in desc or "owner" in desc
+                )
+                log.warning("VIP removal failed for user %s in chat %s (permanent=%s): %s",
+                            m.user_id, m.chat_id, permanent, exc.description)
+                if not permanent:
+                    continue
+                removed = True
+            if not removed:
+                continue
             await self.store.mark_vip_removed(m.id)
             rows = []
             if lk and lk.status == "active" and self.s.bot_username:

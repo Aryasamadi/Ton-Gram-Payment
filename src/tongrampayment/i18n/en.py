@@ -2017,4 +2017,14 @@ T: dict[str, str] = {
         "🎁 <b>Support {p0}</b>\n\n<b>Amount:</b> <code>{p1}</code>",
     "🎁 ادامهٔ حمایت {p0}":
         "🎁 Continue Donation {p0}",
+    "💎 مدیریت در Mini App":
+        "💎 Manage in Mini App",
+    "🔑 کلیدهای API":
+        "🔑 API Keys",
+    ("🔑 <b>کلید API جدید ساخته شد</b> ({p0})\n\n"
+     "<code>{p1}</code>\n\n"
+     "⚠️ این کلید فقط همین یک‌بار در چت نمایش داده می‌شود؛ آن را کپی کنید و در جای امن نگه دارید."):
+        ("🔑 <b>New API Key Created</b> ({p0})\n\n"
+         "<code>{p1}</code>\n\n"
+         "⚠️ This key is shown only once in chat; copy and store it safely."),
 }

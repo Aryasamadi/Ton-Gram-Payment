@@ -56,12 +56,12 @@ def new_amount_nano(base_nano: int, step_nano: int, span: int = UNIQUE_SPAN_NANO
 
 
 def find_tron_proof(transfers: list[TronTransfer], *, address: str, amount: int, not_before: float) -> TronTransfer | None:
-    """A solidified, successful USDT (official contract) transfer FROM ``address`` of exactly ``amount``, signed
-    by ``address`` itself, after the challenge. Only the key holder can sign it; incoming transfers prove
-    nothing. The destination is normally the same address (the money comes back) but is not what proves control."""
+    """A solidified, successful USDT (official contract) self-transfer FROM ``address`` TO ``address`` of exactly
+    ``amount``, signed by ``address`` itself, after the challenge. Requiring destination == address prevents an
+    attacker from hijacking a shared exchange hot wallet by triggering a withdrawal to their own address."""
     for t in sorted(transfers, key=lambda x: (x.block_ts, x.txid)):
         if (t.asset == "USDT_TRON" and t.success and t.sender == address and t.owner == address
-                and t.amount == amount and t.block_ts >= not_before - CLOCK_SKEW):
+                and t.recipient == address and t.amount == amount and t.block_ts >= not_before - CLOCK_SKEW):
             return t
     return None
 
@@ -81,8 +81,10 @@ FALLBACK_FINAL_AGE = 120
 
 def find_proof(txs: list[ChainTx], *, address_raw: str, amount_nano: int, not_before: float,
                aged_final_before: float | None = None) -> ChainTx | None:
-    """Return the first final, successful, owner-initiated transaction of address_raw (made after
-    not_before) that sends exactly amount_nano in one outgoing message.
+    """Return the first final, successful, owner-initiated self-transfer of address_raw (made after
+    not_before) that sends exactly amount_nano back to address_raw in one outgoing message.
+
+    Requiring destination == address_raw prevents hijacking exchange hot wallets via exact-amount withdrawals.
 
     ``aged_final_before`` (fallback provider only): a non-emulated transaction with no finality data counts
     as final when its block time is before this moment."""
@@ -98,7 +100,9 @@ def find_proof(txs: list[ChainTx], *, address_raw: str, amount_nano: int, not_be
             continue
         if tx.action_success is False:
             continue
-        if any(o.value_nano == amount_nano and not o.is_external_in for o in tx.out_msgs):
+        if any(o.value_nano == amount_nano and not o.is_external_in
+               and o.destination_raw is not None and same_address(o.destination_raw, address_raw)
+               for o in tx.out_msgs):
             return tx
     return None
 class MicroPayVerifier:

@@ -374,14 +374,14 @@ class ScannerScenarios(EngineBase):
         self.assertIn(("recipient_receipt", 2), kinds)
         self.assertNotIn(("admin_alert", 999), kinds)
 
-    async def test_default_name_in_comment_exact_amount_is_confirmed(self):
+    async def test_default_name_in_comment_exact_amount_goes_to_manual_review(self):
         self.eng.s = settings(allow_comment_only_confirmation=True)
         it = await self.new_intent()
         self.chain.add(tx(account=self.recipient_addr,
                           in_msg=msg(src=rand_addr("tgw2").raw, dst=self.recipient_addr, value=TON, comment="AriaSamadi")))
         await self.eng.scan_account(self.recipient_addr)
         x = await self.store.get_intent(it.id)
-        self.assertEqual((x.status, x.payer_user_id), (S.CONFIRMED.value, 1))
+        self.assertEqual((x.status, x.payer_user_id), (S.MANUAL_REVIEW.value, 1))
 
     async def test_linked_review_can_be_approved_by_admin(self):
         it = await self.new_intent()

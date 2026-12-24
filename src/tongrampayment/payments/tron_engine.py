@@ -66,7 +66,7 @@ class TronPayments:
         last_ms = since_ms
         stopped = False
         for txid, ts in sorted(set(cands), key=lambda x: (x[1], x[0])):
-            if await e.store.get_tx(txid):
+            if await e.store.get_tx(txid, account):
                 last_ms = max(last_ms, ts * 1000)
                 continue
             try:

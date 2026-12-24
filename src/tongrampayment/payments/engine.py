@@ -20,7 +20,7 @@ from typing import Any, Callable
 from ..assets import USDT_TON, USDT_TON_MASTER, get_asset, is_tron_asset
 from ..config import Settings
 from ..i18n import tr
-from ..store.base import DuplicateError, Store
+from ..store.base import CapacityError, DuplicateError, Store
 from ..store.models import Cursor, Intent, Job, PaymentLink, User, Wallet
 from ..ton.address import AddressError, parse_address, same_address
 from ..ton.comment import build_comment_payload, normalize_comment
@@ -153,6 +153,8 @@ class PaymentEngine:
                 usd_price_cents=link.usd_price_cents)
             try:
                 return await self.store.create_intent(intent, actor=f"user:{payer.telegram_id}"), True
+            except CapacityError:
+                raise PaymentError(tr("ظرفیت این لینک پرداخت تکمیل شده است.")) from None
             except DuplicateError:
                 continue
         raise PaymentError(tr("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید."))
@@ -201,6 +203,8 @@ class PaymentEngine:
                 usd_cents = max(1, (usd_cents * (100 - consumed.discount_percent)) // 100)
         lo, hi = self.amount_limits(asset.code)
         if not lo <= amount_nano <= hi:
+            if applied_promo:
+                await self.store.release_promo_code(link.owner_user_id, applied_promo)
             raise PaymentError(tr("مبلغ خارج از محدودهٔ مجاز است."))
         owner = await self.store.get_user(link.owner_user_id)
         label_clean = (payer_label or "").strip()[:64] or None
@@ -218,8 +222,14 @@ class PaymentEngine:
                 usd_price_cents=usd_cents, promo_code=applied_promo)
             try:
                 return await self.store.create_intent(intent, actor="web")
+            except CapacityError:
+                if applied_promo:
+                    await self.store.release_promo_code(link.owner_user_id, applied_promo)
+                raise PaymentError(tr("ظرفیت این لینک پرداخت تکمیل شده است.")) from None
             except DuplicateError:
                 continue
+        if applied_promo:
+            await self.store.release_promo_code(link.owner_user_id, applied_promo)
         raise PaymentError(tr("ایجاد کد پیگیری ممکن نشد؛ دوباره تلاش کنید."))
 
     async def create_direct_intent(self, owner: User, wallet: Wallet, asset_code: str, amount_nano: int,
@@ -779,7 +789,7 @@ class PaymentEngine:
                         Verdict(Outcome.COMMENT_MISMATCH,
                                 f"{note}; exact amount, the only open order to this address: linked for admin review",
                                 full.received_nano, full.sender_raw),
-                        attested=False, allow_comment_only=self.s.allow_comment_only_confirmation, actor="scanner",
+                        attested=False, allow_comment_only=False, actor="scanner",
                         admin_ids=self.s.admin_ids, now=now, bind_review_tx=True)
                     return "done"
         if it is None:

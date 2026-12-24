@@ -23,7 +23,7 @@ dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.11", "bandit>=1.7", "
 where = ["src"]
 
 [tool.setuptools.package-data]
-tongrampayment = ["static/*.png"]
+tongrampayment = ["static/*.png", "static/*.js"]
 
 [tool.ruff]
 line-length = 140

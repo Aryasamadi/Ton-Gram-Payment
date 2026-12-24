@@ -86,15 +86,12 @@ def decide(current_status: str, has_matched_tx: bool, verdict: Verdict, *, attes
         target, match = S.MANUAL_REVIEW, "mismatch"
         notify = [(ADMIN, "admin_alert")]
         if bind_review_tx and o == Outcome.COMMENT_MISMATCH and tx_present:
-            # v1.4.1/v1.6.0: a verified transfer (exact amount, address, asset, final) without the tracking code, to
-            # the only open order of that address. With automatic confirmation (default since v1.6.0, nobody reviews
-            # payments) it confirms the order; otherwise it is linked for review.
+            # A transfer without the tracking code (or with a non-matching comment) is NEVER auto-confirmed by
+            # amount alone (prevents payment hijacking / front-running). Bind the tx for explicit admin review
+            # while notifying admin, payer, and recipient.
             bind, identity = True, "unproven"
-            if allow_comment_only:
-                target, match, reason = S.CONFIRMED, "matched", f"auto-confirmed: {reason}"
-                notify = _paid_notifications()
-            else:
-                notify = [(ADMIN, "admin_alert"), (PAYER, "payer_notice"), (RECIPIENT, "recipient_notice")]
+            target, match = S.MANUAL_REVIEW, "mismatch"
+            notify = [(ADMIN, "admin_alert"), (PAYER, "payer_notice"), (RECIPIENT, "recipient_notice")]
     else:  # pragma: no cover - all outcomes handled above
         return Decision(None, f"unhandled outcome {o.value}")
 

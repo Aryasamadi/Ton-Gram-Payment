@@ -101,7 +101,7 @@ _SEC_HEADERS = {
         "default-src 'none'; base-uri 'self'; object-src 'none'; "
         "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me; "
         "style-src 'unsafe-inline'; "
-        "script-src 'unsafe-inline' https://telegram.org https://unpkg.com; "
+        "script-src 'self' 'unsafe-inline' https://telegram.org; "
         "img-src 'self' https: data: blob:; font-src 'self' https: data:; "
         "connect-src 'self' https:; form-action 'self'"
     ),
@@ -638,7 +638,7 @@ def _miniapp_html(lang: str, bot_username: str | None) -> str:
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Ton Gram Payment</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="https://unpkg.com/@tonconnect/ui@2.0.9/dist/tonconnect-ui.min.js" defer></script>
+<script src="/static/tonconnect-ui.min.js" integrity="sha384-ej0rYqvkb978ljOWDi1iAt5spb5B7sRdf1g8Hii30vS72XLjxoCPCmx5seE7s05g" defer></script>
 <style>
 :root{{
   --bg-mesh:linear-gradient(155deg,#ffffff 0%,#f5faff 48%,#e6f3ff 100%);
@@ -3677,6 +3677,8 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
 
     _inline_icon_path = Path(__file__).resolve().parent / "static" / "inline-icon.png"
     _inline_icon_bytes = _inline_icon_path.read_bytes() if _inline_icon_path.is_file() else b""
+    _tc_ui_path = Path(__file__).resolve().parent / "static" / "tonconnect-ui.min.js"
+    _tc_ui_bytes = _tc_ui_path.read_bytes() if _tc_ui_path.is_file() else b""
 
     async def root_redirect(request: web.Request) -> web.Response:
         qs = f"?{request.query_string}" if request.query_string else ""
@@ -3691,12 +3693,26 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             headers={"Cache-Control": "public, max-age=86400"},
         )
 
+    async def tonconnect_ui_js(_request: web.Request) -> web.Response:
+        if not _tc_ui_bytes:
+            return web.Response(status=404, text="Not found")
+        return web.Response(
+            body=_tc_ui_bytes,
+            content_type="application/javascript",
+            charset="utf-8",
+            headers={
+                "Cache-Control": "public, max-age=31536000, immutable",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     app.router.add_get("/", root_redirect)
     app.router.add_get("/app", app_page)
     app.router.add_get("/app/", app_page)
     app.router.add_get("/tonconnect-manifest.json", tonconnect_manifest)
     app.router.add_get("/icon.svg", icon_svg)
     app.router.add_get("/inline-icon.png", inline_icon_png)
+    app.router.add_get("/static/tonconnect-ui.min.js", tonconnect_ui_js)
     app.router.add_get("/api/app/bootstrap", api_bootstrap)
     app.router.add_get("/api/app/stats", api_stats)
     app.router.add_get("/api/app/balances", api_balances)

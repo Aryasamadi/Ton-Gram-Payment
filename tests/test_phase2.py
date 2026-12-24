@@ -269,16 +269,19 @@ class Phase2Tests(Base):
         self.assertNotIn("4002", first_msg)
         self.assertNotIn("4002", first_url)
         self.assertNotIn("mina_hidden", first_msg)
-        self.assertIn(f"start=qi_{w.id}_TON_10000000000", first_url)
+        self.assertIn(f"start=qi_{w.id}_TON_10000000000_", first_url)
+        signed_qi = first_url.split("start=", 1)[1]
         # Unified branded card format with a single clean Telegram bot payment button
         self.assertIn("Ton Gram Payment", first_msg)
         self.assertIn("<blockquote>", first_msg)
         self.assertIn("Coffee", first_msg)
         self.assertEqual(len(first_kb), 1)
-        # Donate card points directly to qdi_ bot deep link
+        # Donate card points directly to signed qdi_ bot deep link
         don_kb = res2[1]["reply_markup"]["inline_keyboard"]
         self.assertEqual(len(don_kb), 1)
-        self.assertIn(f"start=qdi_{w.id}_TON_10000000000", don_kb[0][0]["url"])
+        don_url_val = don_kb[0][0]["url"]
+        self.assertIn(f"start=qdi_{w.id}_TON_10000000000_", don_url_val)
+        signed_qdi = don_url_val.split("start=", 1)[1]
 
         # 2b. Persian digits ("۵ تون") work cleanly and hide old saved links
         await self.bot.handle_update(self.upd("inline_query", {
@@ -314,43 +317,45 @@ class Phase2Tests(Base):
         self.assertTrue(any(r["id"].startswith("in_don_usd_") for r in res3))
         self.assertFalse(any(r["id"].startswith("lk_") for r in res3))
 
-        # 4. Opening /start qi_... and /start qdi_... shows direct native web_app button to /q/{payload}
+        # 4. Opening /start <signed_qi> and /start <signed_qdi> shows direct native web_app button to /q/{payload}
         await self.store.upsert_user(4003, "buyer", "Buy", None)
         await self.store.set_language(4003, "en")
         await self.store.accept_terms(4003, self.clock())
-        await self.text(4003, f"/start qi_{w.id}_TON_10000000000")
+        await self.text(4003, f"/start {signed_qi}")
         cid_q, txt_q, mk_q = self.api.sent[-1]
         self.assertEqual(cid_q, 4003)
         self.assertIn("Mina Shop", txt_q)
         self.assertIn("10 TON", txt_q)
         self.assertEqual(
             mk_q["inline_keyboard"][1][0]["web_app"]["url"],
-            f"https://pay.example.com/q/qi_{w.id}_TON_10000000000?from=app",
+            f"https://pay.example.com/q/{signed_qi}?from=app",
         )
-        await self.text(4003, f"/start qdi_{w.id}_TON_10000000000")
+        await self.text(4003, f"/start {signed_qdi}")
         cid_d, txt_d, mk_d = self.api.sent[-1]
         self.assertEqual(cid_d, 4003)
         self.assertIn("Mina Shop", txt_d)
         self.assertEqual(
             mk_d["inline_keyboard"][1][0]["web_app"]["url"],
-            f"https://pay.example.com/q/qdi_{w.id}_TON_10000000000?from=app",
+            f"https://pay.example.com/q/{signed_qdi}?from=app",
         )
 
-        # 5. Direct /q/{payload} checkout page creates the exact order and redirects to /o/{tracking}
+        # 5. Direct /q/{signed_payload} checkout page works; unsigned enumeration payload returns 404
         app = self._make_app()
         async with TestClient(TestServer(app)) as cli:
-            rq = await cli.get(f"/q/qi_{w.id}_TON_10000000000?lang=en")
+            r_unsigned = await cli.get(f"/q/qi_{w.id}_TON_10000000000?lang=en")
+            self.assertEqual(r_unsigned.status, 404)
+            rq = await cli.get(f"/q/{signed_qi}?lang=en")
             self.assertEqual(rq.status, 200)
             q_html = await rq.text()
             self.assertIn("Mina Shop", q_html)
             self.assertIn("10 TON", q_html)
             ro = await cli.post(
-                f"/q/qi_{w.id}_TON_10000000000/order?lang=en&from=app",
+                f"/q/{signed_qi}/order?lang=en&from=app",
                 data={"payer": "InlineBuyer"},
                 allow_redirects=False,
             )
             self.assertEqual(ro.status, 302)
-            loc = ro.headers.get("Location", "")
+            loc = ro.headers["Location"]
             self.assertTrue(loc.startswith("/o/TP"))
             self.assertIn("from=app", loc)
 
@@ -814,12 +819,18 @@ class Phase2Tests(Base):
                 self.assertEqual(r_in2.read_address(), sender)
                 self.assertEqual(r_in2.read_bit(), 0)
 
-                # 5. Mini App HTML & CSP verify TON Connect UI + (i) info sheets + breakdown UI
+                # 5. Mini App HTML & CSP verify self-hosted TON Connect UI (no unpkg CDN) + (i) info sheets
                 r_html = await cli.get("/app?lang=fa")
                 self.assertEqual(r_html.status, 200)
-                self.assertIn("https://unpkg.com", r_html.headers.get("Content-Security-Policy", ""))
+                csp = r_html.headers.get("Content-Security-Policy", "")
+                self.assertNotIn("unpkg.com", csp)
+                self.assertIn("script-src 'self'", csp)
                 html_txt = await r_html.text()
-                self.assertIn("@tonconnect/ui", html_txt)
+                self.assertIn("/static/tonconnect-ui.min.js", html_txt)
+                self.assertIn('integrity="sha384-', html_txt)
+                r_js = await cli.get("/static/tonconnect-ui.min.js")
+                self.assertEqual(r_js.status, 200)
+                self.assertIn("immutable", r_js.headers.get("Cache-Control", ""))
                 self.assertIn("non_custodial_note", html_txt)
                 self.assertIn("openInfoSheet", html_txt)
                 self.assertIn("info_wallet_t", html_txt)
@@ -900,7 +911,7 @@ class Phase2Tests(Base):
             if request.url.host == "data-api.binance.vision" and "symbols=" in str(request.url):
                 return httpx.Response(200, json=[
                     # Delisted/halted pair: bidPrice=0 and stale closeTime -> MUST BE REJECTED!
-                    {"symbol": "GRAMUSDT", "lastPrice": "1.6000", "bidPrice": "0.0000", "askPrice": "0.0000",
+                    {"symbol": "TONUSDT", "lastPrice": "1.6000", "bidPrice": "0.0000", "askPrice": "0.0000",
                      "priceChangePercent": "-0.18", "closeTime": now_ms - 10_000_000},
                     {"symbol": "TRXUSDT", "lastPrice": "0.2833", "bidPrice": "0.2832", "askPrice": "0.2834",
                      "priceChangePercent": "0.85", "closeTime": now_ms - 5_000},

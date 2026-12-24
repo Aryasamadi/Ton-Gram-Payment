@@ -312,10 +312,16 @@ class MiniAppRoutesAndBotUxTests(Base):
         self.assertNotIn("🙈", mk_str)
         self.assertNotIn("api:show:", mk_str)
 
-        # Returning to api:menu STILL shows full plaintext directly
+        # Returning to api:menu shows ONLY the masked hint (never reprints plaintext secret into chat history)
+        import re
+        m_key = re.search(r"tgp_live_[A-Za-z0-9_-]+", created_txt)
+        assert m_key is not None
+        raw_secret = m_key.group(0)
         await self.cb(2, "api:menu")
-        self.assertIn("tgp_live_", self.api.last_text())
-        self.assertIn("My Shop", self.api.last_text())
+        menu_txt = self.api.last_text()
+        self.assertIn("tgp_live_••••", menu_txt)
+        self.assertNotIn(raw_secret, menu_txt)
+        self.assertIn("My Shop", menu_txt)
 
         # Skip button creates a second key with default label
         await self.cb(2, "api:new")
@@ -336,7 +342,7 @@ class MiniAppRoutesAndBotUxTests(Base):
         # 4. Live crypto rates screen in bot & /api/app/markets with mocked Binance ticker
         def _mkt_handler(req: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json=[
-                {"symbol": "GRAMUSDT", "lastPrice": "5.42", "bidPrice": "5.41", "askPrice": "5.43",
+                {"symbol": "TONUSDT", "lastPrice": "5.42", "bidPrice": "5.41", "askPrice": "5.43",
                  "priceChangePercent": "3.15", "highPrice": "5.6", "lowPrice": "5.1"},
                 {"symbol": "TRXUSDT", "lastPrice": "0.241", "bidPrice": "0.240", "askPrice": "0.242",
                  "priceChangePercent": "-1.20", "highPrice": "0.25", "lowPrice": "0.23"},

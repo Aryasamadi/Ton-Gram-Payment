@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import itertools
 import time
 import uuid
@@ -11,7 +12,7 @@ from typing import Any
 from ..payments.states import OPEN, REQUIRES_TX, PaymentStatus as S, assert_transition
 from ..payments.verifier import Verdict
 from ..ton.models import ChainTx
-from .base import DuplicateError, Store
+from .base import CapacityError, DuplicateError, Store
 from .common import audience, plan_apply
 from .models import (ApplyResult, Challenge, Cursor, Intent, Job, MerchantApiKey, Notification, PaymentEvent,
                      PaymentLink, PromoCode, ProviderRow, SentReport, StoredTx, Ticket, User, VipMembership, Wallet,
@@ -38,7 +39,7 @@ class MemoryStore(Store):
         self.intents: dict[str, Intent] = {}
         self.events: list[PaymentEvent] = []
         self.reports: dict[int, SentReport] = {}
-        self.txs: dict[str, StoredTx] = {}
+        self.txs: dict[tuple[str, str], StoredTx] = {}
         self.cursors: dict[str, Cursor] = {}
         self.jobs: dict[int, Job] = {}
         self.notifs: dict[int, Notification] = {}
@@ -127,8 +128,12 @@ class MemoryStore(Store):
         return st[0], dict(st[1])
 
     # ---- wallets
+    _VALID_WALLET_METHODS = frozenset({"manual", "sign_data", "micro_payment", "tonconnect"})
+
     async def add_wallet(self, user_id: int, address_raw: str, address_friendly: str, *, label: str | None,
                          status: str, method: str, public_key_hex: str | None = None) -> Wallet:
+        if method not in self._VALID_WALLET_METHODS:
+            raise ValueError(f"invalid wallet method: {method}")
         async with self.lock:
             for w in self.wallets.values():
                 if w.user_id == user_id and w.address_raw == address_raw:
@@ -266,6 +271,27 @@ class MemoryStore(Store):
 
     async def create_intent(self, intent: Intent, actor: str) -> Intent:
         async with self.lock:
+            if intent.link_id is not None and intent.parent_id is None and S(intent.status) in OPEN:
+                lk = self.links.get(intent.link_id)
+                if lk is not None and lk.max_uses is not None:
+                    if intent.payer_user_id is not None:
+                        existing = next(
+                            (x for x in self.intents.values()
+                             if x.payer_user_id == intent.payer_user_id and x.link_id == intent.link_id
+                             and x.parent_id is None and S(x.status) in OPEN),
+                            None,
+                        )
+                        if existing is not None:
+                            return _c(existing)
+                    now = self.clock()
+                    used = sum(
+                        1 for x in self.intents.values()
+                        if x.link_id == intent.link_id and x.parent_id is None
+                        and (x.status in ("confirmed", "overpaid")
+                             or (S(x.status) in OPEN and x.expires_at > now))
+                    )
+                    if used >= lk.max_uses:
+                        raise CapacityError("link max_uses reached")
             for x in self.intents.values():
                 if x.tracking_code == intent.tracking_code or x.comment == intent.comment:
                     raise DuplicateError("tracking code / comment")
@@ -323,6 +349,12 @@ class MemoryStore(Store):
         it.version += 1
         self._check_row(it)
         self._event(it.id, frm, to_status, reason, actor)
+        if (S(frm) in OPEN and to_status in (S.EXPIRED.value, S.FAILED.value)
+                and it.promo_code and it.recipient_user_id is not None):
+            for p in self.promo_codes.values():
+                if p.owner_user_id == it.recipient_user_id and p.code == it.promo_code:
+                    p.used_count = max(0, p.used_count - 1)
+                    break
 
     def _notify_locked(self, intent_id: str, items: list[tuple[str, int]]) -> None:
         for kind, uid in items:
@@ -432,7 +464,10 @@ class MemoryStore(Store):
         return [_c(t) for t in out[:limit]]
 
     async def list_tickets(self, status: str, offset: int, limit: int) -> list[Ticket]:
-        out = sorted((t for t in self.tickets.values() if t.status == status), key=lambda t: -t.created_at)
+        out = sorted(
+            (t for t in self.tickets.values() if status == "all" or t.status == status),
+            key=lambda t: -t.created_at,
+        )
         return [_c(t) for t in out[offset:offset + limit]]
 
     async def answer_ticket(self, ticket_id: int, admin_id: int, answer: str) -> Ticket | None:
@@ -518,18 +553,24 @@ class MemoryStore(Store):
             r.status, r.detail = status, detail
 
     # ---- chain evidence
-    async def get_tx(self, tx_hash: str) -> StoredTx | None:
-        return _c(self.txs.get(tx_hash))
+    async def get_tx(self, tx_hash: str, account_raw: str | None = None) -> StoredTx | None:
+        if account_raw is not None:
+            return _c(self.txs.get((tx_hash, account_raw)))
+        for (h, _acct), stored in self.txs.items():
+            if h == tx_hash:
+                return _c(stored)
+        return None
 
     def _store_tx(self, tx: ChainTx, intent_id: str | None, match: str, reason: str | None,
                   ext: str | None) -> None:
-        if tx.hash_hex in self.txs:
+        key = (tx.hash_hex, tx.account_raw)
+        if key in self.txs:
             raise DuplicateError("tx_hash")
         m = tx.in_msg
-        self.txs[tx.hash_hex] = StoredTx(tx.hash_hex, tx.account_raw, tx.lt, tx.utime,
-                                         m.source_raw if m else None, m.value_nano if m else None,
-                                         m.comment if m else None, tx.provider, intent_id, match, reason,
-                                         tx.mc_block_seqno, ext, self.clock(), tx.summary(), tx.asset)
+        self.txs[key] = StoredTx(tx.hash_hex, tx.account_raw, tx.lt, tx.utime,
+                                 m.source_raw if m else None, m.value_nano if m else None,
+                                 m.comment if m else None, tx.provider, intent_id, match, reason,
+                                 tx.mc_block_seqno, ext, self.clock(), tx.summary(), tx.asset)
 
     async def apply_verdict(self, intent_id: str, tx: ChainTx | None, verdict: Verdict, *, attested: bool,
                             allow_comment_only: bool, actor: str, admin_ids: frozenset[int],
@@ -537,7 +578,7 @@ class MemoryStore(Store):
                             now: float, wallet_verified: bool = False, bind_review_tx: bool = False) -> ApplyResult:
         async with self.lock:
             it = self.intents[intent_id]
-            existing = self.txs.get(tx.hash_hex) if tx else None
+            existing = self.txs.get((tx.hash_hex, tx.account_raw)) if tx else None
             plan = plan_apply(it, existing, tx, verdict, attested=attested, allow_comment_only=allow_comment_only,
                               wallet_verified=wallet_verified, bind_review_tx=bind_review_tx)
             rep = self.reports.get(report_id) if report_id else None
@@ -622,11 +663,12 @@ class MemoryStore(Store):
                                  sender_name: str | None = None,
                                  recipient_name: str | None = None) -> ApplyResult | None:
         async with self.lock:
-            if tx.hash_hex in self.txs:
+            if (tx.hash_hex, tx.account_raw) in self.txs:
                 return None
             m = tx.in_msg
             pid = str(uuid.uuid4())
-            code = "AN" + tx.hash_hex[:24].upper()
+            acct_tag = hashlib.sha256(tx.account_raw.encode("utf-8")).hexdigest()[:6].upper()
+            code = f"AN{tx.hash_hex[:18].upper()}{acct_tag}"
             it = Intent(pid, code, code, recipient_user_id, tx.account_raw, m.value_nano or 0 if m else 0,
                         S.ANONYMOUS.value, payer_identity="wallet_verified" if sender_user_id else "anonymous",
                         status_reason=reason, payer_user_id=sender_user_id, payer_name_snapshot=sender_name,
@@ -840,15 +882,23 @@ class MemoryStore(Store):
         return [_c(u) for u in out[:limit]]
 
     async def admin_list_users(self, status: str, offset: int, limit: int) -> list[User]:
-        return [_c(u) for u in self.users.values() if u.status == status][offset:offset + limit]
+        users = sorted(
+            (u for u in self.users.values() if status == "all" or u.status == status),
+            key=lambda u: -u.updated_at,
+        )
+        return [_c(u) for u in users[offset:offset + limit]]
 
     async def admin_find_payments(self, field: str, value: str, limit: int = 10) -> list[Intent]:
         v = value.strip()
         if field == "tracking":
             out = [x for x in self.intents.values() if x.tracking_code.upper() == v.upper()]
         elif field == "tx":
-            t = self.txs.get(v.lower())
-            out = [self.intents[t.intent_id]] if t and t.intent_id in self.intents else []
+            h_low = v.lower()
+            out = [
+                self.intents[t.intent_id]
+                for (h, _acct), t in self.txs.items()
+                if h == h_low and t.intent_id in self.intents
+            ]
         elif field == "msg":
             ids = {r.intent_id for r in self.reports.values() if r.msg_hash == v.lower()}
             out = [self.intents[i] for i in ids if i in self.intents]
@@ -984,8 +1034,15 @@ class MemoryStore(Store):
 
     async def due_vip_reminders(self, now: float, lead_seconds: float, limit: int = 50) -> list[VipMembership]:
         cutoff = now + lead_seconds
-        out = [m for m in sorted(self.vip_memberships.values(), key=lambda x: x.expires_at)
-               if m.removed_at is None and m.reminded_at is None and now < m.expires_at <= cutoff][:limit]
+        out = [
+            m for m in sorted(self.vip_memberships.values(), key=lambda x: x.expires_at)
+            if m.removed_at is None and m.reminded_at is None and now < m.expires_at <= cutoff
+            and not any(
+                m2.chat_id == m.chat_id and m2.user_id == m.user_id
+                and m2.removed_at is None and m2.expires_at > cutoff
+                for m2 in self.vip_memberships.values()
+            )
+        ][:limit]
         return [_c(m) for m in out]
 
     async def mark_vip_reminded(self, membership_id: int) -> None:
@@ -995,8 +1052,15 @@ class MemoryStore(Store):
                 m.reminded_at = self.clock()
 
     async def due_vip_removals(self, now: float, limit: int = 50) -> list[VipMembership]:
-        out = [m for m in sorted(self.vip_memberships.values(), key=lambda x: x.expires_at)
-               if m.removed_at is None and m.expires_at <= now][:limit]
+        out = [
+            m for m in sorted(self.vip_memberships.values(), key=lambda x: x.expires_at)
+            if m.removed_at is None and m.expires_at <= now
+            and not any(
+                m2.chat_id == m.chat_id and m2.user_id == m.user_id
+                and m2.removed_at is None and m2.expires_at > now
+                for m2 in self.vip_memberships.values()
+            )
+        ][:limit]
         return [_c(m) for m in out]
 
     async def mark_vip_removed(self, membership_id: int) -> None:
@@ -1147,6 +1211,14 @@ class MemoryStore(Store):
                     p.used_count += 1
                     return _c(p)
             return None
+
+    async def release_promo_code(self, owner_user_id: int, code: str) -> None:
+        async with self.lock:
+            norm = (code or "").strip().upper()
+            for p in self.promo_codes.values():
+                if p.owner_user_id == owner_user_id and p.code == norm:
+                    p.used_count = max(0, p.used_count - 1)
+                    return
 
     async def delete_promo_code(self, owner_user_id: int, promo_id: int) -> bool:
         async with self.lock:

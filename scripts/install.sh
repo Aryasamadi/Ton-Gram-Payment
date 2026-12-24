@@ -38,7 +38,18 @@ if [[ ! -f .env ]]; then
   chmod 600 .env
   log ".env created (mode 600). Back up MASTER_KEY and BACKUP_PASSPHRASE in a password manager NOW."
 fi
-mkdir -p backups && chmod 700 backups
+mkdir -p backups
+# Container runs as non-root uid/gid 10001 with cap_drop: ALL; ensure ./backups is writable by it.
+if [[ "$(id -u)" -eq 0 ]]; then
+  chown 10001:10001 backups
+  chmod 700 backups
+elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+  sudo chown 10001:10001 backups
+  sudo chmod 700 backups
+else
+  chmod 770 backups 2>/dev/null || true
+  log "NOTE: ensure ./backups is writable by container uid 10001 (e.g. sudo chown 10001:10001 backups && chmod 700 backups)."
+fi
 log "Building image..."
 "${DC[@]}" build
 "$(dirname "$0")/start.sh"

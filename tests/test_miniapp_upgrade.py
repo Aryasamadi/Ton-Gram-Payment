@@ -197,7 +197,7 @@ class MiniAppUpgradeTests(Base):
         await self.store.upsert_user(2001, "merch", "Merch", None)
         addr = Address(0, bytes([0x22] * 32))
         w = await self.store.add_wallet(2001, addr.raw, addr.friendly(bounceable=False), label=None,
-                                        status="verified", method="micropay")
+                                        status="verified", method="micro_payment")
         lk = await self.store.create_link(PaymentLink(
             id=0, code=new_link_code(), owner_user_id=2001, wallet_id=w.id,
             recipient_address_raw=w.address_raw, title="VIP Pass",
@@ -380,7 +380,7 @@ class MiniAppUpgradeTests(Base):
             u = str(req.url)
             if "/ticker/24hr" in u:
                 return httpx.Response(200, json=[
-                    {"symbol": "GRAMUSDT", "lastPrice": "5.2", "priceChangePercent": "3.5",
+                    {"symbol": "TONUSDT", "lastPrice": "5.2", "priceChangePercent": "3.5",
                      "highPrice": "5.4", "lowPrice": "4.9", "bidPrice": "5.19", "askPrice": "5.21", "closeTime": now_ms},
                     {"symbol": "TRXUSDT", "lastPrice": "0.21", "priceChangePercent": "-1.2",
                      "highPrice": "0.22", "lowPrice": "0.20", "bidPrice": "0.209", "askPrice": "0.211", "closeTime": now_ms},

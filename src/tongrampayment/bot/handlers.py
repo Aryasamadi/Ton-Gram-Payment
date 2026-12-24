@@ -25,6 +25,7 @@ from ..payments.codes import LINK_RE, TRACKING_RE, new_link_code
 from ..payments.engine import PaymentEngine, PaymentError
 from ..payments.states import OPEN, PAID, label
 from ..security.crypto import SecretBox
+from ..security.quickpay import sign_quick_payload, verify_quick_payload
 from ..security.ratelimit import RateLimiter
 from ..services.micropay import MicroPayVerifier
 from ..services.qr import qr_png
@@ -52,7 +53,7 @@ MIN_USD_CENTS, MAX_USD_CENTS = 100, 100_000_000
 _USD_RE = re.compile(r"^\s*(?:\$\s*([0-9]{1,7}(?:[.][0-9]{1,2})?)|([0-9]{1,7}(?:[.][0-9]{1,2})?)\s*(?:\$|usd|USD|دلار))\s*$")
 DONATE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,31}$")
 _DONATE_START_RE = re.compile(r"^d_([a-z0-9][a-z0-9_-]{2,31})$", re.I)
-_QUICK_PAY_RE = re.compile(r"^(qi|qd|qdi|qdd)_(\d+)_(TON|USDT_TON|TRX)_(\d+)$")
+_QUICK_PAY_RE = re.compile(r"^(qi|qd|qdi|qdd)_(\d+)_(TON|USDT_TON|TRX)_(\d+)_([0-9a-f]{16})$")
 _INLINE_Q_RE = re.compile(
     r"^\s*(?:(?:\$\s*([0-9]{1,7}(?:\.[0-9]{1,2})?))|([0-9]{1,7}(?:\.[0-9]{1,6})?))"
     r"\s*(TON|USDT|TRX|USD|\$|تون|تتر|ترون|دلار)?(?:\s+(.{1,48}))?\s*$",
@@ -1217,20 +1218,18 @@ class BotHandlers:
         rows = []
         if keys:
             for k in keys:
-                shown = k.key_hint
-                if k.key_enc and self.box is not None:
-                    try:
-                        shown = self.box.decrypt(k.key_enc, f"merchant-api-key:{user.telegram_id}")
-                    except Exception:  # noqa: BLE001
-                        shown = k.key_hint
+                # Never decrypt and dump all live API keys into Telegram chat history (B-06).
                 lbl = (k.label or "").strip()
                 show_lbl = lbl if lbl and lbl != "default" else k.key_hint
                 title_part = f"<b>{T.e(lbl)}</b> · " if lbl and lbl != "default" else ""
-                lines.append(f"• {title_part}{T.day(k.created_at)}\n<code>{T.e(shown)}</code>")
+                lines.append(f"• {title_part}{T.day(k.created_at)}\n<code>{T.e(k.key_hint)}</code>")
                 rows.append([btn(tr("🗑 لغو {p0}", p0=show_lbl[:24]), f"api:revc:{k.id}")])
         else:
             lines.append(tr("هنوز کلید API نساخته‌اید."))
         lines.append("\n" + tr("<blockquote>هدر احراز هویت: <code>Authorization: Bearer &lt;key&gt;</code></blockquote>"))
+        pub = (self.s.webhook_public_url or "").strip().rstrip("/")
+        if pub.startswith("https://"):
+            rows.append([btn(tr("💎 مدیریت در Mini App"), web_app=f"{pub}/app")])
         if len(keys) < 5:
             rows.append([btn(tr("➕ ساخت کلید API جدید"), "api:new")])
         rows.append(back("u:me", tr("‹ پروفایل من")))
@@ -1264,7 +1263,17 @@ class BotHandlers:
         k = await self.store.create_api_key(user.telegram_id, clean_lbl, key_hash, hint, key_enc=key_enc)
         await self.store.audit(user.telegram_id, "api_key.create", "api_key", str(k.id), {"label": clean_lbl})
         await self.notice(cid, tr("✅ کلید API ساخته شد."), alert=False)
-        await self.api_keys_menu(user, cid, mid)
+        once_msg = (
+            tr("🔑 <b>کلید API جدید ساخته شد</b> ({p0})\n\n"
+               "<code>{p1}</code>\n\n"
+               "⚠️ این کلید فقط همین یک‌بار در چت نمایش داده می‌شود؛ آن را کپی کنید و در جای امن نگه دارید.",
+               p0=T.e(clean_lbl), p1=T.e(raw))
+        )
+        try:
+            await self.api.send_message(cid, once_msg, reply_markup=kb(back("api:menu", tr("🔑 کلیدهای API"))),
+                                        protect_content=True)
+        except TypeError:
+            await self.api.send_message(cid, once_msg, reply_markup=kb(back("api:menu", tr("🔑 کلیدهای API"))))
 
     async def api_key_revoke(self, user: User, cid: int, mid: int | None, key_id: int) -> None:
         ok = await self.store.revoke_api_key(user.telegram_id, key_id)
@@ -2440,21 +2449,32 @@ class BotHandlers:
         await self.start_direct_payment(user, cid, wid, asset_code, amt, actor="donate")
 
     async def open_quick_pay(self, user: User, cid: int, payload: str) -> None:
-        m = _QUICK_PAY_RE.match(payload)
-        if not m:
+        parsed = verify_quick_payload(payload, self.s.master_key, self.s.old_master_keys.values())
+        if parsed is None:
             await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
             return
-        qkind, wid_s, asset_code, val_s = m.group(1), m.group(2), m.group(3), m.group(4)
-        w = await self.store.get_wallet(int(wid_s))
-        if w is None or w.status != "verified":
+        qkind, wid, asset_code, val = parsed
+        if asset_code not in self.s.enabled_assets:
+            await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
+            return
+        w = await self.store.get_wallet(wid)
+        if w is None or w.status != "verified" or asset_code not in NETWORK_ASSETS[w.chain]:
             await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
             return
         owner = await self.store.get_user(w.user_id)
         if owner is None or owner.status == "blocked":
             await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
             return
-        val = int(val_s)
         is_usd = qkind in ("qd", "qdd")
+        if is_usd:
+            if not 50 <= val <= MAX_USD_CENTS:
+                await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
+                return
+        else:
+            lo, hi = self.engine.amount_limits(asset_code)
+            if not lo <= val <= hi:
+                await self.send(cid, T.LINK_INVALID(), kb(back("m:home", tr("🏠 منوی اصلی"))))
+                return
         is_donate = qkind in ("qdi", "qdd")
         amt_txt = f"${val / 100:.2f} ({asset_label(asset_code)})" if is_usd else format_amount(
             val, asset_code, symbol=True)
@@ -2673,7 +2693,7 @@ class BotHandlers:
                             if asset_code not in self.s.enabled_assets:
                                 continue
                             amt_label = f"${cents / 100:.2f} ({asset_label(asset_code)})"
-                            start_param = f"qd_{ton_w.id}_{asset_code}_{cents}"
+                            start_param = sign_quick_payload("qd", ton_w.id, asset_code, cents, self.s.master_key)
                             pay_url = f"https://t.me/{self.bot_username}?start={start_param}"
                             msg_html, markup = self._inline_invoice_card(
                                 amt_label=amt_label,
@@ -2695,7 +2715,7 @@ class BotHandlers:
                         don_asset = "TON" if "TON" in self.s.enabled_assets else "USDT_TON"
                         if don_asset in self.s.enabled_assets:
                             don_amt = f"${cents / 100:.2f} ({asset_label(don_asset)})"
-                            don_param = f"qdd_{ton_w.id}_{don_asset}_{cents}"
+                            don_param = sign_quick_payload("qdd", ton_w.id, don_asset, cents, self.s.master_key)
                             don_url = f"https://t.me/{self.bot_username}?start={don_param}"
                             d_html, d_mk = self._inline_donate_card(
                                 recipient=user.public_label,
@@ -2733,7 +2753,7 @@ class BotHandlers:
                         if not lo <= units <= hi:
                             continue
                         amt_label = format_amount(units, target_asset, symbol=True)
-                        start_param = f"qi_{w.id}_{target_asset}_{units}"
+                        start_param = sign_quick_payload("qi", w.id, target_asset, units, self.s.master_key)
                         pay_url = f"https://t.me/{self.bot_username}?start={start_param}"
                         usd_hint = await self._safe_usd_hint(units, target_asset)
                         msg_html, markup = self._inline_invoice_card(
@@ -2759,7 +2779,7 @@ class BotHandlers:
                     # Exact-amount Donate option for the primary matched asset
                     if first_don is not None:
                         d_asset, d_w, d_units, d_amt_lbl, d_usd = first_don
-                        don_param = f"qdi_{d_w.id}_{d_asset}_{d_units}"
+                        don_param = sign_quick_payload("qdi", d_w.id, d_asset, d_units, self.s.master_key)
                         don_url = f"https://t.me/{self.bot_username}?start={don_param}"
                         d_html, d_mk = self._inline_donate_card(
                             recipient=user.public_label,
