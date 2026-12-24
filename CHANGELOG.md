@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.2.0 — Security & Financial Hardening, PG16 Performance, Liquid Glass UI/UX Craft & Open-Source Governance
+- **Security & Financial Integrity (Phase P0):**
+  - Enforced strict HMAC-SHA256 Telegram `initData` authentication with `auth_date` freshness window, single-flight anti-replay protection, and hardened admin RBAC across Mini App and Web API endpoints (`0022_p0_security_integrity.sql`).
+  - Hardened SSRF protections on merchant webhook URLs and redirect targets, strict CSP / framing isolation, and atomic on-chain settlement / idempotency guarantees across TON and TRON verification paths.
+  - Eliminated silent failure paths and hardened secret handling, rate limiting, and audit logging for sensitive administrative operations.
+- **Database, Worker & Infrastructure Performance (Phase P1):**
+  - Resolved PostgreSQL connection pool contention/deadlock risks under concurrent verification, added targeted composite performance indexes (`0023_p1_perf_indexes_and_batched_purge.sql`), and switched operational retention cleanup (`tongrampayment_purge_operational`) to bounded batched purges.
+  - Added single-flight coordination and `?force=1` lock guarding on expensive wallet balance refreshes, bounded worker concurrency with adaptive scan cadence, and visibility-aware polling to stop idle background battery/network drain.
+  - Fixed Mini App marquee layout freezes, improved Admin panel UX, hardened `/checkout.js` `?embed=1` CSP framing and reduced GPU blur load, added Docker Compose resource limits, and updated `pyproject.toml` packaging metadata.
+- **Liquid Glass UI/UX Craft & Tactile Menus (Phase P2):**
+  - Replaced the Mini App Home 2-button bar with a 4-orb Liquid Glass Quick-Launch Bento Dock (New Link, POS Terminal, Send, Swap) featuring per-action ambient tints, pointer-reactive specular glow, caustic glass refraction sweeps, spring-press physics, glowing floating-dock crystal beacon, iOS-style swipe-down-to-dismiss modal sheets, and crystalline milestone celebration bursts.
+  - Elevated Web Checkout (`/p/{code}`, `/o/{tracking}`, `/q/{payload}`, `/d/{slug}`) with a Liquid Glass specular top caustic rim, breathing crystalline QR pedestal halo, pop-in confirmation banner, and live on-chain confirmation sparkle burst—all GPU-light and fully respecting `prefers-reduced-motion`.
+- **Open-Source Governance:**
+  - Added `.github/ISSUE_TEMPLATE/config.yml` routing vulnerability reports to private GitHub Security Advisories, updated `CONTRIBUTING.md` with `pytest` and PostgreSQL 16 Docker integration instructions, and aligned package version `2.2.0`.
+
 ## 2.1.0 — Telegram Mini App, Web Checkout, Merchant API, Timed VIP & Security Hardening
 - **Telegram Mini App & Web Checkout (`/p/{code}`, `/o/{tracking}`, `/checkout.js`):**
   - Browser & native Telegram Mini App checkout (`telegram-web-app.js`) with automatic Telegram theme adaptation, haptic feedback, live countdown timer + progress bar, pure-Python SVG/PNG QR codes, copyable amount/address/memo with toast notifications, language-preserving live polling, `return_url` redirect after confirmation, and limited-seats capacity (`max_uses`).

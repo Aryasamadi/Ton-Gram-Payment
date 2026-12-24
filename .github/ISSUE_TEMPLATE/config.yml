@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/Aryasamadi/Ton-Gram-Payment/security/advisories/new
+    about: Report security vulnerabilities privately via GitHub Security Advisories instead of opening a public issue.
+  - name: VPS Deployment & Architecture Docs
+    url: https://github.com/Aryasamadi/Ton-Gram-Payment/blob/main/docs/INSTALL_VPS.md
+    about: Check the installation, reverse-proxy, backup, and upgrade documentation before opening a support issue.

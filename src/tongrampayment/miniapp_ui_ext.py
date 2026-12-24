@@ -241,6 +241,107 @@ EXTRA_CSS = """
 .adm-kpi:active{transform:scale(.97)}
 .btn-busy{opacity:.66;pointer-events:none;position:relative}
 
+/* ===== Phase P2: Liquid Glass 4-Orb Quick Dock & Tactile Artistry ===== */
+.qdock{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:13px;
+}
+.qorb{
+  position:relative;overflow:hidden;border:1px solid var(--glass-bd);border-radius:20px;
+  padding:11px 6px 10px;background:var(--glass-strong);color:var(--tx);cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+  box-shadow:var(--sh-sm),inset 0 1.5px 0 rgba(255,255,255,.62);
+  transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .22s,border-color .22s;
+  --mx:50%;--my:30%;
+}
+.qorb::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;
+  background:radial-gradient(circle 54px at var(--mx) var(--my),rgba(56,189,248,.34),transparent 72%);
+  transition:opacity .26s ease;
+}
+.qorb:active{transform:scale(.91) translateY(1px)}
+.qorb:active::after{opacity:1}
+.qorb-ic{
+  width:40px;height:40px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;
+  box-shadow:0 8px 18px rgba(0,118,230,.18),inset 0 1.5px 0 rgba(255,255,255,.65);
+  transition:transform .26s cubic-bezier(.34,1.56,.64,1);
+}
+.qorb-ic svg{width:19px;height:19px}
+.qorb:active .qorb-ic{transform:scale(.9) rotate(-4deg)}
+.qorb-lbl{
+  font-size:.71rem;font-weight:800;letter-spacing:-.01em;text-align:center;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+.qorb.pri{
+  background:linear-gradient(155deg,rgba(0,176,255,.22),var(--glass-strong) 72%);
+  border-color:rgba(0,152,234,.36);
+}
+.qorb.pri .qorb-ic{background:linear-gradient(135deg,#29b6ff,#007ce8);color:#fff}
+.qorb.pos{
+  background:linear-gradient(155deg,rgba(16,185,129,.17),var(--glass-strong) 72%);
+  border-color:rgba(16,185,129,.30);
+}
+.qorb.pos .qorb-ic{background:linear-gradient(135deg,#34d399,#059669);color:#fff;box-shadow:0 8px 18px rgba(5,150,105,.24),inset 0 1.5px 0 rgba(255,255,255,.55)}
+.qorb.snd{
+  background:linear-gradient(155deg,rgba(56,189,248,.18),var(--glass-strong) 72%);
+  border-color:rgba(56,189,248,.32);
+}
+.qorb.snd .qorb-ic{background:linear-gradient(135deg,#38bdf8,#0284c7);color:#fff;box-shadow:0 8px 18px rgba(2,132,199,.24),inset 0 1.5px 0 rgba(255,255,255,.55)}
+.qorb.swp{
+  background:linear-gradient(155deg,rgba(99,102,241,.17),var(--glass-strong) 72%);
+  border-color:rgba(99,102,241,.30);
+}
+.qorb.swp .qorb-ic{background:linear-gradient(135deg,#818cf8,#4f46e5);color:#fff;box-shadow:0 8px 18px rgba(79,70,229,.24),inset 0 1.5px 0 rgba(255,255,255,.55)}
+
+/* Liquid Glass Caustic Refraction Sweep */
+@keyframes tgpCaustic{
+  0%{transform:translate3d(-140%,0,0) skewX(-20deg);opacity:0}
+  22%{opacity:.52}
+  58%{transform:translate3d(175%,0,0) skewX(-20deg);opacity:0}
+  100%{transform:translate3d(175%,0,0) skewX(-20deg);opacity:0}
+}
+.bal-card,.qorb.pri{position:relative;overflow:hidden}
+.bal-card::before,.qorb.pri::before{
+  content:"";position:absolute;top:0;bottom:0;left:0;width:44%;pointer-events:none;
+  background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,.30) 50%,transparent 100%);
+  animation:tgpCaustic 7.8s cubic-bezier(.4,0,.2,1) infinite;
+}
+.qorb.pri::before{animation-duration:6.2s}
+
+/* Floating Dock Active Crystal Beacon & Modal Grab Handle */
+.dock button.on::after{
+  content:"";position:absolute;bottom:3px;left:50%;transform:translateX(-50%);
+  width:14px;height:3px;border-radius:999px;
+  background:linear-gradient(90deg,var(--ac2),var(--ac));
+  box-shadow:0 0 8px rgba(0,168,255,.65);
+}
+.sheet{position:relative}
+.sheet::before{
+  content:"";display:block;width:38px;height:4.5px;border-radius:999px;
+  background:rgba(100,116,139,.34);margin:-8px auto 14px;
+}
+.view.on .card,.view.on .item,.view.on .qdock{
+  animation:tgpLift .24s cubic-bezier(.22,1,.36,1);
+}
+@keyframes tgpLift{
+  0%{transform:translateY(5px)}
+  100%{transform:translateY(0)}
+}
+
+/* Tactile Crystal Celebration Sparkle Burst */
+.tgp-burst{position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden}
+.tgp-spark{
+  position:fixed;width:7px;height:7px;border-radius:2px;pointer-events:none;
+  box-shadow:0 0 11px rgba(56,189,248,.70);
+  animation:tgpSparkFly .76s cubic-bezier(.16,1,.3,1) forwards;
+}
+@keyframes tgpSparkFly{
+  0%{transform:translate3d(0,0,0) scale(1.1) rotate(0deg);opacity:1}
+  100%{transform:translate3d(var(--dx),var(--dy),0) scale(.18) rotate(var(--rot));opacity:0}
+}
+@media (prefers-reduced-motion:reduce){
+  .bal-card::before,.qorb.pri::before,.tgp-skel,.tgp-spark,.view.on .card,.view.on .item,.view.on .qdock{animation:none!important}
+}
+
 /* Advanced Interactive Chart */
 .cchart-wrap{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
 .cchart-rng{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:3px;border-radius:14px;background:var(--glass-in);border:1px solid var(--glass-bd);margin-bottom:10px}
@@ -687,6 +788,7 @@ EXTRA_JS = r"""
           delete S.alerts[k];
           _writeStore("tgp_alerts_v1", S.alerts);
           haptic("ok");
+          celebrate();
           toast("🔔 " + it.symbol + " " + t("alert_hit") + " (" + fmtUsd(it.price) + ")");
         }
       });
@@ -1123,7 +1225,7 @@ EXTRA_JS = r"""
           api("POST", "/api/app/wallets/" + walletId + "/verify/check", {challenge_id: ch.challenge_id}).then(function(res){
             btn.disabled = false;
             if (res.status === "verified"){
-              haptic("ok"); toast(t("w_ver_ok")); closeModal(); loadBootstrap();
+              haptic("ok"); celebrate(); toast(t("w_ver_ok")); closeModal(); loadBootstrap();
             } else {
               haptic("tap");
               if (m) m.textContent = "⏳ " + (res.message || res.status);
@@ -1550,7 +1652,89 @@ EXTRA_JS = r"""
       loadTab(curTab);
     }
 
+    function celebrate(x, y){
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      var cx = (typeof x === "number" && isFinite(x)) ? x : (window.innerWidth / 2);
+      var cy = (typeof y === "number" && isFinite(y)) ? y : (window.innerHeight * 0.36);
+      var wrap = document.createElement("div");
+      wrap.className = "tgp-burst";
+      var cols = ["#0098ea", "#38bdf8", "#ffffff", "#60a5fa", "#10b981", "#818cf8"];
+      for (var i = 0; i < 14; i++){
+        var sp = document.createElement("span");
+        sp.className = "tgp-spark";
+        var ang = (Math.PI * 2 * i) / 14 + (Math.random() * 0.22);
+        var dist = 46 + Math.random() * 50;
+        sp.style.left = cx + "px";
+        sp.style.top = cy + "px";
+        sp.style.background = cols[i % cols.length];
+        sp.style.setProperty("--dx", (Math.cos(ang) * dist).toFixed(1) + "px");
+        sp.style.setProperty("--dy", (Math.sin(ang) * dist - 16).toFixed(1) + "px");
+        sp.style.setProperty("--rot", (Math.round(Math.random() * 260 - 130)) + "deg");
+        wrap.appendChild(sp);
+      }
+      document.body.appendChild(wrap);
+      setTimeout(function(){ wrap.remove(); }, 820);
+    }
+
+    // Native-feeling swipe-down-to-dismiss gesture for Liquid Glass bottom sheets
+    var _sheetDismissBound = false;
+    function initSheetDismiss(){
+      if (_sheetDismissBound) return;
+      _sheetDismissBound = true;
+      var sy = 0, dy = 0, dragging = false;
+      document.addEventListener("touchstart", function(e){
+        if (!S.modalOpen || S.bubbleOpen || e.touches.length !== 1) return;
+        var sh = document.getElementById("modal-sheet");
+        if (!sh || !e.target || !sh.contains(e.target) || sh.scrollTop > 2) return;
+        if (e.target.closest && e.target.closest(".cchart-wrap,input,textarea,select")) return;
+        sy = e.touches[0].clientY; dy = 0; dragging = true;
+      }, {passive: true});
+      document.addEventListener("touchmove", function(e){
+        if (!dragging || !e.touches.length) return;
+        var sh = document.getElementById("modal-sheet");
+        if (!sh) return;
+        dy = e.touches[0].clientY - sy;
+        if (dy > 6){
+          sh.style.transition = "none";
+          sh.style.transform = "translateY(" + Math.min(180, dy * 0.65).toFixed(1) + "px)";
+        }
+      }, {passive: true});
+      document.addEventListener("touchend", function(){
+        if (!dragging) return;
+        dragging = false;
+        var sh = document.getElementById("modal-sheet");
+        if (!sh) return;
+        sh.style.transition = "transform .24s cubic-bezier(.22,1,.36,1)";
+        if (dy > 82){
+          sh.style.transform = "";
+          haptic("tap");
+          closeModal();
+        } else {
+          sh.style.transform = "";
+        }
+        dy = 0;
+      }, {passive: true});
+    }
+
+    // Zero-overhead pointer-reactive specular glow on tactile Liquid Glass orbs
+    var _specBound = false;
+    function initSpecularTouch(){
+      if (_specBound) return;
+      _specBound = true;
+      document.addEventListener("pointerdown", function(e){
+        var el = e.target && e.target.closest ? e.target.closest(".qorb") : null;
+        if (!el) return;
+        var r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0){
+          el.style.setProperty("--mx", (((e.clientX - r.left) / r.width) * 100).toFixed(1) + "%");
+          el.style.setProperty("--my", (((e.clientY - r.top) / r.height) * 100).toFixed(1) + "%");
+        }
+      }, {passive: true});
+    }
+
     initSwipeNav();
+    initSheetDismiss();
+    initSpecularTouch();
 
     return {
       stockIcon: stockIcon,
@@ -1571,7 +1755,8 @@ EXTRA_JS = r"""
       openVerifyWalletModal: openVerifyWalletModal,
       walletActionsHtml: walletActionsHtml,
       bindWalletActions: bindWalletActions,
-      openAdminPanel: openAdminPanel
+      openAdminPanel: openAdminPanel,
+      celebrate: celebrate
     };
   };
 })();

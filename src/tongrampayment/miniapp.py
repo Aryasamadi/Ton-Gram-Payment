@@ -1794,9 +1794,11 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       +'<button type="button" class="stat-box" data-go-orders="all"><small>'+esc(t("conv"))+'</small><b>'+st.conversion_rate+'%</b></button>'
       +'</div></div>'
       +buildChartCard(pts)
-      +'<div class="act-row">'
-      +'<button class="btn-main" id="q-new" type="button" style="padding:12px 10px;font-size:.86rem">'+svgIcon("plus")+'<span>'+esc(t("create_link"))+'</span></button>'
-      +'<button class="btn-sec" id="q-pos" type="button" style="padding:12px 10px;font-size:.86rem">'+svgIcon("pos")+'<span>'+esc(t("pos_btn"))+'</span></button>'
+      +'<div class="qdock">'
+      +'<button class="qorb pri" id="q-new" type="button"><span class="qorb-ic">'+svgIcon("plus")+'</span><span class="qorb-lbl">'+esc(t("new_link"))+'</span></button>'
+      +'<button class="qorb pos" id="q-pos" type="button"><span class="qorb-ic">'+svgIcon("pos")+'</span><span class="qorb-lbl">'+esc(t("pos_btn"))+'</span></button>'
+      +'<button class="qorb snd" id="q-send" type="button"><span class="qorb-ic">'+svgIcon("send")+'</span><span class="qorb-lbl">'+esc(t("send_btn"))+'</span></button>'
+      +'<button class="qorb swp" id="q-swap" type="button"><span class="qorb-ic">'+svgIcon("swap")+'</span><span class="qorb-lbl">'+esc(t("swap_btn"))+'</span></button>'
       +'</div>'
       +buildMarketStrip()
       +(EXT?EXT.buildStocksStrip():"")
@@ -1936,7 +1938,9 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
     }});
     bindMarketActions();
     var qn=document.getElementById("q-new"),bn=document.getElementById("btn-new-link"),qp=document.getElementById("q-pos");
+    var qsn=document.getElementById("q-send"),qsw=document.getElementById("q-swap");
     if(qn)qn.onclick=openCreateLink;if(bn)bn.onclick=openCreateLink;if(qp)qp.onclick=openPosModal;
+    if(qsn)qsn.onclick=openSendModal;if(qsw)qsw.onclick=openSwapModal;
     var bs=document.getElementById("btn-send"),bsw=document.getElementById("btn-swap"),bdon=document.getElementById("btn-donate");
     if(bs)bs.onclick=openSendModal;if(bsw)bsw.onclick=openSwapModal;if(bdon)bdon.onclick=openDonateModal;
     var btc=document.getElementById("btn-tc");if(btc)btc.onclick=toggleTonConnect;
@@ -2149,7 +2153,7 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
       else if(curMode==="usd")payload.usd_cents=Math.round(parseFloat(rawAmt)*100);
       var cap=document.getElementById("cl-cap").value.trim();if(cap)payload.max_uses=Number(cap);
       var ret=document.getElementById("cl-ret").value.trim();if(ret)payload.return_url=ret;
-      api("POST","/api/app/links",payload).then(function(){{haptic("ok");closeModal();setTab(1);loadBootstrap();}}).catch(function(e){{toast(e.message);}});
+      api("POST","/api/app/links",payload).then(function(){{haptic("ok");if(EXT&&EXT.celebrate)EXT.celebrate();closeModal();setTab(1);loadBootstrap();}}).catch(function(e){{toast(e.message);}});
     }};
   }}
 
@@ -2201,11 +2205,13 @@ html[dir="rtl"] .lang-menu{{transform-origin:top left}}
         document.getElementById("pos-cp").onclick=function(){{copyText(res.pay_url||res.address);}};
         document.getElementById("pos-cl").onclick=function(){{closeModal();loadBootstrap();}};
         S.posTimer=setInterval(function(){{
+          if(document.hidden)return;
           fetch("/api/v1/public/orders/"+encodeURIComponent(res.tracking_code))
             .then(function(r){{return r.json();}})
             .then(function(o){{
               if(o&&(o.status==="confirmed"||o.status==="overpaid")){{
                 clearInterval(S.posTimer);S.posTimer=null;haptic("ok");
+                if(EXT&&EXT.celebrate)EXT.celebrate();
                 var stEl=document.getElementById("pos-st");
                 if(stEl){{stEl.style.color="var(--ok)";stEl.textContent="✅ "+t("pos_paid");}}
                 loadBootstrap();

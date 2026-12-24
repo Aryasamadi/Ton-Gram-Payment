@@ -13,12 +13,24 @@ Thank you for your interest in contributing to **Ton Gram Payment**!
    pip install -r requirements-dev.txt
    ```
 
-2. Run the test suite (runs on simulated TON/TRON chains, no network required):
+2. Run the unit test suite (runs on simulated TON/TRON chains, no network required):
    ```bash
-   PYTHONPATH=src python -m unittest discover -s tests -t . -v
+   PYTHONPATH=src pytest -q
    ```
 
-3. Run static analysis checks before opening a pull request:
+3. Run the full PostgreSQL 16 integration test suite (recommended before submitting PRs touching migrations, SQL queries, or payment state transitions):
+   ```bash
+   docker run -d --rm --name tgp-test-pg \
+     -e POSTGRES_USER=tgp -e POSTGRES_PASSWORD=tgp -e POSTGRES_DB=tgp \
+     -p 127.0.0.1:54329:5432 postgres:16-alpine
+   export TEST_DATABASE_URL="postgresql://tgp:tgp@127.0.0.1:54329/tgp"
+   PYTHONPATH=src DATABASE_URL="$TEST_DATABASE_URL" python -m tongrampayment migrate
+   PYTHONPATH=src DATABASE_URL="$TEST_DATABASE_URL" python -m tongrampayment migrate --check
+   PYTHONPATH=src TEST_DATABASE_URL="$TEST_DATABASE_URL" pytest -q
+   docker stop tgp-test-pg
+   ```
+
+4. Run static analysis checks before opening a pull request:
    ```bash
    ruff check src tests
    mypy
