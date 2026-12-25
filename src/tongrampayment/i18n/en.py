@@ -1141,25 +1141,50 @@ T: dict[str, str] = {
         "<a href=\"{p0}\">💎 View the transaction in Tonkeeper</a>",
     "ℹ️ جزئیات":
         "ℹ️ Details",
-    ("👋 <b>به Ton Gram Payment خوش آمدید</b>\n\n<b>مدیریت دارایی و پرداخت ارز دیجیتال در تلگرام</b>\n\n• <b>دریافت:</b> لینک پرداخت "
-     "بسازید و منتشر کنید.\n• <b>پرداخت:</b> با نام خودتان مستقیم به کیف پول طرف مقابل.\n• <b>رسید:</b> هر پرداخت روی بلاکچین بررسی "
-     "و برای هر دو طرف ثبت میشود.\n\n<b>ارزها:</b> TON، USDT (TON)، TRX، USDT (TRC-20)\n<blockquote>ربات پول نگه نمیدارد و کارمزد "
-     "نمیگیرد.</blockquote>\nراهنما: /help"):
-        ("👋 <b>Welcome to Ton Gram Payment</b>\n\n<b>Asset and payment management for crypto in Telegram</b>\n\n• <b>Receive:</b> create a"
-         " payment link and share it.\n• <b>Pay:</b> in your own name, straight to the other side's wallet.\n• <b>Receipt:</b> every "
-         "payment is checked on the blockchain and recorded for both sides.\n\n<b>Currencies:</b> TON, USDT (TON), TRX, USDT (TRC-20)\n"
-         "<blockquote>The bot holds no money and charges no fee.</blockquote>\nHelp: /help"),
-    ("📜 <b>قوانین استفاده از Ton Gram Payment</b>\n\nاین ربات برای <b>مدیریت دارایی و پرداخت</b> ارز دیجیتال است.\n\n<b>۱. ربات "
-     "امانتدار نیست.</b> پولی نگه نمیدارد و به کیف پول شما دسترسی ندارد؛ پول مستقیم روی بلاکچین به دریافتکننده میرسد.\n<b>۲. ربات "
-     "کارمزد نمیگیرد.</b> فقط شبکه کارمزد میگیرد.\n<b>۳. تراکنش برگشتناپذیر است.</b> پیش از ارسال، آدرس و مبلغ را بررسی کنید.\n<b>۴."
-     " هر پرداخت ثبت میشود:</b> کد پیگیری، Telegram ID، نام انتخابی و شناسهٔ تراکنش.\n<b>۵.</b> استفاده برای کلاهبرداری یا پولشویی "
-     "ممنوع است.\n\n<blockquote>بدون پذیرش این قوانین امکان استفاده از ربات نیست.</blockquote>"):
-        ("📜 <b>Terms of use of Ton Gram Payment</b>\n\nThis bot is for <b>asset and payment management</b> in crypto.\n\n<b>1. The bot is "
-         "not a custodian.</b> It holds no money and has no access to your wallet; money goes straight to the recipient on the "
-         "blockchain.\n<b>2. The bot charges no fee.</b> Only the network charges a fee.\n<b>3. Transactions are irreversible.</b> Check"
-         " the address and amount before sending.\n<b>4. Every payment is recorded:</b> tracking code, Telegram ID, chosen name and "
-         "transaction ID.\n<b>5.</b> Using it for fraud or money laundering is forbidden.\n\n<blockquote>The bot cannot be used without "
-         "accepting these terms.</blockquote>"),
+    ("💎 <b>به Ton Gram Payment خوش آمدید</b>\n"
+     "\n"
+     "پلتفرم <b>مدیریت درآمد، دارایی و تسویهٔ مستقیم رمزارزی</b> روی شبکه‌های <b>TON</b> و <b>TRON</b> در دل تلگرام. فرقی "
+     "ندارد دریافت‌کننده باشید یا پرداخت‌کننده؛ هر انتقال بدون واسطه بین کیف پول‌ها انجام می‌شود، روی بلاکچین قطعی می‌گردد و "
+     "با رسید رسمی برای هر دو طرف ثبت می‌شود.\n"
+     "\n"
+     "<blockquote>غیرامانی · کارمزد ۰٪ · شفاف و آنی</blockquote>\n"
+     "📘 راهنما: /help"):
+        ("💎 <b>Welcome to Ton Gram Payment</b>\n"
+         "\n"
+         "Your platform for <b>income, asset and direct crypto payment management</b> on <b>TON</b> and <b>TRON</b> inside "
+         "Telegram. Whether you are receiving or paying, every transfer moves wallet-to-wallet with zero intermediaries, "
+         "finalizes on-chain, and records an official receipt for both sides.\n"
+         "\n"
+         "<blockquote>Non-custodial · 0% fee · Instant & transparent</blockquote>\n"
+         "📘 Guide: /help"),
+    ("📜 <b>قوانین و شرایط استفاده از Ton Gram Payment</b>\n"
+     "\n"
+     "با استفاده از این پلتفرم برای <b>مدیریت درآمد، دارایی و تسویهٔ مستقیم رمزارزی</b>، شرایط زیر را می‌پذیرید:\n"
+     "\n"
+     "<b>۱. کاملاً غیرامانی و بدون کارمزد:</b> ربات هرگز وجهی نزد خود نگه نمی‌دارد، کارمزدی نمی‌گیرد و به کیف پول یا کلید "
+     "خصوصی شما دسترسی ندارد؛ تمام انتقال‌ها مستقیم روی بلاکچین انجام می‌شود و فقط کارمزد عادی شبکه پرداخت می‌گردد.\n"
+     "<b>۲. برگشت‌ناپذیری تراکنش‌ها:</b> مسئولیت بررسی دقیق آدرس، شبکه (TON یا TRON)، مبلغ و کد پیگیری (Memo) پیش از ارسال بر "
+     "عهدهٔ کاربر است؛ تراکنش‌های بلاکچین قابل لغو یا بازگشت نیستند.\n"
+     "<b>۳. ثبت سوابق و حریم خصوصی:</b> جزئیات سفارش و شناسهٔ تراکنش برای صدور رسید و گزارش‌های مالی ثبت می‌شود. طرف مقابل "
+     "تنها نام نمایشی شما را می‌بیند و شناسهٔ عددی تلگرام شما هرگز به دیگران نمایش داده نمی‌شود.\n"
+     "<b>۴. استفادهٔ قانونی:</b> استفاده از سرویس برای کلاهبرداری، فیشینگ، پول‌شویی یا هرگونه فعالیت غیرقانونی مجاز نیست؛ در "
+     "صورت گزارش یا مشاهدهٔ تخلف، دسترسی به‌طور موقت محدود می‌شود و بررسی و رفع محدودیت توسط مدیریت انجام خواهد شد.\n"
+     "\n"
+     "<blockquote>برای شروع و استفاده از امکانات ربات، پذیرش این قوانین الزامی است.</blockquote>"):
+        ("📜 <b>Terms of Use — Ton Gram Payment</b>\n"
+         "\n"
+         "By using this platform for <b>income, asset and direct crypto payment management</b>, you agree to the following:\n"
+         "\n"
+         "<b>1. Non-custodial & 0% fee:</b> The bot never holds funds, charges no fee, and never accesses your wallet or "
+         "private keys; all transfers move directly on-chain and only standard network gas applies.\n"
+         "<b>2. Irreversible transactions:</b> You are responsible for verifying the exact address, network (TON or TRON), "
+         "amount, and tracking Memo before sending; blockchain transactions cannot be reversed.\n"
+         "<b>3. Records & privacy:</b> Order details and transaction IDs are recorded for receipts and financial reports. "
+         "Counterparties see only your display alias, and your numeric Telegram ID is never disclosed.\n"
+         "<b>4. Lawful use:</b> Fraud, phishing, money laundering, or any unlawful activity is not permitted; if a violation "
+         "is reported or detected, access may be temporarily restricted subject to admin review and reinstatement.\n"
+         "\n"
+         "<blockquote>Accepting these terms is required to start using the bot.</blockquote>"),
     ("➕ <b>افزودن کیف پول</b>\n\nآدرس کیف پول TON خود را بفرستید (با <code>UQ</code> یا <code>EQ</code> شروع میشود).\n"
      "<blockquote>کیف پول امانی (مثل @wallet) قابل تأیید نیست؛ /help را ببینید.</blockquote>"):
         ("➕ <b>Add wallet</b>\n\nSend your TON wallet address (it starts with <code>UQ</code> or <code>EQ</code>).\n<blockquote>A "
@@ -1220,7 +1245,7 @@ T: dict[str, str] = {
      "/start منو · /wallets کیف پول‌ها · /links لینک‌ها · /payments پرداخت‌ها\n"
      "/rates نرخ‌ها · /lang زبان · /cancel لغو\n"
      "\n"
-     "✉️ <b>پشتیبانی و ارتباط مستقیم با مدیریت:</b> /man"):
+     "✉️ <b>پشتیبانی و مدیریت:</b> /man"):
         ("📘 <b>What is Ton Gram Payment?</b>\n"
          "Your tool for <b>managing crypto income, assets, and direct payments</b> in Telegram on <b>TON</b> & <b>TRON</b>.\n"
          "Funds go straight to your wallet, bot fee is <b>0%</b>, and every payment confirms on-chain with an official "
@@ -1274,7 +1299,7 @@ T: dict[str, str] = {
          "/start Menu · /wallets Wallets · /links Links · /payments Payments\n"
          "/rates Rates · /lang Language · /cancel Cancel\n"
          "\n"
-         "✉️ <b>Direct support & contact admins:</b> /man"),
+         "✉️ <b>Support & Admins:</b> /man"),
     "❌ قیمت دلاری باید بین {p0} و {p1} باشد.":
         "❌ The USD price must be between {p0} and {p1}.",
     "<b>قیمت:</b> {p0}":

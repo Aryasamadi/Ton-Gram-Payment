@@ -708,12 +708,12 @@ class UxRedesignTests(Base):
         await self.text(40, f"/start {link.code}")
         self.assertIn("Choose your language", self.api.last_text())  # step 0: language, link remembered
         await self.cb(40, "lg:set:fa")
-        self.assertIn("قوانین استفاده", self.api.last_text())
+        self.assertIn("قوانین و شرایط استفاده", self.api.last_text())
         self.assertNotIn("نام شما در ربات", self.api.last_text())
         await self.cb(40, "t:no")
         self.assertIn("پذیرفته نشد", self.api.last_text())
         await self.cb(40, "w:list")  # nothing works before accepting
-        self.assertIn("قوانین استفاده", self.api.last_text())
+        self.assertIn("قوانین و شرایط استفاده", self.api.last_text())
         await self.cb(40, "t:ok")
         self.assertIn("نام شما در ربات", self.api.last_text())  # the link needs a name: asked now
         await self.text(40, "Reza")
@@ -725,7 +725,7 @@ class UxRedesignTests(Base):
     async def test_no_name_needed_to_browse(self):
         await self.text(51, "/start")
         await self.cb(51, "lg:set:fa")
-        self.assertIn("مدیریت دارایی و پرداخت", " ".join(x[1] for x in self.api.sent[-3:]))
+        self.assertIn("مدیریت درآمد، دارایی", " ".join(x[1] for x in self.api.sent[-3:]))
         await self.cb(51, "t:ok")
         await self.cb(51, "w:list")
         self.assertIn("کیف پول", self.api.last_text())
