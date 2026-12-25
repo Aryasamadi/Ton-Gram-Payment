@@ -1093,13 +1093,15 @@ T: dict[str, str] = {
      "💰 دریافتی: {p1}\n"
      "⏳ سفارش‌های باز: {p2}\n"
      "🔗 لینک‌های فعال: {p3}</blockquote>\n\n"
-     "<i>برای پرداخت، لینک پرداخت فرستاده‌شده را باز کنید.</i>"):
+     "<i>برای پرداخت، لینک پرداخت فرستاده‌شده را باز کنید.</i>\n"
+     "<i>📘 راهنمای کامل: /help</i>"):
         ("💎 <b>Ton Gram Payment</b>\n👋 Welcome <b>{p0}</b>\n\n"
          "<blockquote>📊 <b>Today's Summary</b>\n"
          "💰 Received: {p1}\n"
          "⏳ Open orders: {p2}\n"
          "🔗 Active links: {p3}</blockquote>\n\n"
-         "<i>To pay, simply open the payment link sent to you.</i>"),
+         "<i>To pay, simply open the payment link sent to you.</i>\n"
+         "<i>📘 Full guide: /help</i>"),
     "👤 <b>پروفایل من</b>": "👤 <b>My Profile</b>",
     "🏷 <b>نام نمایشی:</b> {p0}": "🏷 <b>Display name:</b> {p0}",
     "🆔 <b>شناسهٔ تلگرام:</b> <code>{p0}</code>": "🆔 <b>Telegram ID:</b> <code>{p0}</code>",
@@ -1186,8 +1188,8 @@ T: dict[str, str] = {
      "• <b>ساخت لینک:</b> مبلغ ثابت ارزی، <b>قیمت دلاری</b> (تبدیل خودکار با نرخ لحظه‌ای) یا مبلغ آزاد.\n"
      "• <b>کد تخفیف و ظرفیت:</b> تخفیف درصدی، سقف تعداد فروش و آدرس بازگشت <code>HTTPS</code>. اگر سفارشی منقضی شود، کد تخفیف "
      "دوباره آزاد می‌شود.\n"
-     "• <b>ارسال فوری در چت:</b> در هر گفت‌وگو بنویسید <code>@Bot 10 TON</code>، <code>@Bot $25</code> یا <code>@Bot 50 "
-     "TRX</code> تا کارت پرداخت آنی ساخته شود.</blockquote>\n"
+     "• <b>ارسال فوری در چت:</b> در هر گفت‌وگو بنویسید <code>@TonGramPaymentBot 10 TON</code>، <code>@TonGramPaymentBot "
+     "$25</code> یا <code>@TonGramPaymentBot 50 TRX</code> تا کارت پرداخت آنی ساخته شود.</blockquote>\n"
      "<blockquote expandable>💎 <b>۳. مینی‌اپ، مدیریت دارایی، POS و تبدیل</b>\n"
      "• <b>داشبورد درآمد و دارایی:</b> از دکمهٔ منو وارد مینی‌اپ شوید؛ موجودی زندهٔ کیف پول‌ها، نمودار درآمد ۷ و ۳۰ روزه، نرخ "
      "رمزارزها و سهام و هشدار قیمت یکجا در دسترس است.\n"
@@ -1216,7 +1218,9 @@ T: dict[str, str] = {
      "\n"
      "📌 <b>دستورهای سریع</b>\n"
      "/start منو · /wallets کیف پول‌ها · /links لینک‌ها · /payments پرداخت‌ها\n"
-     "/rates نرخ‌ها · /lang زبان · /man پشتیبانی · /cancel لغو"):
+     "/rates نرخ‌ها · /lang زبان · /cancel لغو\n"
+     "\n"
+     "✉️ <b>پشتیبانی و ارتباط مستقیم با مدیریت:</b> /man"):
         ("📘 <b>What is Ton Gram Payment?</b>\n"
          "Your tool for <b>managing crypto income, assets, and direct payments</b> in Telegram on <b>TON</b> & <b>TRON</b>.\n"
          "Funds go straight to your wallet, bot fee is <b>0%</b>, and every payment confirms on-chain with an official "
@@ -1238,8 +1242,8 @@ T: dict[str, str] = {
          "• <b>Link types:</b> Fixed crypto amount, <b>USD price</b> (auto-converted at live rate), or open amount.\n"
          "• <b>Promos & seats:</b> Percentage discounts, seat limits, and <code>HTTPS</code> return URL. Expired unpaid orders "
          "release promo slots automatically.\n"
-         "• <b>Instant chat billing:</b> Type <code>@Bot 10 TON</code>, <code>@Bot $25</code>, or <code>@Bot 50 TRX</code> in "
-         "any chat for an instant payment card.</blockquote>\n"
+         "• <b>Instant chat billing:</b> Type <code>@TonGramPaymentBot 10 TON</code>, <code>@TonGramPaymentBot $25</code>, or "
+         "<code>@TonGramPaymentBot 50 TRX</code> in any chat for an instant payment card.</blockquote>\n"
          "<blockquote expandable>💎 <b>3. Mini App, Assets, POS & Swap</b>\n"
          "• <b>Income & asset dashboard:</b> Open the Mini App from the Menu button for live wallet balances, 7d & 30d revenue "
          "charts, crypto & stock rates, and price alerts.\n"
@@ -1268,7 +1272,9 @@ T: dict[str, str] = {
          "\n"
          "📌 <b>Quick Commands</b>\n"
          "/start Menu · /wallets Wallets · /links Links · /payments Payments\n"
-         "/rates Rates · /lang Language · /man Support · /cancel Cancel"),
+         "/rates Rates · /lang Language · /cancel Cancel\n"
+         "\n"
+         "✉️ <b>Direct support & contact admins:</b> /man"),
     "❌ قیمت دلاری باید بین {p0} و {p1} باشد.":
         "❌ The USD price must be between {p0} and {p1}.",
     "<b>قیمت:</b> {p0}":
