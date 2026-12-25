@@ -551,9 +551,9 @@ class AdminPanel:
         cfg = await self.store.get_setting("required_channel")
         cfg = cfg if isinstance(cfg, dict) else {}
         on = bool(cfg.get("enabled") and cfg.get("chat"))
-        text = (tr("📢 <b>کانال اجباری</b>\n\n<b>وضعیت:</b> {p0}\n<b>کانال:</b> {p1}\n\n<blockquote>وقتی فعال است، کاربر تا عضو "
-                   "کانال نشود نمی‌تواند از ربات استفاده کند. مدیران مستثنا هستند. اگر بررسی عضویت با خطای تلگرام روبه‌رو شود، "
-                   "کاربر مسدود نمی‌شود.</blockquote>",
+        text = (tr("📢 <b>کانال اجباری</b>\n\n<b>وضعیت:</b> {p0}\n<b>کانال:</b> {p1}\n\n<blockquote>وقتی فعال است، کاربر برای ساخت و "
+                   "مدیریت لینک پرداخت باید عضو کانال باشد (پرداخت‌کنندگان و مدیران مستثنا هستند). اگر بررسی عضویت با خطای تلگرام "
+                   "روبه‌رو شود، کاربر مسدود نمی‌شود.</blockquote>",
                    p0=tr("🟢 فعال") if on else tr("⏸ غیرفعال"), p1=T.e(cfg.get('title') or cfg.get('chat') or '—')))
         await self.send(cid, text, kb([btn(tr("✏️ تعیین کانال"), "ad:chset")],
                                       [btn(tr("⏸ غیرفعال‌سازی"), "ad:choff") if on else btn(tr("▶️ فعال‌سازی"), "ad:chon")],

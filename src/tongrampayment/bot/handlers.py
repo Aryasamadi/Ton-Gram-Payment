@@ -239,9 +239,10 @@ class BotHandlers:
             await self.show(cid, mid, LANG_PROMPT, self.lang_keyboard("lg:set"))
             return False
         # v1.3.2: no name is asked up front. Language and rules are enough to use the bot; the display name
-        # is asked only when it is needed (opening a payment link or creating one).
+        # is asked only when it is needed (opening a payment link or creating one). Required-channel membership
+        # is enforced only when creating or managing payment links, never for payers or general browsing.
         if user.terms_accepted_at:
-            return await self.channel_ok(user, cid, mid, resume)
+            return True
         _, old = await self.store.get_user_state(user.telegram_id)
         keep = resume or old.get("resume")
         await self.store.set_user_state(user.telegram_id, "await_terms", {"resume": keep} if keep else {}, ttl=3600)
@@ -271,7 +272,8 @@ class BotHandlers:
         self._member_cache.clear()
 
     async def channel_ok(self, user: User, cid: int, mid: int | None, resume: str | None = None) -> bool:
-        """Required-channel gate (admin setting). Admins are exempt; a Telegram API error never locks users out."""
+        """Required-channel gate for payment-link creators/managers. Admins and payers are exempt;
+        a Telegram API error never locks users out."""
         cfg = await self.required_channel()
         if cfg is None or (self.admin and self.admin.is_admin(user.telegram_id)):
             return True
@@ -299,6 +301,7 @@ class BotHandlers:
         if isinstance(url, str) and url.startswith("https://"):
             rows.append([btn(tr("📢 عضویت در کانال"), url=url)])
         rows.append([btn(tr("✅ عضو شدم"), "c:chk")])
+        rows.append(back("m:home", tr("🏠 منوی اصلی")))
         await self.show(cid, mid, T.join_required(str(cfg["chat"]), cfg.get("title")), kb(*rows))
         return False
 
@@ -385,8 +388,6 @@ class BotHandlers:
         await self.store.audit(user.telegram_id, "user.terms_accepted", "user", str(user.telegram_id))
         user = await self.store.get_user(user.telegram_id) or user
         resume = data.get("resume") or await self._pending(user)
-        if not await self.channel_ok(user, cid, mid, resume):
-            return
         await self.notice(cid, tr("✅ قوانین پذیرفته شد."), alert=False)
         if resume and LINK_RE.match(resume):
             await self.show(cid, mid, tr("✅ قوانین پذیرفته شد. ادامهٔ پرداخت…"))
@@ -879,6 +880,8 @@ class BotHandlers:
         return f"{self.s.webhook_public_url.rstrip('/')}/o/{tracking}" if self.s.webhook_public_url else None
 
     async def links(self, user: User, cid: int, mid: int | None, page: int = 0) -> None:
+        if not await self.channel_ok(user, cid, mid, resume="links"):
+            return
         ls = await self.store.list_links(user.telegram_id)
         part, page, pages = paginate(ls, page)
         rows = [[btn(f"{'🟢' if x.status == 'active' else '⏸'} {T.link_amount(x)} · …{x.code[-6:]}", f"l:v:{x.id}")]
@@ -889,6 +892,8 @@ class BotHandlers:
         await self.show(cid, mid, T.links_text(part, page, pages), kb(*rows))
 
     async def link_view(self, user: User, cid: int, mid: int | None, link_id: int) -> None:
+        if not await self.channel_ok(user, cid, mid, resume=f"link:{link_id}"):
+            return
         x = await self.store.get_link(link_id)
         if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
             await self.notice(cid, tr("لینک یافت نشد."))
@@ -1289,6 +1294,8 @@ class BotHandlers:
             await self.links(user, cid, mid)
             return
         if status == "active":
+            if not await self.channel_ok(user, cid, mid, resume=f"link:{link_id}"):
+                return
             w = await self.store.get_wallet(x.wallet_id)
             if self.s.require_verified_recipient and (w is None or w.status != "verified"
                                                       or w.address_raw != x.recipient_address_raw):
@@ -1309,7 +1316,10 @@ class BotHandlers:
                             kb([btn(tr("🔗 لینک‌های پرداخت"), "l:list")]))
             return
         await self.link_view(user, cid, mid, x.id)
+
     async def new_link(self, user: User, cid: int, mid: int | None) -> None:
+        if not await self.channel_ok(user, cid, mid, resume="newlink"):
+            return
         if not await self.need_name(user, cid, mid, "newlink"):
             return
         ws = await self.store.list_wallets(user.telegram_id)
@@ -1369,6 +1379,8 @@ class BotHandlers:
     async def link_amount_edited(self, user: User, cid: int, text: str, link_id: int) -> None:
         """v1.8.0: change a link's amount (fixed amount in its currency, or a USD price). Orders already started keep
         their amount; only new orders use the new one."""
+        if not await self.channel_ok(user, cid, None, resume=f"link:{link_id}"):
+            return
         x = await self.store.get_link(link_id)
         if x is None or x.owner_user_id != user.telegram_id or x.status == "deleted":
             await self.store.set_user_state(user.telegram_id, None)
@@ -1402,6 +1414,8 @@ class BotHandlers:
 
     async def create_link(self, user: User, cid: int, wallet_id: int, amount: int | None, asset_code: str = "TON",
                           usd_cents: int | None = None) -> None:
+        if not await self.channel_ok(user, cid, None, resume="newlink"):
+            return
         if usd_cents is not None and not MIN_USD_CENTS <= usd_cents <= MAX_USD_CENTS:
             await self.send(cid, tr("❌ قیمت دلاری باید بین {p0} و {p1} باشد.", p0=fmt_usd(Decimal(MIN_USD_CENTS) / 100),
                                     p1=fmt_usd(Decimal(MAX_USD_CENTS) / 100)))
@@ -1968,12 +1982,20 @@ class BotHandlers:
         if data == "c:chk":
             _, st = await self.store.get_user_state(user.telegram_id)
             if not await self.gate(user, cid, mid):
+                return
+            resume = st.get("resume") or await self._pending(user)
+            if not await self.channel_ok(user, cid, mid, resume=resume):
                 await self.notice(cid, tr("⚠️ هنوز در کانال عضو نشده‌اید؛ لطفاً ابتدا عضو شوید و دوباره بزنید."), alert=True)
                 return
             await self.notice(cid, tr("✅ عضویت شما تأیید شد."), alert=False)
-            resume = st.get("resume") or await self._pending(user)
             await self.store.set_user_state(user.telegram_id, None)
-            if resume and LINK_RE.match(resume):
+            if resume == "newlink":
+                await self.new_link(user, cid, mid)
+            elif resume == "links":
+                await self.links(user, cid, mid)
+            elif isinstance(resume, str) and resume.startswith("link:") and resume[5:].isdigit():
+                await self.link_view(user, cid, mid, int(resume[5:]))
+            elif resume and LINK_RE.match(resume):
                 await self.open_link(user, cid, resume)
             else:
                 await self.home(user, cid, mid)

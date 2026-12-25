@@ -84,10 +84,12 @@ T: dict[str, str] = {
          "Its receiving address is fixed and never changes.</blockquote>"),
     "🧾 <b>تاریخچهٔ پرداخت‌ها</b>":
         "🧾 <b>Payment history</b>",
-    ("📢 <b>عضویت در کانال لازم است</b>\n\nبرای استفاده از ربات، ابتدا عضو کانال <b>{p0}</b> شوید و سپس دکمهٔ «عضو "
+    ("📢 <b>عضویت در کانال لازم است</b>\n\nبرای ساخت و مدیریت لینک پرداخت، ابتدا عضو کانال <b>{p0}</b> شوید و سپس دکمهٔ «عضو "
      "شدم» را بزنید."):
-        ("📢 <b>Channel membership required</b>\n\nTo use the bot, first join the channel <b>{p0}</b>, then tap «I've "
-         "joined»."),
+        ("📢 <b>Channel membership required</b>\n\nTo create and manage payment links, first join the channel <b>{p0}</b>, "
+         "then tap «I've joined»."),
+    "برای ساخت و مدیریت لینک پرداخت، ابتدا عضو کانال {p0} شوید.":
+        "To create and manage payment links, please join the channel {p0} first.",
     ("🔎 <b>کیف پول پروفایل شما پیدا شد</b>\n\n<code>{p0}</code>\n\nآیا این کیف پول Money تلگرام شماست؟\n"
      "<blockquote>برای تأیید، یک مبلغ کوچک و یکتا را از همین کیف پول به خودش می‌فرستید؛ پول به خودتان برمی‌گردد و "
      "فقط کارمزد شبکه کم می‌شود.</blockquote>"):
@@ -576,11 +578,11 @@ T: dict[str, str] = {
         ("✉️ <b>New user message</b> · <code>#{p0}</code>\n<b>From:</b> {p1} · <code>{p2}</code>\n"
          "\n<blockquote>{p3}</blockquote>"),
     ("📢 <b>کانال اجباری</b>\n\n<b>وضعیت:</b> {p0}\n<b>کانال:</b> {p1}\n"
-     "\n<blockquote>وقتی فعال است، کاربر تا عضو کانال نشود نمیتواند از ربات استفاده کند. مدیران مستثنا هستند. "
-     "اگر بررسی عضویت با خطای تلگرام روبهرو شود، کاربر مسدود نمیشود.</blockquote>"):
+     "\n<blockquote>وقتی فعال است، کاربر برای ساخت و مدیریت لینک پرداخت باید عضو کانال باشد (پرداخت‌کنندگان و مدیران "
+     "مستثنا هستند). اگر بررسی عضویت با خطای تلگرام روبه‌رو شود، کاربر مسدود نمی‌شود.</blockquote>"):
         ("📢 <b>Required channel</b>\n\n<b>Status:</b> {p0}\n<b>Channel:</b> {p1}\n"
-         "\n<blockquote>When enabled, a user cannot use the bot until they join the channel. Admins are exempt. "
-         "If the membership check hits a Telegram error, the user is not locked out.</blockquote>"),
+         "\n<blockquote>When enabled, a user must join the channel to create and manage payment links (payers and "
+         "admins are exempt). If the membership check hits a Telegram error, the user is not locked out.</blockquote>"),
     ("تأخیر ایندکسر: —"):
         ("Indexer lag: —"),
     ("✉️ <b>پیامهای باز کاربران</b>"):

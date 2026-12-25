@@ -793,11 +793,20 @@ class UxRedesignTests(Base):
         self.assertNotIn("m:help", json.dumps([m for _, _, m in self.api.sent]))
 
     async def test_required_channel_blocks_until_member(self):
+        _, link = await self.make_receiver()
         await self.store.set_setting("required_channel", {"chat": "@chan", "title": "News", "enabled": True,
                                                            "url": "https://t.me/chan"})
         self.bot.invalidate_settings()  # the setting was written directly, not through the panel
         await self.onboard(44, "کاربر44")
+        # Payers and general bot navigation (wallets, opening a payment link) are never blocked.
         await self.text(44, "/wallets")
+        self.assertNotIn("عضویت در کانال لازم است", self.api.last_text())
+        await self.text(44, f"/start {link.code}")
+        self.assertNotIn("عضویت در کانال لازم است", self.api.last_text())
+        # Creating or managing payment links requires channel membership.
+        await self.text(44, "/links")
+        self.assertIn("عضویت در کانال لازم است", self.api.last_text())
+        await self.cb(44, "l:new")
         self.assertIn("عضویت در کانال لازم است", self.api.last_text())
         self.api.members[("@chan", 44)] = "member"
         await self.cb(44, "c:chk")
@@ -815,18 +824,26 @@ class UxRedesignTests(Base):
             return await real(key)
         self.store.get_setting = counting
         for _ in range(5):
-            await self.cb(52, "w:list")
+            await self.cb(52, "l:list")
         self.assertLessEqual(len(reads), 1)
         await self.store.set_setting("required_channel", {"chat": "@chan", "enabled": True})
         self.bot.invalidate_settings()
         await self.text(52, "/wallets")
+        self.assertNotIn("عضویت در کانال لازم است", self.api.last_text())
+        await self.text(52, "/links")
         self.assertIn("عضویت در کانال لازم است", self.api.last_text())
 
     async def test_required_channel_admin_exempt_and_disabled(self):
         await self.store.set_setting("required_channel", {"chat": "@chan", "enabled": False})
         self.bot.invalidate_settings()
         await self.onboard(45, "کاربر45")
-        await self.text(45, "/wallets")
+        await self.text(45, "/links")
+        self.assertNotIn("عضویت در کانال لازم است", self.api.last_text())
+        # Admin remains exempt even when required_channel is enabled.
+        await self.store.set_setting("required_channel", {"chat": "@chan", "enabled": True})
+        self.bot.invalidate_settings()
+        await self.onboard(999, "Admin")
+        await self.text(999, "/links")
         self.assertNotIn("عضویت در کانال لازم است", self.api.last_text())
 
     async def test_profile_wallet_detected_then_self_pay(self):
@@ -1360,10 +1377,10 @@ class PerfAndLocalizationTests(Base):
         self.api.get_chat_member = counting
         await self.onboard(44, "Member44")
         for _ in range(4):
-            await self.cb(44, "w:list")
+            await self.cb(44, "l:list")
         self.assertEqual(calls, 1)
         self.bot.invalidate_settings()
-        await self.cb(44, "w:list")
+        await self.cb(44, "l:list")
         self.assertEqual(calls, 2)
 
     async def test_checkout_widget_matches_user_language(self):

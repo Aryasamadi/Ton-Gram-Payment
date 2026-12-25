@@ -368,3 +368,40 @@ class MiniAppRoutesAndBotUxTests(Base):
             self.assertIn("-1.20%", rates_txt)
         finally:
             await ps.aclose()
+
+    async def test_miniapp_required_channel_enforced_only_for_links(self):
+        _, link = await self.make_receiver()
+        await self.store.set_setting("required_channel", {"chat": "@chan", "title": "News", "enabled": True,
+                                                          "url": "https://t.me/chan"})
+        app = web.Application()
+        attach_web_gateway(app, store=self.store, engine=self.engine, settings=self.s, box=self.box, api=self.api)
+        init_u2 = _sign_init_data(self.s.bot_token, {"id": 2, "first_name": "Merchant"})
+
+        async with TestClient(TestServer(app)) as client:
+            # Bootstrap & browsing are never blocked for non-members.
+            rb = await client.get("/api/app/bootstrap", headers={"X-Telegram-Init-Data": init_u2})
+            self.assertEqual(rb.status, 200)
+
+            # Creating a payment link is blocked until the user joins the required channel.
+            r_new = await client.post("/api/app/links", headers={"X-Telegram-Init-Data": init_u2},
+                                      json={"asset": "TON", "amount": "1.5"})
+            self.assertEqual(r_new.status, 403)
+            self.assertEqual((await r_new.json())["error"], "channel_required")
+
+            # Disabling an existing link is still allowed; re-enabling requires membership.
+            r_off = await client.post(f"/api/app/links/{link.id}/toggle", headers={"X-Telegram-Init-Data": init_u2})
+            self.assertEqual(r_off.status, 200)
+            self.assertEqual((await r_off.json())["status"], "disabled")
+            r_on_blocked = await client.post(f"/api/app/links/{link.id}/toggle", headers={"X-Telegram-Init-Data": init_u2})
+            self.assertEqual(r_on_blocked.status, 403)
+            self.assertEqual((await r_on_blocked.json())["error"], "channel_required")
+
+            # Once the user joins the channel, creating and activating links succeed.
+            self.api.members[("@chan", 2)] = "member"
+            r_new_ok = await client.post("/api/app/links", headers={"X-Telegram-Init-Data": init_u2},
+                                         json={"asset": "TON", "amount": "1.5"})
+            self.assertEqual(r_new_ok.status, 201)
+            r_on_ok = await client.post(f"/api/app/links/{link.id}/toggle", headers={"X-Telegram-Init-Data": init_u2})
+            self.assertEqual(r_on_ok.status, 200)
+            self.assertEqual((await r_on_ok.json())["status"], "active")
+

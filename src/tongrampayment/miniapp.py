@@ -2733,6 +2733,55 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
             )
         return user, tg_user
 
+    _ch_cfg_cache: list[tuple[float, dict[str, Any] | None]] = []
+    _ch_member_cache: dict[tuple[Any, int], float] = {}
+
+    def _invalidate_ch_cache() -> None:
+        _ch_cfg_cache.clear()
+        _ch_member_cache.clear()
+        if callable(on_settings_changed):
+            on_settings_changed()
+
+    async def _require_channel_for_links(user: User, lang: str) -> web.Response | None:
+        """Enforce required_channel ONLY when creating or activating payment links (payers & admins exempt)."""
+        if api is None or user.telegram_id in settings.admin_ids:
+            return None
+        now_m = time.monotonic()
+        if not _ch_cfg_cache or now_m - _ch_cfg_cache[0][0] > 30.0:
+            raw_cfg = await store.get_setting("required_channel")
+            active_cfg = raw_cfg if isinstance(raw_cfg, dict) and raw_cfg.get("enabled") and raw_cfg.get("chat") else None
+            _ch_cfg_cache[:] = [(now_m, active_cfg)]
+        cfg = _ch_cfg_cache[0][1]
+        if cfg is None:
+            return None
+        cache_key = (cfg["chat"], user.telegram_id)
+        cached_at = _ch_member_cache.get(cache_key)
+        if cached_at is not None and now_m - cached_at < 300.0:
+            return None
+        try:
+            member = await api.get_chat_member(cfg["chat"], user.telegram_id)
+        except Exception as exc:  # noqa: BLE001 — fail-open on Telegram outages
+            log.warning("miniapp required channel check failed (%s); allowing user", exc)
+            return None
+        status = (member or {}).get("status")
+        if status in ("creator", "administrator", "member", "restricted") and (
+            status != "restricted" or (member or {}).get("is_member")
+        ):
+            if len(_ch_member_cache) >= 10_000:
+                _ch_member_cache.clear()
+            _ch_member_cache[cache_key] = now_m
+            return None
+        ch_name = str(cfg.get("title") or cfg["chat"])
+        return web.json_response(
+            {
+                "error": "channel_required",
+                "detail": tr_in(lang, "برای ساخت و مدیریت لینک پرداخت، ابتدا عضو کانال {p0} شوید.", p0=ch_name),
+                "channel": str(cfg["chat"]),
+                "url": cfg.get("url"),
+            },
+            status=403,
+        )
+
     async def app_page(request: web.Request) -> web.Response:
         if not shell_ip_limiter.allow(_client_ip(request)):
             return web.Response(status=429, text="Too many requests")
@@ -3159,6 +3208,9 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
 
     async def api_create_link(request: web.Request) -> web.Response:
         user, _ = await _auth_webapp(request)
+        lang = norm(request.query.get("lang")) or user.language or "en"
+        if (ch_err := await _require_channel_for_links(user, lang)) is not None:
+            return ch_err
         try:
             body = await request.json()
         except ValueError:
@@ -3250,6 +3302,10 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
         if lk is None or lk.owner_user_id != user.telegram_id or lk.status == "deleted":
             return web.json_response({"error": "not_found"}, status=404)
         new_status = "disabled" if lk.status == "active" else "active"
+        if new_status == "active":
+            lang = norm(request.query.get("lang")) or user.language or "en"
+            if (ch_err := await _require_channel_for_links(user, lang)) is not None:
+                return ch_err
         if new_status == "active" and settings.require_verified_recipient:
             w = await store.get_wallet(lk.wallet_id)
             if w is None or w.status != "verified" or w.address_raw != lk.recipient_address_raw:
@@ -3861,5 +3917,5 @@ def attach_miniapp(app: web.Application, *, store: Store, engine: PaymentEngine,
     attach_miniapp_admin(
         app, store=store, engine=engine, settings=settings,
         auth_webapp=_auth_webapp, client_ip=_client_ip, ip_limiter=ip_limiter,
-        api=api, on_settings_changed=on_settings_changed,
+        api=api, on_settings_changed=_invalidate_ch_cache,
     )
