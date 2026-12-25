@@ -786,7 +786,8 @@ class UxRedesignTests(Base):
     async def test_help_is_command_only_and_within_limit(self):
         await self.text(43, "/help")
         body = self.api.last_text()
-        self.assertIn("امکانات", body)
+        self.assertIn("راهنمای جامع", body)
+        self.assertIn("<blockquote expandable>", body)
         self.assertIn("Ton Gram Payment", body)
         self.assertLess(len(body.encode("utf-16-le")) // 2, 4096)
         self.assertNotIn("m:help", json.dumps([m for _, _, m in self.api.sent]))

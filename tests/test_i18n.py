@@ -51,6 +51,24 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(set(CATALOGS), set(LANGS) - {"fa"})
 
     def test_help_fits_telegram_limit_in_every_language(self):
+        from html.parser import HTMLParser
+
+        class _Checker(HTMLParser):
+            def __init__(self) -> None:
+                super().__init__()
+                self.stack: list[str] = []
+                self.expandable = 0
+
+            def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+                if tag == "blockquote" and any(k == "expandable" for k, _ in attrs):
+                    self.expandable += 1
+                self.stack.append(tag)
+
+            def handle_endtag(self, tag: str) -> None:
+                if not self.stack or self.stack[-1] != tag:
+                    raise AssertionError(f"Mismatched </{tag}> with stack {self.stack}")
+                self.stack.pop()
+
         for lang in LANGS:
             set_lang(lang)
             try:
@@ -59,6 +77,12 @@ class CatalogTests(unittest.TestCase):
                 set_lang(None)
             self.assertLess(len(body.encode("utf-16-le")) // 2, 4096, lang)
             self.assertIn("/lang", body)
+            self.assertIn("TON", body)
+            self.assertIn("TRX", body)
+            chk = _Checker()
+            chk.feed(body)
+            self.assertEqual(chk.stack, [], lang)
+            self.assertEqual(chk.expandable, 6, lang)
 
 
 class LanguageFlowTests(Base):
